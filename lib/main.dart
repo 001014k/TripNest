@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'services/auth/secure_session_storage.dart';
 import 'widgets/auth/account_scope.dart';
 import 'views/onboarding/app_guide_view.dart';
 import 'views/onboarding/onboarding_gate.dart';
@@ -24,7 +26,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'dart:async';
 import 'package:fluttertrip/env.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:fluttertrip/models/places/cached_photo_url.dart';
+import 'services/places/legacy_photo_cache_cleanup.dart';
 import 'models/shared_links/shared_link_model.dart';
 
 // 뷰모델 가져오기
@@ -92,14 +94,26 @@ Future<void> main() async {
   // intl 및 Hive 초기화
   await initializeDateFormatting('ko_KR');
   await Hive.initFlutter();
-  Hive.registerAdapter(CachedPhotoUrlAdapter());
-  await Hive.openBox<CachedPhotoUrl>('photo_urls');
+  try {
+    await LegacyPhotoCacheCleanup.run();
+  } catch (_) {
+    // 완료 표시를 남기지 않아 다음 실행에 재시도합니다. 이전 캐시는 읽지 않습니다.
+    debugPrint('기존 사진 캐시 삭제를 다음 실행에 다시 시도합니다.');
+  }
 
   // ==================== Supabase 초기화 ====================
   try {
     await Supabase.initialize(
       url: Env.supabaseUrl,
       publishableKey: Env.supabaseAnonKey,
+      authOptions: FlutterAuthClientOptions(
+        localStorage: kIsWeb
+            ? null
+            : SecureSessionStorage(
+                sessionKey:
+                    'sb-${Uri.parse(Env.supabaseUrl).host.split('.').first}-auth-token',
+              ),
+      ),
     );
     debugPrint('✅ Supabase 초기화 성공');
   } catch (e) {
@@ -169,6 +183,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
     unawaited(_initializeBackgroundServices());
     _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+      if (data.event == AuthChangeEvent.signedOut) {
+        unawaited(
+            _bestEffort(() => NotificationService().clearSignedOutDevice()));
+        return;
+      }
       final user = data.session?.user;
       if (user != null) {
         debugPrint('🔐 로그인 감지 - FCM 초기화 시작');
