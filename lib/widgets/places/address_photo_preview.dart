@@ -1,5 +1,7 @@
+import '../common/visible_load_gate.dart';
+import '../../services/places/address_photo_preview_service.dart';
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'attributed_place_photo.dart';
 import '../../design/app_design.dart';
 import '../../viewmodels/places/address_photo_preview_viewmodel.dart';
 
@@ -9,13 +11,23 @@ class AddressPhotoPreview extends StatefulWidget {
   final double size;
   final Widget? child;
   final BoxFit fit;
+  final bool enabled;
+  final String? keyword;
+  final double trailingInset;
+  final AddressPhotoPreviewService? service;
+  final VoidCallback? onReady;
 
   const AddressPhotoPreview({
     required this.address,
     required this.title,
     required this.size,
     this.child,
+    this.keyword,
+    this.trailingInset = 0,
     this.fit = BoxFit.cover,
+    this.enabled = true,
+    this.service,
+    this.onReady,
     super.key,
   });
 
@@ -23,14 +35,33 @@ class AddressPhotoPreview extends StatefulWidget {
   State<AddressPhotoPreview> createState() => _AddressPhotoPreviewState();
 }
 
-class _AddressPhotoPreviewState extends State<AddressPhotoPreview> {
-  late AddressPhotoPreviewViewModel _vm;
-
+class _AddressPhotoPreviewState extends State<AddressPhotoPreview>
+    with AutomaticKeepAliveClientMixin {
   @override
-  void initState() {
-    super.initState();
-    _vm = AddressPhotoPreviewViewModel(widget.address, widget.title);
-    _vm.addListener(_updateUI); // ViewModel 변경 시 UI 갱신
+  bool get wantKeepAlive => _vm != null;
+  AddressPhotoPreviewViewModel? _vm;
+  bool _reportedReady = false;
+
+  void _start() {
+    if (!widget.enabled || _vm != null) return;
+    if ((widget.title?.trim().isEmpty ?? true) &&
+        widget.address.trim().isEmpty) {
+      _ready();
+      return;
+    }
+    _vm = AddressPhotoPreviewViewModel(widget.address, widget.title,
+        service: widget.service);
+    _vm!.addListener(_updateUI);
+    updateKeepAlive();
+  }
+
+  void _ready() {
+    if (_reportedReady) return;
+    _reportedReady = true;
+    final callback = widget.onReady;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) callback?.call();
+    });
   }
 
   void _updateUI() {
@@ -44,43 +75,106 @@ class _AddressPhotoPreviewState extends State<AddressPhotoPreview> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.address != widget.address ||
         oldWidget.title != widget.title) {
-      _vm.removeListener(_updateUI);
-      _vm.dispose();
-      _vm = AddressPhotoPreviewViewModel(widget.address, widget.title);
-      _vm.addListener(_updateUI);
+      _vm?.removeListener(_updateUI);
+      _vm?.dispose();
+      _vm = null;
+      _reportedReady = false;
     }
   }
 
   @override
   void dispose() {
-    _vm.removeListener(_updateUI);
-    _vm.dispose();
+    _vm?.removeListener(_updateUI);
+    _vm?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_vm.isLoading) {
-      return _gradientPlaceholder();
-    }
+    super.build(context);
+    return VisibleLoadGate(
+        onVisible: () {},
+        builder: (context, visible) =>
+            LayoutBuilder(builder: (context, constraints) {
+              final compact = constraints.maxWidth <
+                  96 * MediaQuery.textScalerOf(context).scale(1);
+              if (compact) {
+                if (widget.enabled) _ready();
+                return SizedBox(
+                    height: widget.size,
+                    child: IconButton(
+                      tooltip: '장소 사진과 출처 보기',
+                      icon: const Icon(Icons.photo_outlined),
+                      onPressed: !widget.enabled
+                          ? null
+                          : () => showModalBottomSheet<void>(
+                                context: context,
+                                isScrollControlled: true,
+                                useSafeArea: true,
+                                builder: (sheet) => SafeArea(
+                                    child: SizedBox(
+                                        height:
+                                            MediaQuery.sizeOf(sheet).height *
+                                                .7,
+                                        child: Column(children: [
+                                          ListTile(
+                                              title: const Text('장소 사진'),
+                                              trailing: IconButton(
+                                                  tooltip: '닫기',
+                                                  icon: const Icon(Icons.close),
+                                                  onPressed: () =>
+                                                      Navigator.pop(sheet))),
+                                          Expanded(
+                                              child: AddressPhotoPreview(
+                                                  keyword: widget.keyword,
+                                                  address: widget.address,
+                                                  title: widget.title,
+                                                  size: double.infinity,
+                                                  service: widget.service)),
+                                        ]))),
+                              ),
+                    ));
+              }
+              if (visible) _start();
+              final vm = _vm;
+              if (vm == null || vm.isLoading) {
+                return _gradientPlaceholder();
+              }
 
-    if (_vm.error != null || _vm.photoUrl == null) {
-      return _gradientPlaceholder();
-    }
+              if (vm.error != null || vm.photoUrl == null) {
+                _ready();
+                return Stack(fit: StackFit.passthrough, children: [
+                  _gradientPlaceholder(),
+                  Positioned.fill(
+                      child: Center(
+                          child: IconButton(
+                    tooltip: '사진 다시 불러오기',
+                    icon: const Icon(Icons.refresh),
+                    onPressed: () {
+                      _reportedReady = false;
+                      vm.refresh();
+                    },
+                  ))),
+                ]);
+              }
 
-    return Stack(
-      children: [
-        CachedNetworkImage(
-          imageUrl: _vm.photoUrl!,
-          width: double.infinity,
-          height: widget.size,
-          fit: widget.fit,
-          placeholder: (_, __) => _gradientPlaceholder(),
-          errorWidget: (_, __, ___) => _gradientPlaceholder(),
-        ),
-        if (widget.child != null) widget.child!,
-      ],
-    );
+              return SizedBox(
+                  height: widget.size,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                          child: AttributedPlacePhoto(
+                        photo: vm.photo!,
+                        keyword: widget.keyword,
+                        trailingInset: widget.trailingInset,
+                        fit: widget.fit,
+                        placeholder: _gradientPlaceholder(),
+                        onReady: _ready,
+                      )),
+                      if (widget.child != null) widget.child!,
+                    ],
+                  ));
+            }));
   }
 
   Widget _gradientPlaceholder() {
