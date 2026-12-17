@@ -9,6 +9,6 @@ class OnboardingService {
   Future<void> markSeen(String key) async {
     final saved =
         await (await SharedPreferences.getInstance()).setBool(key, true);
-    if (!saved) throw StateError('안내 기록을 저장하지 못했습니다.');
+    if (!saved) throw StateError('안내 기록을 저장하지 못했어요.');
   }
 }
