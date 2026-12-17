@@ -123,7 +123,7 @@ class MarkerInfoViewModel extends ChangeNotifier {
       error = null;
     } catch (e) {
       if (_disposed || revision != _revision) return;
-      error = '장소를 불러오지 못했어요. 다시 시도해주세요.';
+      error = '장소를 불러오지 못했어요. 다시 시도해 주세요.';
     }
 
     if (_disposed || revision != _revision) return;
@@ -135,7 +135,7 @@ class MarkerInfoViewModel extends ChangeNotifier {
     final user = supabase.auth.currentUser;
     if (user == null) return;
     if (!const ['owner', 'editor'].contains(await _loadRole(listId))) {
-      error = '게스트는 장소를 추가하거나 삭제할 수 없습니다.';
+      error = '게스트는 장소를 추가하거나 삭제할 수 없어요.';
       notifyListeners();
       return;
     }
@@ -154,7 +154,7 @@ class MarkerInfoViewModel extends ChangeNotifier {
       debugPrint('삭제 결과: $response');
 
       // 삭제가 제대로 됐는지 체크
-      if (response.isEmpty) throw StateError('장소가 삭제되지 않았습니다.');
+      if (response.isEmpty) throw StateError('장소를 삭제하지 못했어요.');
 
       ++_revision;
       _deleted.add(markerId);
@@ -171,7 +171,7 @@ class MarkerInfoViewModel extends ChangeNotifier {
       debugPrint('삭제 중 예외 발생: $e');
       _deleting.remove(markerId);
       if (!_disposed) await loadMarkers();
-      error = '장소를 삭제하지 못했어요. 다시 시도해주세요.';
+      error = '장소를 삭제하지 못했어요. 다시 시도해 주세요.';
       notifyListeners();
     } finally {
       _deleting.remove(markerId);
