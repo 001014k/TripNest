@@ -103,7 +103,7 @@ class NearbyGuideCard extends StatelessWidget {
                                                       color: _ink))
                                             ]),
                                         const SizedBox(height: 8),
-                                        const Text('내 주변의 이야기를\n발견해보세요',
+                                        const Text('내 주변의 이야기를\n발견해 보세요',
                                             style: TextStyle(
                                                 fontSize: 23,
                                                 height: 1.25,
