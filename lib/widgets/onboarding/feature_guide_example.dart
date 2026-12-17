@@ -81,15 +81,15 @@ class _FeatureGuideExampleState extends State<FeatureGuideExample> {
                 onPressed: saved ? null : () => setState(() => editing = true),
                 icon: Icon(saved ? Icons.bookmark : Icons.bookmark_border))
           ]),
-          if (!editing && !saved) const Text('북마크를 눌러 마커 생성 과정을 확인해보세요.'),
+          if (!editing && !saved) const Text('북마크를 눌러 장소 저장 과정을 확인해 보세요.'),
           if (editing && !saved) ...[
             const Divider(),
-            const Text('마커 만들기 · 예시'),
+            const Text('장소 저장 · 예시'),
             const Text('장소명: 골목 속 작은 카페'),
             const Chip(label: Text('카페')),
             FilledButton(
                 onPressed: () => setState(() => saved = true),
-                child: const Text('예시 마커 저장')),
+                child: const Text('예시 장소 저장')),
           ],
           if (saved) const Text('저장됨 · 체험 상태만 변경됐어요.'),
         ]));
@@ -112,7 +112,7 @@ class _FeatureGuideExampleState extends State<FeatureGuideExample> {
                     }),
                 child: const Text('장소 하단창 닫기')),
           ] else ...[
-            if (saved) const Text('저장한 마커는 하단창을 닫아도 남아요.'),
+            if (saved) const Text('저장한 장소는 하단창을 닫아도 남아요.'),
             TextButton(
                 onPressed: () => setState(() {
                       sheetOpen = true;
