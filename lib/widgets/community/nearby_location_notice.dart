@@ -1,3 +1,4 @@
+import '../common/app_overlays.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -8,49 +9,80 @@ class NearbyLocationNotice extends StatelessWidget {
 
   Future<void> _showHelp(BuildContext context) async {
     final ios = Theme.of(context).platform == TargetPlatform.iOS;
-    await showModalBottomSheet<void>(
+    await showAppSheet<void>(
       context: context,
-      showDragHandle: true,
-      backgroundColor: Colors.white,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-          child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('위치 설정 방법',
-                    style:
-                        TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 16),
-                Text(
-                    ios
-                        ? '1. 설정 > 개인정보 보호 및 보안 > 위치 서비스에서 위치 서비스를 켜주세요.\n\n2. TripNest의 위치 접근을 “앱을 사용하는 동안”으로 설정해주세요.'
-                        : '1. 설정 > 위치에서 위치 사용을 켜주세요.\n\n2. 앱 > TripNest > 권한 > 위치에서 “앱 사용 중에만 허용”을 선택해주세요.',
-                    style: const TextStyle(fontSize: 15, height: 1.6)),
-                const SizedBox(height: 20),
-                FilledButton(
-                    onPressed: () async {
-                      final enabled =
-                          await Geolocator.isLocationServiceEnabled();
-                      final opened = enabled
-                          ? await Geolocator.openAppSettings()
-                          : await Geolocator.openLocationSettings();
-                      if (!sheetContext.mounted) return;
-                      if (!opened) {
-                        ScaffoldMessenger.of(sheetContext).showSnackBar(
-                            const SnackBar(
-                                content: Text(
-                                    '설정을 열 수 없어요. 기기의 설정 앱에서 직접 확인해주세요.')));
-                      }
-                    },
-                    style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xff202020),
-                        minimumSize: const Size.fromHeight(50)),
-                    child: const Text('위치 설정 열기')),
-              ]),
-        ),
-      ),
+      builder: (sheetContext) {
+        Future<void> openSettings({required bool app}) async {
+          var opened = false;
+          try {
+            opened = app
+                ? await Geolocator.openAppSettings()
+                : await Geolocator.openLocationSettings();
+          } catch (_) {
+            // Some devices cannot open the requested settings screen directly.
+          }
+          if (!sheetContext.mounted || opened) return;
+          ScaffoldMessenger.of(sheetContext).showSnackBar(const SnackBar(
+            content: Text('설정을 열 수 없어요. 아래 안내에 따라 기기의 설정 앱에서 확인해 주세요.'),
+          ));
+        }
+
+        return AppSheet(
+          title: '내 주변 이야기를 보려면',
+          singleLineTitle: true,
+          subtitle: '기기 위치와 앱 권한, 두 가지를 확인해 주세요.',
+          footer: FilledButton.icon(
+            onPressed: () => openSettings(app: true),
+            icon: const Icon(Icons.settings_outlined, size: 20),
+            label: const Text('TripNest 설정 열기', textAlign: TextAlign.center),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xff202020),
+              foregroundColor: Colors.white,
+              minimumSize: const Size.fromHeight(52),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
+            ),
+          ),
+          children: [
+            _LocationHelpStep(
+                number: '1',
+                icon: Icons.location_on_outlined,
+                title: '기기의 위치 기능 켜기',
+                description:
+                    ios ? '설정 → 개인정보 보호 및 보안 → 위치 서비스' : '설정 → 위치 → 위치 사용',
+                setting: ios ? '위치 서비스 켜기' : '위치 사용 켜기',
+                action: TextButton.icon(
+                  onPressed: () => openSettings(app: false),
+                  icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                  label: const Text('기기 위치 설정 열기'),
+                )),
+            _LocationHelpStep(
+                number: '2',
+                icon: Icons.person_pin_circle_outlined,
+                title: 'TripNest의 위치 접근 허용',
+                description: '아래 버튼으로 앱 설정을 열고 위치 권한을 선택해 주세요.',
+                setting: ios ? '앱을 사용하는 동안' : '앱 사용 중에만 허용'),
+            _LocationHelpStep(
+                number: '3',
+                icon: Icons.refresh_rounded,
+                title: '앱으로 돌아와 다시 확인',
+                description: '설정을 마쳤다면 주변 이야기를 다시 불러와보세요.',
+                action: TextButton(
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    onRetry();
+                  },
+                  child: const Text('설정했어요 · 다시 시도'),
+                )),
+            const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                child: Text('기기에 따라 설정 화면과 메뉴 이름이 다를 수 있어요.',
+                    style: TextStyle(
+                        fontSize: 12, height: 1.4, color: Color(0xff777777)))),
+          ],
+        );
+      },
     );
   }
 
@@ -102,7 +134,7 @@ class NearbyLocationNotice extends StatelessWidget {
                                           : '설정 > 위치에서\n위치 사용을 켜고'),
                                   const _Hint(
                                       icon: Icons.my_location,
-                                      text: 'TripNest의 위치 접근을\n허용해주세요.'),
+                                      text: 'TripNest의 위치 접근을\n허용해 주세요.'),
                                 ];
                                 if (box.maxWidth < 310 ||
                                     MediaQuery.textScalerOf(context).scale(1) >
@@ -172,6 +204,65 @@ class _Hint extends StatelessWidget {
                 style: const TextStyle(
                     fontSize: 12, height: 1.5, color: Color(0xff77777f))))
       ]);
+}
+
+class _LocationHelpStep extends StatelessWidget {
+  const _LocationHelpStep(
+      {required this.number,
+      required this.icon,
+      required this.title,
+      required this.description,
+      this.setting,
+      this.action});
+  final String number, title, description;
+  final IconData icon;
+  final String? setting;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(top: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+            color: const Color(0xfff5f5f6),
+            borderRadius: BorderRadius.circular(18)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+                width: 26,
+                height: 26,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                    color: Color(0xff202020), shape: BoxShape.circle),
+                child: Text(number,
+                    style: const TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.w700))),
+            const SizedBox(width: 10),
+            Expanded(
+                child: Text(title,
+                    style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        height: 1.4))),
+          ]),
+          const SizedBox(height: 12),
+          Text(description,
+              style: const TextStyle(
+                  fontSize: 14, height: 1.5, color: Color(0xff626269))),
+          if (setting != null) ...[
+            const SizedBox(height: 12),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(icon, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: Text(setting!,
+                      style: const TextStyle(
+                          fontSize: 14, fontWeight: FontWeight.w600)))
+            ]),
+          ],
+          if (action != null) ...[const SizedBox(height: 4), action!],
+        ]),
+      );
 }
 
 class _LocationIllustration extends CustomPainter {
