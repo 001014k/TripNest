@@ -1,8 +1,12 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'auth_error_message.dart';
 
 class AuthService {
-  final SupabaseClient _supabase = Supabase.instance.client;
+  AuthService({SupabaseClient? client})
+      : _supabase = client ?? Supabase.instance.client;
+
+  final SupabaseClient _supabase;
   Stream<AuthState> get authStateChanges => _supabase.auth.onAuthStateChange;
 
   Future<bool> hasNickname(String userId) async {
@@ -44,12 +48,12 @@ class AuthService {
   Future<User?> login(String email, String password) async {
     try {
       final response = await _supabase.auth.signInWithPassword(
-        email: email,
+        email: email.trim(),
         password: password,
       );
       return response.user;
     } catch (e) {
-      throw "로그인 실패: ${e.toString()}";
+      throw authErrorMessage(e);
     }
   }
 
@@ -60,9 +64,9 @@ class AuthService {
     }
 
     try {
-      await _supabase.auth.resetPasswordForEmail(email);
+      await _supabase.auth.resetPasswordForEmail(email.trim());
     } catch (e) {
-      throw "비밀번호 재설정 이메일 전송 실패: ${e.toString()}";
+      throw authErrorMessage(e);
     }
   }
 
@@ -72,13 +76,16 @@ class AuthService {
     if (email.isEmpty || password.isEmpty || confirmPassword.isEmpty) {
       return "모든 필드를 입력해주세요.";
     }
+    if (password.length < 10) {
+      return '비밀번호는 10자 이상 입력해 주세요.';
+    }
     if (password != confirmPassword) {
       return "비밀번호가 일치하지 않습니다.";
     }
 
     try {
       final response = await _supabase.auth.signUp(
-        email: email,
+        email: email.trim(),
         password: password,
       );
 
@@ -105,7 +112,7 @@ class AuthService {
 
       return "회원가입 실패: 사용자 생성 실패";
     } catch (e) {
-      return "회원가입 실패: ${e.toString()}";
+      return authErrorMessage(e);
     }
   }
 }
