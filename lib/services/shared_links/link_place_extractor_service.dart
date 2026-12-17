@@ -1,3 +1,7 @@
+import 'instagram_extraction_cache.dart';
+import 'shared_link_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../places/place_lookup_repository.dart';
 import '../infrastructure/server_api_client.dart';
 import 'dart:convert';
 import 'package:html/parser.dart' as html_parser;
@@ -37,7 +41,7 @@ class LinkPlaceExtractorService {
   Future<LinkPlacePreview> extract(String url, {String? sharedText}) async {
     final uri = Uri.tryParse(url);
     if (uri == null || !uri.hasScheme) {
-      throw const FormatException('유효한 링크가 아닙니다.');
+      throw const FormatException('올바른 링크가 아니에요.');
     }
 
     final linkCandidates = _queryCandidates(uri).toList();
@@ -75,7 +79,7 @@ class LinkPlaceExtractorService {
         return preview.copyWith(title: sourcePlaceName ?? preview.title);
       }
       throw const FormatException(
-        '링크에서 주소 또는 장소명을 찾지 못했습니다. 장소 정보가 포함된 링크만 저장할 수 있어요.',
+        '링크에서 주소나 장소 이름을 찾지 못했어요. 장소 정보가 들어간 링크만 저장할 수 있어요.',
       );
     }
 
@@ -106,10 +110,21 @@ class LinkPlaceExtractorService {
       return detailedPreview.copyWith(title: sourcePlaceName ?? '');
     }
 
-    throw const FormatException('링크에서 장소 주소를 찾지 못했습니다.');
+    throw const FormatException('링크에서 장소 주소를 찾지 못했어요.');
   }
 
-  Future<List<LinkPlacePreview>> extractInstagramPlaces(
+  Future<List<LinkPlacePreview>> extractInstagramPlaces(String url,
+      {String? sharedText}) {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) throw StateError('로그인이 필요해요.');
+    return InstagramExtractionCache.shared.get(user.id, url, () async {
+      final saved = await SharedLinkService().loadInstagramPlaceResults(url);
+      if (saved.isNotEmpty) return saved;
+      return _extractInstagramPlaces(url, sharedText: sharedText);
+    });
+  }
+
+  Future<List<LinkPlacePreview>> _extractInstagramPlaces(
     String url, {
     String? sharedText,
   }) async {
@@ -536,7 +551,7 @@ class LinkPlaceExtractorService {
             'Content-Type': 'application/json',
             'X-Goog-Api-Key': 'server-managed',
             'X-Goog-FieldMask':
-                'places.displayName,places.formattedAddress,places.location',
+                'places.id,places.displayName,places.formattedAddress,places.location',
           },
           body: jsonEncode({
             'textQuery': query,
@@ -574,6 +589,7 @@ class LinkPlaceExtractorService {
         latitude: (location?['latitude'] as num?)?.toDouble(),
         longitude: (location?['longitude'] as num?)?.toDouble(),
       );
+      await PlaceLookupRepository.shared.rememberSearchResult(place);
       matches.add(_PlaceMatch(
         preview: preview,
         score: _matchScore(query, preview, index),
@@ -655,7 +671,7 @@ class LinkPlaceExtractorService {
               'Content-Type': 'application/json',
               'X-Goog-Api-Key': 'server-managed',
               'X-Goog-FieldMask':
-                  'places.displayName,places.formattedAddress,places.location',
+                  'places.id,places.displayName,places.formattedAddress,places.location',
             },
             body: jsonEncode({
               'languageCode': 'ko',
@@ -682,6 +698,11 @@ class LinkPlaceExtractorService {
       for (final place in places) {
         final name = (place as Map)['displayName']?['text']?.toString().trim();
         if (name != null && !_isAddressBasedTitle(name)) {
+          final id = place['id'];
+          if (id is String) {
+            await PlaceLookupRepository.shared
+                .rememberId('$name ${preview.address}', id);
+          }
           return preview.copyWith(title: name);
         }
       }
