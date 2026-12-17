@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../services/auth/auth_service.dart';
+import '../../services/auth/auth_error_message.dart';
 import '../../services/notifications/notification_service.dart';
 
 class LoginViewModel extends ChangeNotifier {
@@ -10,8 +11,14 @@ class LoginViewModel extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  final AuthService _authService = AuthService();
-  final NotificationService _notificationService = NotificationService();
+  LoginViewModel({SupabaseClient? client})
+      : _client = client ?? Supabase.instance.client,
+        _authService = AuthService(client: client),
+        _notificationService = NotificationService(supabase: client);
+
+  final SupabaseClient _client;
+  final AuthService _authService;
+  final NotificationService _notificationService;
 
   bool _isLoading = false;
   bool _rememberMe = false;
@@ -42,28 +49,33 @@ class LoginViewModel extends ChangeNotifier {
 
   /// 이메일/비밀번호 로그인
   Future<String?> login() async {
-    if (_email.isEmpty || _password.isEmpty) {
+    if (_isLoading) return '로그인하고 있어요.';
+    if (_email.trim().isEmpty || _password.isEmpty) {
       return "이메일과 비밀번호를 입력하세요.";
     }
 
+    final email = _email.trim();
+    final password = _password;
+    final remember = _rememberMe;
     _isLoading = true;
     _notify();
 
     try {
-      final res = await Supabase.instance.client.auth.signInWithPassword(
-        email: _email,
-        password: _password,
+      final res = await _client.auth.signInWithPassword(
+        email: email,
+        password: password,
       );
 
       if (res.user != null) {
-        await _authService.saveUserCredentials(_email, _password, _rememberMe);
+        await _authService.saveUserCredentials(email, password, remember);
         await _notificationService.refreshPushTokenOnLogin();
+        _password = '';
         return null;
       } else {
         return "로그인 실패";
       }
     } catch (e) {
-      return e.toString();
+      return authErrorMessage(e);
     } finally {
       _isLoading = false;
       _notify();
@@ -88,7 +100,7 @@ class LoginViewModel extends ChangeNotifier {
   /// 구글 로그인
   Future<void> signInWithGoogle() async {
     try {
-      final success = await Supabase.instance.client.auth.signInWithOAuth(
+      final success = await _client.auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: 'io.supabase.flutter://login-callback',
         authScreenLaunchMode: LaunchMode.externalApplication,
@@ -106,7 +118,7 @@ class LoginViewModel extends ChangeNotifier {
   /// 카카오 로그인
   Future<void> signInWithKakao() async {
     try {
-      final success = await Supabase.instance.client.auth.signInWithOAuth(
+      final success = await _client.auth.signInWithOAuth(
         OAuthProvider.kakao,
         redirectTo: 'io.supabase.flutter://login-callback',
         authScreenLaunchMode: LaunchMode.externalApplication,
