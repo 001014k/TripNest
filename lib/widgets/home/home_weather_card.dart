@@ -8,7 +8,8 @@ import '../../viewmodels/home/home_weather_viewmodel.dart';
 import '../../services/weather/weather_service.dart';
 
 class HomeWeatherCard extends StatefulWidget {
-  const HomeWeatherCard({super.key});
+  const HomeWeatherCard({super.key, this.compact = false});
+  final bool compact;
   @override
   State<HomeWeatherCard> createState() => _HomeWeatherCardState();
 }
@@ -54,7 +55,7 @@ class _HomeWeatherCardState extends State<HomeWeatherCard>
       context: context,
       builder: (sheet) => AppSheet(
         title: '날씨 지역 선택',
-        subtitle: '날씨를 확인할 지역을 선택해주세요.',
+        subtitle: '날씨를 확인할 지역을 선택해 주세요.',
         children: [
           AppSheetOption(
             title: '현재 위치로 설정',
@@ -100,15 +101,153 @@ class _HomeWeatherCardState extends State<HomeWeatherCard>
   Widget build(BuildContext context) => ListenableBuilder(
       listenable: _model,
       builder: (context, _) => GestureDetector(
-          onTap: _openForecast,
-          child: WeatherCardContent(
-              region: _model.region,
-              weather: _model.weather,
-              loading: _model.loading,
-              error: _model.error,
-              onRegion: _pickRegion,
-              onForecast: _openForecast,
-              onRetry: () => _model.reload(force: true))));
+          onTap: widget.compact ? null : _openForecast,
+          child: widget.compact
+              ? CompactWeatherContent(
+                  region: _model.region,
+                  weather: _model.weather,
+                  loading: _model.loading,
+                  error: _model.error,
+                  onRegion: _pickRegion,
+                  onForecast: _openForecast,
+                  onRetry: () => _model.reload(force: true),
+                )
+              : WeatherCardContent(
+                  region: _model.region,
+                  weather: _model.weather,
+                  loading: _model.loading,
+                  error: _model.error,
+                  onRegion: _pickRegion,
+                  onForecast: _openForecast,
+                  onRetry: () => _model.reload(force: true))));
+}
+
+class CompactWeatherContent extends StatelessWidget {
+  const CompactWeatherContent(
+      {super.key,
+      required this.region,
+      required this.weather,
+      required this.loading,
+      required this.error,
+      required this.onRegion,
+      required this.onForecast,
+      required this.onRetry});
+  final String region;
+  final WeatherData? weather;
+  final bool loading;
+  final String? error;
+  final VoidCallback onRegion, onForecast, onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = error != null && !loading;
+    final data = weather;
+    final status = loading
+        ? '날씨 확인 중'
+        : failed
+            ? '날씨 확인 불가'
+            : data == null
+                ? '지역을 선택해 주세요'
+                : '${data.temperature.round()}° · ${data.condition}';
+    final icon = loading
+        ? Icons.cloud_outlined
+        : failed
+            ? Icons.cloud_off_outlined
+            : data == null
+                ? Icons.cloud_outlined
+                : data.precipitation == 3 || data.precipitation == 7
+                    ? Icons.ac_unit
+                    : data.precipitation != 0
+                        ? Icons.umbrella_outlined
+                        : data.sky == 1
+                            ? Icons.wb_sunny_rounded
+                            : Icons.cloud_rounded;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: .09),
+          border: Border.all(color: Colors.white.withValues(alpha: .14)),
+          borderRadius: BorderRadius.circular(18)),
+      child: LayoutBuilder(builder: (context, constraints) {
+        final regionButton = TextButton(
+          key: const ValueKey('compact-weather-region'),
+          onPressed: onRegion,
+          style: TextButton.styleFrom(
+              foregroundColor: Colors.white,
+              minimumSize: const Size(48, 52),
+              padding: const EdgeInsets.symmetric(horizontal: 8)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.location_on_outlined, size: 18),
+            const SizedBox(width: 6),
+            Flexible(
+                child: Text(region == '위치 확인 중' ? '지역 선택' : region,
+                    maxLines: 1, overflow: TextOverflow.ellipsis)),
+            const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+          ]),
+        );
+        final weatherButton = Tooltip(
+            message: error ?? (data == null ? status : '주간 예보 보기'),
+            child: TextButton(
+              onPressed: loading
+                  ? null
+                  : failed
+                      ? onRetry
+                      : data == null
+                          ? onRegion
+                          : onForecast,
+              style: TextButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  disabledForegroundColor: const Color(0xFFD7D7DA),
+                  minimumSize: const Size(48, 52),
+                  padding: const EdgeInsets.symmetric(horizontal: 8)),
+              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                Icon(icon, size: 20),
+                const SizedBox(width: 7),
+                Expanded(
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                      Text(status,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.w600)),
+                      if (failed)
+                        const Text('다시 시도',
+                            style: TextStyle(
+                                fontSize: 11, color: Color(0xFFD7D7DA))),
+                    ])),
+                if (!loading) ...[
+                  const SizedBox(width: 5),
+                  Icon(
+                      failed
+                          ? Icons.refresh_rounded
+                          : Icons.chevron_right_rounded,
+                      size: 18)
+                ],
+              ]),
+            ));
+        if (constraints.maxWidth < 240 ||
+            MediaQuery.textScalerOf(context).scale(1) > 1.4) {
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(alignment: Alignment.centerLeft, child: regionButton),
+                weatherButton,
+              ]);
+        }
+        return Row(children: [
+          Expanded(
+              flex: 4,
+              child:
+                  Align(alignment: Alignment.centerLeft, child: regionButton)),
+          const SizedBox(width: 8),
+          Expanded(flex: 6, child: weatherButton),
+        ]);
+      }),
+    );
+  }
 }
 
 class WeatherCardContent extends StatelessWidget {
@@ -148,7 +287,7 @@ class WeatherCardContent extends StatelessWidget {
                   child: const Text('날씨를 불러오지 못했어요',
                       style: TextStyle(fontSize: 13)))),
           TextButton(
-              onPressed: loading ? null : onRetry, child: const Text('재시도')),
+              onPressed: loading ? null : onRetry, child: const Text('다시 시도')),
         ]),
         Wrap(
             spacing: 8,
@@ -224,7 +363,7 @@ class WeatherCardContent extends StatelessWidget {
                               fontSize: 12, color: Color(0xFF767E8D)))),
                   TextButton(
                       onPressed: loading ? null : onRetry,
-                      child: const Text('재시도')),
+                      child: const Text('다시 시도')),
                 ]),
               Row(key: const ValueKey('weather-footer'), children: [
                 Expanded(
