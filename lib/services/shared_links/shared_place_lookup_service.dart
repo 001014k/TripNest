@@ -6,7 +6,7 @@ class SharedPlaceLookupService {
   Future<List<Map<String, dynamic>>> loadSavedMarkers() async {
     final client = Supabase.instance.client;
     final user = client.auth.currentUser;
-    if (user == null) throw StateError('로그인이 필요합니다.');
+    if (user == null) throw StateError('로그인이 필요해요.');
 
     final markers = <Map<String, dynamic>>[];
     const pageSize = 500;
