@@ -114,7 +114,7 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
                                         content:
-                                            Text('순서를 저장하지 못했어요. 다시 시도해주세요.')));
+                                            Text('순서를 저장하지 못했어요. 다시 시도해 주세요.')));
                               }
                             }
                           },
@@ -176,7 +176,7 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             IconButton(
-                tooltip: '뒤로',
+                tooltip: '뒤로 가기',
                 onPressed: () => Navigator.pop(context),
                 icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 21)),
             const Expanded(
@@ -205,20 +205,22 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
                       child: Stack(fit: StackFit.expand, children: [
                         if (vm.markers.isNotEmpty)
                           AddressPhotoPreview(
+                              keyword: vm.markers.first.keyword,
                               address: vm.markers.first.address,
                               title: vm.markers.first.title,
                               size: 168)
                         else
                           const ColoredBox(color: Color(0xFF636C6C)),
-                        const DecoratedBox(
-                            decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
+                        const IgnorePointer(
+                            child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
                               Color(0x08000000),
                               Color(0xB3000000)
-                            ]))),
+                            ])))),
                         Padding(
                             padding: const EdgeInsets.all(16),
                             child: Column(
@@ -329,7 +331,7 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
         viewModel.error != null ||
         viewModel.markers.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('장소 목록을 불러온 뒤 장소를 추가해주세요.')));
+          const SnackBar(content: Text('장소 목록을 불러온 뒤 장소를 추가해 주세요.')));
       return;
     }
     final places = List<MarkerModel>.of(viewModel.markers);
@@ -410,7 +412,7 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
           ),
           SizedBox(height: AppDesign.spacing32),
           Text(
-            '마커를 불러오는 중...',
+            '장소를 불러오고 있어요',
             style: AppDesign.headingSmall,
           ),
           SizedBox(height: AppDesign.spacing8),
@@ -463,7 +465,7 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
           ),
           SizedBox(height: AppDesign.spacing24),
           Text(
-            '오류가 발생했습니다',
+            '장소를 불러오지 못했어요',
             style: AppDesign.headingMedium,
           ),
           SizedBox(height: AppDesign.spacing8),
@@ -538,14 +540,14 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
                 ),
                 SizedBox(height: AppDesign.spacing24),
                 Text(
-                  '아직 마커가 없어요',
+                  '아직 저장한 장소가 없어요',
                   style: AppDesign.headingMedium.copyWith(
                     color: AppDesign.whiteText,
                   ),
                 ),
                 SizedBox(height: AppDesign.spacing8),
                 Text(
-                  '새로운 여행지를 추가해보세요!',
+                  '가고 싶은 장소를 추가해 보세요.',
                   style: AppDesign.bodyLarge.copyWith(
                     color: AppDesign.whiteText.withValues(alpha: 0.9),
                   ),
