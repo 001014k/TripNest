@@ -12,7 +12,7 @@ class ApifyService {
         !['http', 'https'].contains(uri.scheme) ||
         uri.userInfo.isNotEmpty ||
         !SharedLinkPlatform.domain(uri.host.toLowerCase(), 'instagram.com')) {
-      throw const FormatException('Apify는 인스타그램 링크에만 사용할 수 있습니다.');
+      throw const FormatException('Apify는 인스타그램 링크에만 쓸 수 있어요.');
     }
     final rows = await _extraction.fetch('Instagram', instagramUrl);
     validateInstagramResults(rows);
@@ -28,8 +28,8 @@ class ApifyService {
     for (final item in results.whereType<Map>()) {
       if (item['error'] == 'restricted_page') {
         throw InstagramAccessException(item['restricted_age'] != null
-            ? '인스타그램의 연령 제한으로 게시물 본문을 가져오지 못했어요. 지도에서 장소를 검색해 저장해주세요.'
-            : '인스타그램의 접근 제한으로 게시물 본문을 가져오지 못했어요. 지도에서 장소를 검색해 저장해주세요.');
+            ? '인스타그램의 연령 제한으로 게시물 본문을 가져오지 못했어요. 지도에서 장소를 검색해 저장해 주세요.'
+            : '인스타그램의 접근 제한으로 게시물 본문을 가져오지 못했어요. 지도에서 장소를 검색해 저장해 주세요.');
       }
     }
   }
