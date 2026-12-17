@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../services/auth/provider_disconnect_service.dart';
+import '../../services/notifications/notification_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/profile/user_model.dart';
 import '../../services/profile/user_service.dart';
@@ -16,23 +17,48 @@ class ProfileViewModel extends ChangeNotifier {
   ProfileViewModel({UserService? userService})
       : _userService = userService ?? UserService();
 
-  Future<bool> signOut() async {
+  /// 오프라인이어도 로그아웃은 반드시 진행합니다.
+  /// 푸시 기기 해제는 최선을 다하고, 실패하면 로그아웃 이벤트에서
+  /// [NotificationService.clearSignedOutDevice]가 다시 정리합니다.
+  Future<bool> signOut({
+    Future<void> Function()? detachDevice,
+    Future<void> Function()? signOutUser,
+    bool Function()? hasSession,
+  }) async {
     try {
-      await Supabase.instance.client.auth.signOut();
+      await (detachDevice ?? NotificationService().detachCurrentDevice)()
+          .timeout(const Duration(seconds: 5));
+    } catch (e) {
+      debugPrint('푸시 기기 해제 보류: $e');
+    }
+    try {
+      await (signOutUser ?? Supabase.instance.client.auth.signOut)();
       return true;
-    } catch (_) {
-      return false;
+    } catch (e) {
+      // 세션은 기기에서 먼저 지워지고 서버 통보만 실패한 경우는 성공입니다.
+      debugPrint('로그아웃 서버 통보 실패: $e');
+      final sessionLeft = hasSession?.call() ??
+          Supabase.instance.client.auth.currentSession != null;
+      return !sessionLeft;
     }
   }
 
   Map<String, int>? _stats;
   Map<String, int>? get stats => _stats;
 
+  /// 처음 불러올 때만 true입니다. 이미 표시 중인 데이터는 조용히 갱신합니다.
   bool _isLoading = false;
   bool get isLoading => _isLoading;
 
+  /// 프로필·통계 조회 오류입니다. 메뉴를 가리지 않고 프로필 영역에만 표시합니다.
   String? _errorMessage;
   String? get errorMessage => _errorMessage;
+
+  /// 계정 탈퇴는 프로필 화면 상태와 분리합니다.
+  bool _isDeleting = false;
+  bool get isDeleting => _isDeleting;
+  String? _deleteError;
+  String? get deleteError => _deleteError;
 
   String? _nickname; // 닉네임 필드 추가
   String? get nickname => _nickname;
@@ -43,31 +69,36 @@ class ProfileViewModel extends ChangeNotifier {
   final Set<String> _followingIds = {};
   Set<String> get followingIds => _followingIds;
 
+  int _statsRequest = 0;
   Future<void> fetchUserStats(String userId) async {
+    final request = ++_statsRequest;
     if (userId.isEmpty) {
       _errorMessage = "유효하지 않은 사용자 ID";
       notifyListeners();
       return;
     }
 
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
+    // 이미 데이터가 있으면 화면을 스켈레톤으로 바꾸지 않습니다.
+    if (_stats == null) {
+      _isLoading = true;
+      notifyListeners();
+    }
 
     try {
-      _stats = await _userService.getUserStats(userId);
-
-      final profile = await _userService.getProfileById(userId);
-      if (profile == null) {
-        _nickname = null;
-        _errorMessage = "사용자 프로필을 찾을 수 없습니다.";
-      } else {
-        _nickname = profile.nickname;
-      }
+      final (stats, profile) = await (
+        _userService.getUserStats(userId),
+        _userService.getProfileById(userId),
+      ).wait;
+      if (_accountDisposed || request != _statsRequest) return;
+      _stats = stats;
+      // 프로필 행이 없으면 기본 이름('여행자')으로 표시합니다.
+      _nickname = profile?.nickname;
+      _errorMessage = null;
     } catch (e, st) {
+      if (_accountDisposed || request != _statsRequest) return;
       debugPrint('fetchUserStats 오류: $e');
       debugPrint(st.toString());
-      _errorMessage = "사용자 데이터를 불러오는 중 오류 발생: $e";
+      _errorMessage = '프로필을 불러오지 못했어요. 다시 시도해 주세요.';
     }
 
     _isLoading = false;
@@ -76,17 +107,17 @@ class ProfileViewModel extends ChangeNotifier {
 
   String? deletionNotice;
   Future<bool> deleteAccount() async {
-    if (_isLoading) return false;
+    if (_isDeleting) return false;
     deletionNotice = null;
-    _isLoading = true;
-    _errorMessage = null;
+    _isDeleting = true;
+    _deleteError = null;
     notifyListeners();
 
     try {
       final user = Supabase.instance.client.auth.currentUser;
       if (user == null) {
-        _errorMessage = "로그인 상태가 아닙니다.";
-        _isLoading = false;
+        _deleteError = "로그인 상태가 아닙니다.";
+        _isDeleting = false;
         notifyListeners();
         return false;
       }
@@ -133,7 +164,7 @@ class ProfileViewModel extends ChangeNotifier {
               providers: providers, providerToken: providerToken);
           if (!complete) {
             deletionNotice =
-                '앱 계정은 삭제되었습니다. 외부 로그인 연결은 Google·카카오 등 해당 계정의 연결된 앱 설정에서 확인해주세요.';
+                '앱 계정을 삭제했어요. Google·카카오 같은 외부 로그인 연결은 해당 계정의 연결된 앱 설정에서 확인해 주세요.';
           }
         } finally {
           disconnect.dispose();
@@ -143,10 +174,10 @@ class ProfileViewModel extends ChangeNotifier {
               .signOut(scope: SignOutScope.local);
         } catch (_) {
           // 서버에서 확정된 삭제를 실패로 되돌리지 않습니다.
-          deletionNotice ??= '앱 계정은 삭제되었습니다. 앱을 다시 실행해주세요.';
+          deletionNotice ??= '앱 계정을 삭제했어요. 앱을 다시 실행해 주세요.';
         }
         debugPrint("회원탈퇴 성공!");
-        _isLoading = false;
+        _isDeleting = false;
         notifyListeners();
         return true;
       } else {
@@ -156,8 +187,8 @@ class ProfileViewModel extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint("탈퇴 실패 상세: $e");
-      _errorMessage = "탈퇴 처리 중 오류가 발생했습니다. 다시 시도해주세요.";
-      _isLoading = false;
+      _deleteError = "탈퇴하지 못했어요. 네트워크를 확인하고 다시 시도해 주세요.";
+      _isDeleting = false;
       notifyListeners();
       return false;
     }
