@@ -1,3 +1,4 @@
+import 'ai_usage_view.dart';
 import '../../widgets/planner/planner_session_navigator.dart';
 import '../../widgets/planner/ai_answer_text.dart';
 import '../../models/planner/place_answer_section.dart';
@@ -117,13 +118,20 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
             Navigator.pop(context);
           }
         },
-        trailing: vm.messages.isNotEmpty
-            ? IconButton(
-                tooltip: '대화 초기화',
-                onPressed: () => _showResetDialog(context, vm),
-                icon: const Icon(Icons.refresh_rounded),
-              )
-            : const SizedBox.shrink(),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(
+            tooltip: 'AI 사용량',
+            icon: const Icon(Icons.bar_chart_rounded),
+            onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const AiUsageScreen())),
+          ),
+          if (vm.messages.isNotEmpty)
+            IconButton(
+              tooltip: '대화 초기화',
+              onPressed: () => _showResetDialog(context, vm),
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+        ]),
       ),
     );
   }
@@ -134,7 +142,7 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
         context: context,
         builder: (_) => const AppConfirmDialog(
             title: '대화를 초기화할까요?',
-            message: '현재 대화를 종료하고 모드 선택 화면으로 돌아갑니다.',
+            message: '지금 대화를 끝내고 모드 선택 화면으로 돌아가요.',
             confirmLabel: '초기화',
             icon: Icons.refresh_rounded));
     if (confirmed == true && context.mounted) vm.reset();
@@ -238,34 +246,7 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
           ),
         ),
         // 입력창을 Expanded 외부(Column 하단)에 배치하여 고정
-        if (vm.recoveryError != null)
-          TextButton(
-            onPressed: vm.loadPendingDrafts,
-            child: Text(vm.recoveryError!),
-          ),
-        if (vm.saveError != null)
-          Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(vm.saveError!, style: AppDesign.caption),
-                  Wrap(spacing: 8, children: [
-                    if (vm.saveConflict) ...[
-                      TextButton(
-                          onPressed: vm.saving ? null : vm.showLatestConflict,
-                          child: const Text('최신 기록 보기')),
-                      TextButton(
-                          onPressed: vm.saving ? null : vm.saveConflictAsCopy,
-                          child: const Text('내 답변 별도 저장')),
-                    ] else
-                      TextButton(
-                          onPressed: vm.saving ? null : vm.retrySave,
-                          child: const Text('저장 재시도')),
-                  ]),
-                ],
-              )),
-        if (vm.saving) const LinearProgressIndicator(),
+        ..._saveStatus(vm),
         _PremiumInputArea(
           controller: _controller,
           onSend: () => _sendMessage(context, vm),
@@ -313,6 +294,16 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
             },
           ),
         ),
+        ..._saveStatus(vm),
+        _PremiumInputArea(
+          controller: _controller,
+          onSend: () => _sendMessage(context, vm),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _saveStatus(ChatRecommendationViewModel vm) => [
         if (vm.recoveryError != null)
           TextButton(
             onPressed: vm.loadPendingDrafts,
@@ -321,20 +312,27 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
         if (vm.saveError != null)
           Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(children: [
-                Expanded(child: Text(vm.saveError!, style: AppDesign.caption)),
-                TextButton(
-                    onPressed: vm.saving ? null : vm.retrySave,
-                    child: const Text('저장 재시도')),
-              ])),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(vm.saveError!, style: AppDesign.caption),
+                  Wrap(spacing: 8, children: [
+                    if (vm.saveConflict) ...[
+                      TextButton(
+                          onPressed: vm.saving ? null : vm.showLatestConflict,
+                          child: const Text('최신 기록 보기')),
+                      TextButton(
+                          onPressed: vm.saving ? null : vm.saveConflictAsCopy,
+                          child: const Text('내 답변 별도 저장')),
+                    ] else
+                      TextButton(
+                          onPressed: vm.saving ? null : vm.retrySave,
+                          child: const Text('다시 저장')),
+                  ]),
+                ],
+              )),
         if (vm.saving) const LinearProgressIndicator(),
-        _PremiumInputArea(
-          controller: _controller,
-          onSend: () => _sendMessage(context, vm),
-        ),
-      ],
-    );
-  }
+      ];
 
   void _sendMessage(
       BuildContext context, ChatRecommendationViewModel vm) async {
@@ -637,13 +635,13 @@ class _ChatMessageBubble extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
             content: Text(saved
-                ? "${result['title']}이(가) 지도에 추가되었습니다."
-                : '마커를 저장하지 못했습니다. 다시 시도해주세요.')),
+                ? "${result['title']}을(를) 지도에 저장했어요."
+                : '장소를 저장하지 못했어요. 다시 시도해 주세요.')),
       );
     } catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('마커를 저장하지 못했습니다. 다시 시도해주세요.')),
+        const SnackBar(content: Text('장소를 저장하지 못했어요. 다시 시도해 주세요.')),
       );
     }
   }
@@ -879,7 +877,7 @@ class _PremiumInputArea extends StatelessWidget {
             maxLines: 4,
             style: const TextStyle(fontSize: 15),
             decoration: InputDecoration(
-              hintText: '여행하고 싶은 곳을 알려주세요.',
+              hintText: '여행하고 싶은 곳을 알려 주세요.',
               hintStyle:
                   const TextStyle(fontSize: 14, color: Color(0xFF9B9EA8)),
               filled: true,
