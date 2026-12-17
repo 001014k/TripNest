@@ -72,7 +72,6 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
               tooltip: '리스트 만들기',
               onPressed: () => _showCreateListDialog(context),
               child: const Icon(Icons.add, size: 27))),
-      bottomNavigationBar: const TripNestNavigation(currentRoute: '/list'),
       body: Container(
         decoration: const BoxDecoration(gradient: AppDesign.backgroundGradient),
         child: SafeArea(
@@ -132,7 +131,7 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
 
   Widget _buildPremiumAppBar() => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: const TripNestHeader(),
+        child: TripNestHeader(onBack: () => tripNestBack(context)),
       );
 
   Widget _buildPageHeader(ListViewModel viewModel) => Column(
@@ -149,7 +148,7 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
                 () => setState(() => _searchVisible = !_searchVisible)),
           ]),
           const SizedBox(height: 8),
-          const Text('저장한 여행 리스트를 확인하고 관리해보세요.',
+          const Text('저장한 여행 리스트를 확인하고 관리해 보세요.',
               style: TextStyle(fontSize: 12, color: AppDesign.secondaryText)),
           if (_searchVisible) ...[
             const SizedBox(height: 14),
@@ -269,7 +268,7 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
           ),
           const SizedBox(height: AppDesign.spacing20),
           Text(
-            '오류가 발생했습니다',
+            '리스트를 불러오지 못했어요',
             style: AppDesign.headingMedium.copyWith(color: Colors.red),
           ),
           const SizedBox(height: AppDesign.spacing8),
@@ -294,7 +293,7 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 12),
-          const Text('가고 싶은 장소를 모으고\n친구와 함께 계획해보세요.',
+          const Text('가고 싶은 장소를 모으고\n친구와 함께 계획해 보세요.',
               textAlign: TextAlign.center,
               style: TextStyle(
                   fontSize: 15, height: 1.6, color: AppDesign.secondaryText)),
@@ -360,8 +359,8 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
         context: context,
         builder: (_) => const AppTextInputDialog(
             title: '새 리스트 만들기',
-            subtitle: '새로운 여행 계획을 시작해보세요.',
-            hint: '리스트 이름을 입력해주세요',
+            subtitle: '새로운 여행 계획을 시작해 보세요.',
+            hint: '리스트 이름을 입력해 주세요',
             submitLabel: '만들기',
             icon: Icons.playlist_add_rounded));
     if (name == null || !context.mounted) return;
@@ -386,7 +385,7 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
         context: context,
         builder: (sheet) => AppSheet(
               title: '리스트 관리',
-              subtitle: '함께하는 친구와 리스트를 관리해보세요.',
+              subtitle: '함께하는 친구와 리스트를 관리해 보세요.',
               children: [
                 AppSheetOption(
                     title: '협업자 관리',
@@ -417,7 +416,7 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
           context: context,
           builder: (_) => const AppConfirmDialog(
               title: '리스트를 삭제할까요?',
-              message: '리스트와 연결된 데이터가 삭제됩니다. 이 작업은 되돌릴 수 없습니다.',
+              message: '리스트에 담긴 장소 정보와 함께 편집하던 권한이 모두 사라져요. 삭제하면 되돌릴 수 없어요.',
               confirmLabel: '삭제',
               destructive: true,
               icon: Icons.delete_outline));
