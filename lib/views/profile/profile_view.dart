@@ -1,14 +1,10 @@
+import '../../widgets/profile/profile_skeleton.dart';
 import '../../widgets/common/soft_glass_surface.dart';
 import '../../navigation/app_tab_shell.dart';
-import '../../widgets/places/place_keyword_icon.dart';
 import '../../navigation/app_page_route.dart';
 import '../../widgets/common/app_overlays.dart';
 import '../lists/list_view.dart';
 import '../../widgets/common/reference_design.dart';
-import '../../services/markers/marker_service.dart';
-import '../../models/markers/marker_model.dart';
-import '../../mappers/marker_map_adapter.dart';
-import '../markers/markerdetail_view.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../widgets/navigation/tripnest_navigation.dart';
 import 'package:flutter/material.dart';
@@ -27,11 +23,9 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  late Future<List<Map<String, dynamic>>> _recent;
   @override
   void initState() {
     super.initState();
-    _recent = MarkerService().getRecentMarkers(limit: 4);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         context.read<ProfileViewModel>().fetchUserStats(widget.userId);
@@ -43,24 +37,31 @@ class _ProfilePageState extends State<ProfilePage> {
   void didUpdateWidget(covariant ProfilePage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.userId != widget.userId) {
-      _reloadRecent();
       context.read<ProfileViewModel>().fetchUserStats(widget.userId);
     }
   }
 
   bool _wasActive = true;
-  void _reloadRecent() {
-    if (mounted) {
-      setState(() => _recent = MarkerService().getRecentMarkers(limit: 4));
-    }
-  }
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final active = AppTabVisibility.maybeOf(context)?.active ?? true;
-    if (active && !_wasActive) _reloadRecent();
+    if (active && !_wasActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _refreshPlaces();
+      });
+    }
     _wasActive = active;
+  }
+
+  void _refreshPlaces() {
+    if (!mounted) return;
+    context.read<ProfileViewModel>().fetchUserStats(widget.userId);
+  }
+
+  Future<void> _openSavedPlaces() async {
+    await Navigator.pushNamed(context, '/marker_list');
+    _refreshPlaces();
   }
 
   @override
@@ -68,14 +69,16 @@ class _ProfilePageState extends State<ProfilePage> {
     return Consumer<ProfileViewModel>(
       builder: (context, viewModel, _) {
         return Scaffold(
-          bottomNavigationBar:
-              const TripNestNavigation(currentRoute: '/profile'),
+          // 탭 셸에서는 메뉴를 직접 만들지 않아야 Scaffold가 셸에서
+          // 전달한 하단 padding을 보존하고 콘텐츠의 SafeArea가 반영합니다.
+          bottomNavigationBar: AppTabVisibility.maybeOf(context) == null
+              ? const TripNestNavigation(currentRoute: '/profile')
+              : null,
           backgroundColor: AppDesign.primaryBg,
+          // 조회가 실패해도 메뉴·로그아웃·탈퇴는 항상 쓸 수 있어야 합니다.
           body: viewModel.isLoading
               ? _buildLoadingState()
-              : viewModel.errorMessage != null
-                  ? _buildErrorState(viewModel.errorMessage!)
-                  : _buildContent(context, viewModel),
+              : _buildContent(context, viewModel),
         );
       },
     );
@@ -84,48 +87,30 @@ class _ProfilePageState extends State<ProfilePage> {
   // ================================
   // 로딩 상태
   // ================================
-  Widget _buildLoadingState() {
-    return Container(
-      decoration: const BoxDecoration(gradient: AppDesign.backgroundGradient),
-      child: Center(
-        child: CircularProgressIndicator(
-          valueColor: AlwaysStoppedAnimation<Color>(AppDesign.travelBlue),
-        ),
-      ),
-    );
-  }
+  Widget _buildLoadingState() => const ProfileSkeleton();
 
   // ================================
-  // 에러 상태
+  // 조회 오류 (프로필 영역에만 표시)
   // ================================
-  Widget _buildErrorState(String message) {
-    return Container(
-      decoration: const BoxDecoration(gradient: AppDesign.backgroundGradient),
-      child: Center(
+  Widget _buildLoadError(String message) => Semantics(
+        liveRegion: true,
         child: Container(
-          margin: const EdgeInsets.all(AppDesign.spacing24),
-          padding: const EdgeInsets.all(AppDesign.spacing24),
+          margin: const EdgeInsets.only(bottom: 16),
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
           decoration: BoxDecoration(
-            color: AppDesign.cardBg,
-            borderRadius: BorderRadius.circular(AppDesign.radiusMedium),
-            boxShadow: AppDesign.softShadow,
+            color: AppDesign.secondaryBg,
+            borderRadius: BorderRadius.circular(AppDesign.radiusSmall),
+            border: Border.all(color: AppDesign.borderColor),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.error_outline, size: 48, color: Colors.red.shade400),
-              const SizedBox(height: AppDesign.spacing16),
-              Text(
-                message,
-                style: AppDesign.bodyLarge.copyWith(color: Colors.red.shade600),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
+          child: Row(children: [
+            const Icon(Icons.error_outline,
+                size: 20, color: AppDesign.travelStamp),
+            const SizedBox(width: 10),
+            Expanded(child: Text(message, style: AppDesign.bodySmall)),
+            TextButton(onPressed: _refreshPlaces, child: const Text('다시 불러오기')),
+          ]),
         ),
-      ),
-    );
-  }
+      );
 
   // ================================
   // 메인 콘텐츠
@@ -137,111 +122,13 @@ class _ProfilePageState extends State<ProfilePage> {
             children: [
               const TripNestHeader(trailing: TripNestSocialActions()),
               const SizedBox(height: 18),
-              _ProfileHero(viewModel: viewModel, onInfo: _showMyInfo),
+              if (viewModel.errorMessage != null)
+                _buildLoadError(viewModel.errorMessage!),
+              _ProfileHero(
+                  viewModel: viewModel,
+                  onInfo: _showMyInfo,
+                  onPlaces: _openSavedPlaces),
               const SizedBox(height: 24),
-              Row(children: [
-                const Expanded(
-                    child: Text('최근 저장한 장소', style: AppDesign.headingSmall)),
-                TextButton(
-                    onPressed: () async {
-                      await Navigator.pushNamed(context, '/marker_list');
-                      _reloadRecent();
-                    },
-                    child: const Text('전체보기 ›',
-                        style: TextStyle(
-                            fontSize: 12, color: AppDesign.secondaryText)))
-              ]),
-              const SizedBox(height: 8),
-              FutureBuilder<List<Map<String, dynamic>>>(
-                  future: _recent,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState != ConnectionState.done) {
-                      return const LinearProgressIndicator();
-                    }
-                    if (snapshot.hasError) {
-                      return TextButton(
-                          onPressed: () => setState(() => _recent =
-                              MarkerService().getRecentMarkers(limit: 4)),
-                          child: const Text('장소를 다시 불러오기'));
-                    }
-                    final places =
-                        (snapshot.data ?? []).map(MarkerModel.fromMap).toList();
-                    if (places.isEmpty) {
-                      return const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 24),
-                          child: Text('저장한 장소가 아직 없어요.',
-                              style: AppDesign.bodySmall));
-                    }
-                    return GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                          mainAxisExtent: 124 +
-                              70 * MediaQuery.textScalerOf(context).scale(1),
-                        ),
-                        itemCount: places.length,
-                        itemBuilder: (context, index) {
-                          final place = places[index];
-                          return SizedBox(
-                              width:
-                                  (MediaQuery.sizeOf(context).width - 48) / 2,
-                              child: InkWell(
-                                onTap: () async {
-                                  await Navigator.push(
-                                      context,
-                                      AppPageRoute(
-                                          builder: (_) => MarkerDetailView(
-                                              marker: MarkerMapAdapter
-                                                  .toGoogleMarker(place),
-                                              keyword: place.keyword)));
-                                  _reloadRecent();
-                                },
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      ReferencePhoto(
-                                          title: place.title,
-                                          address: place.address,
-                                          width: double.infinity,
-                                          height: 112),
-                                      const SizedBox(height: 7),
-                                      Row(children: [
-                                        Icon(placeKeywordIcon(place.keyword),
-                                            size: 13,
-                                            color: AppDesign.primaryText),
-                                        const SizedBox(width: 4),
-                                        Expanded(
-                                            child: Text(place.keyword,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                    fontSize: 10,
-                                                    color: AppDesign
-                                                        .secondaryText))),
-                                      ]),
-                                      const SizedBox(height: 3),
-                                      Text(place.title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w700)),
-                                      const SizedBox(height: 3),
-                                      Text(place.address,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                              fontSize: 10,
-                                              color: AppDesign.secondaryText)),
-                                    ]),
-                              ));
-                        });
-                  }),
-              const SizedBox(height: 18),
               ReferenceCard(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: Column(children: [
@@ -326,6 +213,14 @@ class _ProfilePageState extends State<ProfilePage> {
   // 로그아웃 처리
   // ================================
   Future<void> _handleLogout(BuildContext context) async {
+    final confirm = await showDialog<bool>(
+        context: context,
+        builder: (_) => const AppConfirmDialog(
+            title: '로그아웃할까요?',
+            message: '저장한 장소와 리스트는 다시 로그인하면 그대로 볼 수 있어요.',
+            confirmLabel: '로그아웃',
+            icon: Icons.logout));
+    if (confirm != true || !context.mounted) return;
     final signedOut = await context.read<ProfileViewModel>().signOut();
     if (!context.mounted) return;
     if (signedOut) {
@@ -339,7 +234,7 @@ class _ProfilePageState extends State<ProfilePage> {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Text('로그아웃에 실패했습니다. 다시 시도해주세요.'),
+        content: const Text('로그아웃하지 못했어요. 다시 시도해 주세요.'),
         backgroundColor: Colors.red.shade400,
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.all(AppDesign.spacing16),
@@ -358,7 +253,7 @@ class _ProfilePageState extends State<ProfilePage> {
         context: context,
         builder: (_) => const AppConfirmDialog(
             title: '계정을 영구 삭제할까요?',
-            message: '모든 마커, 리스트, 알림과 친구 관계가 삭제됩니다.\n이 작업은 되돌릴 수 없습니다.',
+            message: '저장한 장소, 리스트, 알림, 친구 관계가 모두 사라져요.\n삭제하면 되돌릴 수 없어요.',
             confirmLabel: '영구 삭제',
             destructive: true,
             icon: Icons.person_off_outlined));
@@ -391,11 +286,9 @@ class _ProfilePageState extends State<ProfilePage> {
       return;
     }
 
-    if (!mounted) return;
-    if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(viewModel.errorMessage ?? '계정 탈퇴에 실패했습니다.'),
+        content: Text(viewModel.deleteError ?? '계정을 삭제하지 못했어요. 다시 시도해 주세요.'),
         backgroundColor: Colors.red.shade400,
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.all(AppDesign.spacing16),
@@ -413,7 +306,9 @@ class _ProfilePageState extends State<ProfilePage> {
 class _ProfileHero extends StatelessWidget {
   final ProfileViewModel viewModel;
   final VoidCallback onInfo;
-  const _ProfileHero({required this.viewModel, required this.onInfo});
+  final VoidCallback onPlaces;
+  const _ProfileHero(
+      {required this.viewModel, required this.onInfo, required this.onPlaces});
   @override
   Widget build(BuildContext context) {
     final raw =
@@ -456,22 +351,28 @@ class _ProfileHero extends StatelessWidget {
               const SizedBox(height: 14),
               IntrinsicHeight(
                   child: Row(children: [
-                _stat('내 장소', viewModel.stats?['markers'] ?? 0),
+                _stat('저장한 장소', viewModel.stats?['markers'] ?? 0,
+                    onTap: onPlaces),
                 const VerticalDivider(width: 1, color: AppDesign.borderColor),
-                _stat('리스트', viewModel.stats?['lists'] ?? 0),
+                _stat('리스트', viewModel.stats?['lists'] ?? 0,
+                    onTap: () => Navigator.pushNamed(context, '/list')),
                 const VerticalDivider(width: 1, color: AppDesign.borderColor),
-                _stat('공유 링크', viewModel.stats?['shared_links'] ?? 0),
+                _stat('공유 링크', viewModel.stats?['shared_links'] ?? 0,
+                    onTap: () => Navigator.pushNamed(context, '/shared_link')),
               ])),
             ])));
   }
 
-  Widget _stat(String label, int count) => Expanded(
+  Widget _stat(String label, int count, {VoidCallback? onTap}) => Expanded(
+      child: InkWell(
+          onTap: onTap,
           child: Column(children: [
-        Text(label,
-            style:
-                const TextStyle(fontSize: 13, color: AppDesign.secondaryText)),
-        const SizedBox(height: 5),
-        Text('$count',
-            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
-      ]));
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 13, color: AppDesign.secondaryText)),
+            const SizedBox(height: 5),
+            Text('$count',
+                style:
+                    const TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
+          ])));
 }
