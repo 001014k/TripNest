@@ -1,3 +1,4 @@
+import '../../services/places/nearby_place_search.dart';
 import '../../models/planner/trip_history_controller.dart';
 import 'dart:convert';
 import '../../services/ai/trip_draft_store.dart';
@@ -12,6 +13,7 @@ import '../../services/places/places_service.dart';
 
 class ChatRecommendationViewModel extends ChangeNotifier {
   final GeminiService _geminiService;
+  final PlacesService _placesService;
   final SupabaseClient? _client;
   final TripDraftStore _draftStore;
   SupabaseClient get _db => _client ?? Supabase.instance.client;
@@ -53,7 +55,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
         'theme' || 'nearby' || 'companion' => '여행',
         _ => '기타',
       };
-  List<Map<String, dynamic>> get usageHistory => _geminiService.usageHistory;
+  List<Map<String, dynamic>> get usageHistory => _geminiService.recommendationUsageHistory;
 
   void _resetAiSession() {
     _requestVersion++;
@@ -91,9 +93,11 @@ class ChatRecommendationViewModel extends ChangeNotifier {
 
   ChatRecommendationViewModel(
       {GeminiService? geminiService,
+      PlacesService? placesService,
       SupabaseClient? client,
       TripDraftStore? draftStore})
-      : _client = client,
+      : _placesService = placesService ?? PlacesService(),
+        _client = client,
         _draftStore = draftStore ?? TripDraftStore.shared,
         _geminiService = geminiService ?? GeminiService();
 
@@ -199,7 +203,6 @@ class ChatRecommendationViewModel extends ChangeNotifier {
     }
 
     // 2. Google Maps API를 통한 좌표 검증 및 데이터 생성
-    final placesService = PlacesService();
     final List<Map<String, dynamic>> verifiedPlacesWithCoords = [];
 
     for (final parsedPlace in parsedPlacesData.take(5)) {
@@ -210,7 +213,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
           ? <Map<String, dynamic>>[
               {'location': verified!['location'], 'rating': verified['rating']}
             ]
-          : await placesService.searchPlacesByKeyword(
+          : await _placesService.searchPlacesByKeyword(
               '$placeTitle ${parsedPlace['address'] ?? ''}');
       if (requestVersion != _requestVersion) return;
 
@@ -382,7 +385,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
     pendingPlaces.clear();
     currentMode = mode;
 
-    const welcomeMsg = '선택한 조건에 맞춰 여행을 추천해드릴게요. 추가로 원하는 조건은 채팅으로 알려주세요.';
+    const welcomeMsg = '선택한 조건에 맞춰 여행을 추천해드릴게요. 추가로 원하는 조건은 채팅으로 알려 주세요.';
 
     messages.add({'role': 'bot', 'text': welcomeMsg});
     notifyListeners();
@@ -441,7 +444,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
     } catch (_) {
       if (!_disposed && _db.auth.currentUser?.id == owner) {
         recoveryError = _cleanupPending.isNotEmpty
-            ? '서버 저장은 완료됐어요. 기기의 임시 기록 정리를 다시 시도해주세요.'
+            ? '서버 저장은 완료됐어요. 기기의 임시 기록 정리를 다시 시도해 주세요.'
             : '기기의 미저장 기록을 확인하지 못했어요.';
       }
     }
@@ -538,9 +541,14 @@ class ChatRecommendationViewModel extends ChangeNotifier {
     var localSaved = false;
     var serverSaved = false;
     try {
-      await _draftStore.put(owner, payload);
-      localSaved = true;
-      await loadPendingDrafts();
+      // 기기 저장 실패가 정상적인 클라우드 저장까지 막지 않도록 분리합니다.
+      try {
+        await _draftStore.put(owner, payload);
+        localSaved = true;
+        await loadPendingDrafts();
+      } catch (_) {
+        // 임시 저장에 실패해도 아래 클라우드 저장을 계속 진행합니다.
+      }
       if (_disposed ||
           version != _requestVersion ||
           owner != _db.auth.currentUser?.id) {
@@ -552,6 +560,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
       if (!_disposed &&
           version == _requestVersion &&
           owner == _db.auth.currentUser?.id) {
+        recoveryError = null;
         _sessionRevision = savedRevision;
         _pendingSave = null;
       }
@@ -582,11 +591,21 @@ class ChatRecommendationViewModel extends ChangeNotifier {
         }
         saveConflict = error is PostgrestException &&
             error.message.contains('TRIP_SESSION_CONFLICT');
+        final reason = error is PostgrestException
+            ? switch (error.code) {
+                '42501' => '계정의 저장 권한을 확인해 주세요.',
+                '22023' => '저장 가능한 대화 크기나 형식을 확인해야 해요.',
+                'PGRST301' || 'PGRST303' => '로그인 상태를 다시 확인해 주세요.',
+                _ => '연결을 확인하고 저장을 다시 시도해 주세요.',
+              }
+            : '연결을 확인하고 저장을 다시 시도해 주세요.';
         saveError = saveConflict
-            ? '다른 기기에서 변경되었거나 삭제된 기록이에요. 내 답변은 기기에 보관했어요.'
+            ? (localSaved
+                ? '다른 기기에서 변경되었거나 삭제된 기록이에요. 내 답변은 기기에 보관했어요.'
+                : '기록이 변경되었고 기기 저장도 실패했어요. 화면을 닫기 전에 내 답변을 별도 저장해 주세요.')
             : localSaved
-                ? '서버에 저장하지 못했어요. 답변은 이 기기에 보관했어요.'
-                : '기기에 임시 저장하지 못했어요. 화면을 닫기 전에 다시 시도해주세요.';
+                ? '답변은 이 기기에 보관했어요. $reason'
+                : '기기에 임시 저장하지 못했어요. 화면을 닫기 전에 다시 시도해 주세요.';
       }
     } finally {
       if (!_disposed && version == _requestVersion) {
@@ -663,12 +682,15 @@ class ChatRecommendationViewModel extends ChangeNotifier {
       for (var i = userIndex; i >= 0 && i < messages.length; i++) {
         messages[i]['failed'] = 'true';
       }
+      final errorText = e is NearbySearchException
+          ? e.message
+          : '답변을 완료하지 못했어요. 다시 질문해 주세요.';
       if (messages.isNotEmpty && messages.last['role'] == 'bot') {
-        messages.last['text'] = '답변을 완료하지 못했어요. 다시 질문해주세요.';
+        messages.last['text'] = errorText;
       } else {
         messages.add({
           'role': 'bot',
-          'text': '답변을 완료하지 못했어요. 다시 질문해주세요.',
+          'text': errorText,
           'failed': 'true'
         });
       }
@@ -700,7 +722,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
       await _draftStore.removeIfSaved(owner, payload);
       _cleanupPending.remove(key);
     } catch (_) {
-      recoveryError = '서버 저장은 완료됐어요. 기기의 임시 기록 정리를 다시 시도해주세요.';
+      recoveryError = '서버 저장은 완료됐어요. 기기의 임시 기록 정리를 다시 시도해 주세요.';
     }
   }
 
