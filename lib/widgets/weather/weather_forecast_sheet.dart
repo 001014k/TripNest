@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../design/app_design.dart';
 import '../../models/weather/weather_forecast.dart';
 
 class WeatherForecastSheet extends StatefulWidget {
@@ -39,7 +40,7 @@ class _WeatherForecastSheetState extends State<WeatherForecastSheet> {
                         const SizedBox(height: 5),
                         Text(widget.region,
                             style: const TextStyle(
-                                fontSize: 13, color: Color(0xFF85858B))),
+                                fontSize: 13, color: AppDesign.homeMutedText)),
                       ])),
                   IconButton(
                       tooltip: '새로고침',
@@ -62,7 +63,7 @@ class _WeatherForecastSheetState extends State<WeatherForecastSheet> {
                         return Center(
                             child: TextButton(
                                 onPressed: _refresh,
-                                child: const Text('예보를 불러오지 못했어요 · 재시도')));
+                                child: const Text('예보를 불러오지 못했어요 · 다시 시도')));
                       }
                       final forecast = snapshot.data!;
                       return ListView(
@@ -72,10 +73,12 @@ class _WeatherForecastSheetState extends State<WeatherForecastSheet> {
                               Expanded(
                                   child: Text('날짜 / 날씨',
                                       style: TextStyle(
-                                          fontSize: 12, color: Colors.grey))),
+                                          fontSize: 12,
+                                          color: AppDesign.homeMutedText))),
                               Text('최저 / 최고',
                                   style: TextStyle(
-                                      fontSize: 12, color: Colors.grey))
+                                      fontSize: 12,
+                                      color: AppDesign.homeMutedText))
                             ]),
                             const SizedBox(height: 8),
                             ...forecast.days.indexed
@@ -84,13 +87,14 @@ class _WeatherForecastSheetState extends State<WeatherForecastSheet> {
                             if (forecast.notice != null)
                               Text(forecast.notice!,
                                   style: const TextStyle(
-                                      fontSize: 12, color: Color(0xFF85858B))),
+                                      fontSize: 12,
+                                      color: AppDesign.homeMutedText)),
                             const SizedBox(height: 8),
                             Text(
-                                '기상청 제공 · 중기예보는 ${forecast.midRegion} 대표 지역 기준입니다.\n강수확률은 하루 중 가장 높은 값이며, 예보는 발표에 따라 달라질 수 있어요.',
+                                '기상청 제공 · 중기예보는 ${forecast.midRegion} 대표 지역 기준이에요.\n강수확률은 하루 중 가장 높은 값이고, 예보는 발표에 따라 달라질 수 있어요.',
                                 style: const TextStyle(
                                     fontSize: 11,
-                                    color: Color(0xFF85858B),
+                                    color: AppDesign.homeMutedText,
                                     height: 1.5)),
                           ]);
                     })),
