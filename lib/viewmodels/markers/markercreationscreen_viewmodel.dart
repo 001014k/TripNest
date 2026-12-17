@@ -50,7 +50,7 @@ class MarkerCreationScreenViewModel extends ChangeNotifier {
 
   Future<String> createList(String name) async {
     final user = supabase.auth.currentUser;
-    if (user == null) throw StateError('로그인이 필요합니다.');
+    if (user == null) throw StateError('로그인이 필요해요.');
     final result = await supabase
         .from('lists')
         .insert({
@@ -97,10 +97,10 @@ class MarkerCreationScreenViewModel extends ChangeNotifier {
       double latitude, double longitude) async {
     try {
       return await _geocodingService.findAddress(latitude, longitude) ??
-          '주소 정보를 불러올 수 없습니다';
+          '주소 정보를 불러올 수 없어요';
     } catch (e) {
       debugPrint('Exception during reverse geocoding: $e');
-      return '주소 정보를 불러올 수 없습니다';
+      return '주소 정보를 불러올 수 없어요';
     }
   }
 
