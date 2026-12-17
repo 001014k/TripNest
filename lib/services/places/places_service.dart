@@ -52,7 +52,11 @@ class PlacesService {
     if (response.statusCode == 200) {
       final data = json.decode(response.body);
       if (data['places'] != null) {
-        return List<Map<String, dynamic>>.from(data['places']);
+        final places = List<Map<String, dynamic>>.from(data['places']);
+        for (final place in places) {
+          await _repository.rememberSearchResult(place);
+        }
+        return places;
       }
     } else {
       debugPrint('Failed to search for places: ${response.body}');
