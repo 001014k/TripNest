@@ -57,7 +57,7 @@ class _StoryPlacePreviewState extends State<StoryPlacePreview> {
   Future<void> _openMap() async {
     if (_point == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('장소 위치를 찾지 못했어요. 잠시 후 다시 눌러주세요.')));
+          const SnackBar(content: Text('장소 위치를 찾지 못했어요. 잠시 후 다시 눌러 주세요.')));
       setState(() => _loading = true);
       await _resolve();
       return;
