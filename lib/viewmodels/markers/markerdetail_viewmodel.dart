@@ -1,3 +1,4 @@
+import '../../models/places/place_photo.dart';
 import 'dart:async';
 import '../../services/places/place_lookup_repository.dart';
 import '../../services/places/place_hours.dart';
@@ -103,7 +104,7 @@ class MarkerDetailViewModel extends ChangeNotifier {
   bool isBookmarked = false;
   List<Marker> bookmarkedMarkers = [];
   List<String> imageUrls = [];
-  Completer<List<String>> _photoResult = Completer<List<String>>();
+  Completer<List<PlacePhoto>> _photoResult = Completer<List<PlacePhoto>>();
   int photoRevision = 0;
 
   // 리뷰 플랫폼 리스트 반환 (길찾기와 분리)
@@ -139,7 +140,7 @@ class MarkerDetailViewModel extends ChangeNotifier {
     ];
   }
 
-  Future<List<String>> fetchPhotos(String address, String? title) =>
+  Future<List<PlacePhoto>> fetchPhotos(String address, String? title) =>
       _photoResult.future;
 
   // 서파베이스에 저장된 데이터 불러옴 + Google Places API로 실시간 정보 보강
@@ -195,13 +196,13 @@ class MarkerDetailViewModel extends ChangeNotifier {
         .join(' ');
     if (query.isEmpty) {
       if (!_photoResult.isCompleted) _photoResult.complete([]);
-      placeDetailsError = '장소 이름이 없어 관련 정보를 조회할 수 없습니다.';
+      placeDetailsError = '장소 이름이 없어 정보를 찾을 수 없어요.';
       notifyListeners();
       return;
     }
     if (isLoadingPlaceDetails) return;
     if (_photoResult.isCompleted) {
-      _photoResult = Completer<List<String>>();
+      _photoResult = Completer<List<PlacePhoto>>();
       photoRevision++;
     }
     isLoadingPlaceDetails = true;
@@ -210,7 +211,7 @@ class MarkerDetailViewModel extends ChangeNotifier {
     try {
       final details = await _placesService.searchPlaceDetails(query);
       if (!_photoResult.isCompleted) {
-        _photoResult.complete(PlaceLookupRepository.photoUrls(details));
+        _photoResult.complete(PlaceLookupRepository.photos(details));
       }
       if (details == null) {
         placeDetailsError = '일치하는 장소를 찾지 못했어요.';
@@ -233,10 +234,10 @@ class MarkerDetailViewModel extends ChangeNotifier {
           details['nationalPhoneNumber'] as String?;
     } on PlacesLookupException catch (error) {
       placeDetailsError = error.statusCode == 403
-          ? '장소 API 접근이 거부됐어요. API 설정을 확인해주세요.'
-          : '장소 정보를 불러오지 못했어요. 다시 시도해주세요.';
+          ? '장소 API 접근이 거부됐어요. API 설정을 확인해 주세요.'
+          : '장소 정보를 불러오지 못했어요. 다시 시도해 주세요.';
     } catch (_) {
-      placeDetailsError = '장소 정보를 불러오지 못했어요. 다시 시도해주세요.';
+      placeDetailsError = '장소 정보를 불러오지 못했어요. 다시 시도해 주세요.';
     } finally {
       if (!_photoResult.isCompleted) _photoResult.complete([]);
       isLoadingPlaceDetails = false;
@@ -337,7 +338,7 @@ class MarkerDetailViewModel extends ChangeNotifier {
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else {
-      return '링크를 열 수 없습니다';
+      return '링크를 열 수 없어요';
     }
     return null;
   }
@@ -373,12 +374,12 @@ class MarkerDetailViewModel extends ChangeNotifier {
       if (await canLaunchUrl(googleMapsUrl)) {
         await launchUrl(googleMapsUrl, mode: LaunchMode.externalApplication);
       } else {
-        return 'Google Maps를 열 수 없습니다';
+        return 'Google 지도를 열 수 없어요';
       }
       return null;
     } catch (e) {
       debugPrint('openGoogleMaps error: $e');
-      return '오류가 발생했습니다: $e';
+      return '지도를 열지 못했어요. 다시 시도해 주세요.';
     }
   }
 
@@ -409,7 +410,7 @@ class MarkerDetailViewModel extends ChangeNotifier {
       return null;
     } catch (e) {
       debugPrint('openKakaoMap error: $e');
-      return '카카오맵을 열 수 없습니다';
+      return '카카오맵을 열 수 없어요';
     }
   }
 
@@ -439,7 +440,7 @@ class MarkerDetailViewModel extends ChangeNotifier {
       return null;
     } catch (e) {
       debugPrint('openNaverMap error: $e');
-      return '네이버맵을 열 수 없습니다';
+      return '네이버 지도를 열 수 없어요';
     }
   }
 
@@ -470,7 +471,7 @@ class MarkerDetailViewModel extends ChangeNotifier {
       return null;
     } catch (e) {
       debugPrint('openTmap error: $e');
-      return '티맵을 열 수 없습니다';
+      return '티맵을 열 수 없어요';
     }
   }
 }
