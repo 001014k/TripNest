@@ -21,8 +21,9 @@ class PlannerPlaceCard extends StatelessWidget {
                     child: AddressPhotoPreview(
                         address: address, title: title, size: double.infinity)),
                 const Positioned.fill(
-                    child: DecoratedBox(
-                        decoration: BoxDecoration(
+                    child: IgnorePointer(
+                        child: DecoratedBox(
+                            decoration: BoxDecoration(
                   gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
@@ -36,13 +37,17 @@ class PlannerPlaceCard extends StatelessWidget {
                         .35,
                         1
                       ]),
-                ))),
+                )))),
                 ConstrainedBox(
                   constraints:
                       BoxConstraints(minHeight: constraints.maxWidth * .75),
                   child: IntrinsicHeight(
                     child: Padding(
-                      padding: const EdgeInsets.all(AppDesign.spacing16),
+                      padding: EdgeInsets.fromLTRB(
+                          AppDesign.spacing16,
+                          28 + MediaQuery.textScalerOf(context).scale(12),
+                          AppDesign.spacing16,
+                          AppDesign.spacing16),
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
