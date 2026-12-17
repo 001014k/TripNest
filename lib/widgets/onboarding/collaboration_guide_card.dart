@@ -112,7 +112,7 @@ class CollaborationGuideCard extends StatelessWidget {
                                                 color: _ink)),
                                         const SizedBox(height: 10),
                                         const Text(
-                                            '리스트 관리(⋮) → 협업자 관리에서\n친구를 초대하고 역할을 정해보세요.',
+                                            '리스트 관리(⋮) → 협업자 관리에서\n친구를 초대하고 역할을 정해 보세요.',
                                             style: TextStyle(
                                                 fontSize: 14,
                                                 height: 1.4,
