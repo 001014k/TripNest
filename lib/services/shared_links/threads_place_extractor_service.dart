@@ -22,7 +22,7 @@ class ThreadsPlaceExtractorService {
         uri.userInfo.isNotEmpty ||
         SharedLinkPlatform.detect(url) != 'Threads' ||
         !RegExp(r'^/@[^/]+/post/[^/]+/?$').hasMatch(uri.path)) {
-      throw const FormatException('Threads 게시물의 전체 링크를 입력해주세요.');
+      throw const FormatException('Threads 게시물의 전체 링크를 입력해 주세요.');
     }
     return Uri.https(
         'www.threads.com', uri.path.replaceFirst(RegExp(r'/$'), ''));
@@ -45,13 +45,13 @@ class ThreadsPlaceExtractorService {
               'threads.net',
               'www.threads.net'
             ].contains(uri.host.toLowerCase())) {
-          throw const FormatException('유효한 Threads 공유 링크가 아닙니다.');
+          throw const FormatException('올바른 Threads 공유 링크가 아니에요.');
         }
         if (RegExp(r'^/@[^/]+/post/[^/]+/?$').hasMatch(uri.path)) {
           return postUri(uri.toString());
         }
         if (!RegExp(r'^/share/[^/]+/?$').hasMatch(uri.path)) {
-          throw const FormatException('Threads 게시물의 전체 링크를 입력해주세요.');
+          throw const FormatException('Threads 게시물의 전체 링크를 입력해 주세요.');
         }
         final request = http.Request('HEAD', uri)..followRedirects = false;
         final response =
@@ -61,12 +61,12 @@ class ThreadsPlaceExtractorService {
         if (![301, 302, 303, 307, 308].contains(response.statusCode) ||
             location == null) {
           throw const FormatException(
-              'Threads 공유 링크를 열지 못했습니다. 게시물이 공개 상태인지 확인해주세요.');
+              'Threads 공유 링크를 열지 못했어요. 게시물이 공개 상태인지 확인해 주세요.');
         }
         uri = uri.resolve(location);
       }
       throw const FormatException(
-          'Threads 공유 링크의 이동이 너무 많습니다. 게시물 링크를 다시 공유해주세요.');
+          'Threads 링크가 너무 여러 번 다른 곳으로 연결돼요. 게시물 링크를 다시 공유해 주세요.');
     } finally {
       if (_client == null) client.close();
     }
@@ -89,7 +89,7 @@ class ThreadsPlaceExtractorService {
                 .lastOrNull ==
             code);
     if (roots.isEmpty) {
-      throw const FormatException('Threads 원문을 읽지 못했습니다. 공개 게시물인지 확인해주세요.');
+      throw const FormatException('Threads 원문을 읽지 못했어요. 공개 게시물인지 확인해 주세요.');
     }
     final root = roots.first;
     final author =
@@ -117,7 +117,7 @@ class ThreadsPlaceExtractorService {
     }
     if (texts.isEmpty) {
       throw const FormatException(
-          'Threads 글에 분석할 본문이 없습니다. 사진·영상 속 글자는 아직 추출할 수 없어요.');
+          'Threads 글에 분석할 본문이 없어요. 사진·영상 속 글자는 아직 읽을 수 없어요.');
     }
     return texts.join('\n\n');
   }
