@@ -1,3 +1,4 @@
+import '../places/nearby_place_search.dart';
 import '../places/place_lookup_repository.dart';
 import 'planner_prompts.dart';
 import 'package:http/http.dart' as http;
@@ -14,7 +15,7 @@ class GeminiService {
   late final GenerativeModel _model;
   late final http.Client _placeClient;
   // Instagram 장소명 추출 전용 모델
-  late final GenerativeModel _instagramModel;
+  late final http.Client _extractionClient;
   late ChatSession _chatSession;
   PlannerUsage? _activeUsage;
   final List<PlannerUsage> _usageHistory = [];
@@ -23,6 +24,11 @@ class GeminiService {
   /// 프롬프트·위치·사용자 식별자 없이 제한된 수의 로컬 진단 기록을 유지합니다.
   List<Map<String, dynamic>> get usageHistory =>
       _usageHistory.map((usage) => usage.toJson()).toList(growable: false);
+
+  List<Map<String, dynamic>> get recommendationUsageHistory =>
+      usageHistory.where((row) => row['category'] == 'recommendation').toList();
+  List<Map<String, dynamic>> get extractionUsageHistory =>
+      usageHistory.where((row) => row['category'] != 'recommendation').toList();
 
   // 한 답변을 생성하는 동안의 검증 결과만 보관합니다.
   final Map<String, Map<String, dynamic>> _placeCache = {};
@@ -38,9 +44,24 @@ class GeminiService {
     return null;
   }
 
+  // 검색 요청, 진행 중 요청, 캐시와 5곳 제한에 동일한 기준을 사용합니다.
+  static String _placeQuery(String value) =>
+      value.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+  static String _functionKey(FunctionCall call) =>
+      '${call.name}:${_placeQuery(call.args['placeName'] as String)}';
+
+  // UI용 원본은 캐시에 유지합니다. 좌표·평점은 후속 질문에도 필요할 수 있습니다.
+  // 내부 장소 ID와 값이 없는 필드만 모델 응답에서 제외합니다.
+  static Map<String, dynamic> _modelPlaceResult(Map<String, dynamic> result) =>
+      {
+        for (final entry in result.entries)
+          if (entry.key != 'placeId' && entry.value != null)
+            entry.key: entry.value,
+      };
+
   Future<Map<String, dynamic>> _executeFunctionCall(FunctionCall call) {
-    final key =
-        '${call.name}:${call.args['placeName']?.toString().trim().toLowerCase()}';
+    final key = _functionKey(call);
     return _placePending.putIfAbsent(
         key,
         () => _searchFunctionCall(call).whenComplete(() {
@@ -50,7 +71,7 @@ class GeminiService {
 
   Future<Map<String, dynamic>> _searchFunctionCall(FunctionCall call) async {
     if (call.name == 'searchGoogleMaps') {
-      final placeName = (call.args['placeName'] as String).trim().toLowerCase();
+      final placeName = _placeQuery(call.args['placeName'] as String);
 
       // 3번 Cache Hit
       if (_placeCache.containsKey(placeName)) {
@@ -99,8 +120,13 @@ class GeminiService {
         Map<String, dynamic> result;
 
         if (response.statusCode == 200) {
-          if (json.containsKey('places') && json['places'].isNotEmpty) {
-            final place = json['places'][0];
+          if (json is! Map ||
+              (json.containsKey('places') && json['places'] is! List)) {
+            throw const FormatException('잘못된 장소 검색 응답');
+          }
+          final places = (json['places'] as List?) ?? const [];
+          if (places.isNotEmpty) {
+            final place = places.first;
             final name = place['displayName']?['text'] ?? placeName;
             final address = place['formattedAddress'] ?? '주소 정보 없음';
 
@@ -152,7 +178,9 @@ class GeminiService {
           };
         }
 
-        if (result['found'] == true) _placeCache[placeName] = result;
+        // 정상적인 빈 결과도 이번 답변 안에서만 재사용합니다.
+        // HTTP/네트워크/파싱 오류는 저장하지 않아 재시도할 수 있습니다.
+        if (response.statusCode == 200) _placeCache[placeName] = result;
         return result;
       } catch (e) {
         if (kDebugMode) debugPrint('❌ Network or parsing error: $e');
@@ -176,10 +204,11 @@ class GeminiService {
     }
 
     _model = GenerativeModel(
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.1-flash-lite',
       apiKey: apiKey,
       httpClient: PlannerUsageClient(
-          client ?? ServerApiClient(), () => _activeUsage?.startRound()),
+          client ?? ServerApiClient(), () => _activeUsage?.startRound(),
+          context: () => _activeUsage?.requestContext),
       generationConfig: GenerationConfig(
         maxOutputTokens: 8192,
         temperature: 0.1, // 환각 최소화 및 도구 사용 정확도 극대화를 위해 대폭 낮춤
@@ -211,31 +240,29 @@ class GeminiService {
       systemInstruction: Content.system(PlannerPrompts.system),
     );
 
-    // Instagram 장소명 추출 전용 모델
-    _instagramModel = GenerativeModel(
-      model: 'gemini-2.5-flash',
-      apiKey: apiKey,
-      httpClient: ServerApiClient(),
-      generationConfig: GenerationConfig(
-        maxOutputTokens: 1024,
-        temperature: 0.0,
-        topP: 0.9,
-        topK: 20,
-      ),
-    );
+    _extractionClient = client ?? ServerApiClient();
 
     _chatSession = _model.startChat();
   }
 
   Future<List<InstagramPlaceSource>> extractInstagramPlaces(String content) =>
-      extractPlacesFromText(content);
+      extractPlacesFromText(content, category: 'instagram_extraction');
 
-  Future<List<InstagramPlaceSource>> extractPlacesFromText(
-      String content) async {
+  Future<List<InstagramPlaceSource>> extractPlacesFromText(String content,
+      {String category = 'link_extraction'}) async {
     if (content.trim().isEmpty) {
       return const [];
     }
 
+    final usage = PlannerUsage(category, category: category);
+    final report = usage.startRound();
+    final model = GenerativeModel(
+      model: 'gemini-3.1-flash-lite',
+      apiKey: 'server-managed',
+      httpClient: PlannerUsageClient(_extractionClient, () => report,
+          context: () => usage.requestContext),
+      generationConfig: GenerationConfig(maxOutputTokens: 1024, temperature: 0),
+    );
     final prompt = '''
 출력 규칙:
 
@@ -276,7 +303,7 @@ $content
 
       debugPrint('🤖 [장소 추출 AI] Gemini 요청 시작');
 
-      final response = await _instagramModel.generateContent([
+      final response = await model.generateContent([
         Content.text(prompt),
       ]);
 
@@ -365,6 +392,7 @@ $content
         }
       }
 
+      usage.status = 'completed';
       return limited;
     } catch (e) {
       if (kDebugMode) {
@@ -372,6 +400,13 @@ $content
       }
 
       return const [];
+    } finally {
+      if (usage.status == 'running') usage.status = 'error';
+      _usageHistory.add(usage);
+      if (_usageHistory.length > 100) _usageHistory.removeAt(0);
+      if (kDebugMode) {
+        debugPrint('📊 extraction_usage ${jsonEncode(usage.toJson())}');
+      }
     }
   }
 
@@ -407,6 +442,32 @@ $content
     const int maxFunctionCallRounds = 4; // 함수 호출이 계속 이어질 때의 안전장치
 
     try {
+      // A coordinate preset is an actual bounded Places query, not a request
+      // for the language model to invent candidate names near a coordinate.
+      final nearby = NearbySearchRequest.fromPrompt(message);
+      if (nearby != null) {
+        usage.toolCalls++;
+        final places = await NearbyPlaceSearch(_placeClient).search(nearby);
+        if (version != _sessionVersion) {
+          usage.status = 'cancelled';
+          return;
+        }
+        for (final place in places) {
+          _placeCache['nearby:${place['placeId'] ?? place['placeName']}'] =
+              place;
+        }
+        final answer = NearbyPlaceSearch.answer(nearby, places);
+        // Preserve the verified answer as context for subsequent chat turns.
+        _chatSession = _model.startChat(
+            history: boundedPlannerHistory([
+          ...previousHistory,
+          Content.text(message),
+          Content.model([TextPart(answer)]),
+        ]));
+        usage.status = 'completed';
+        yield answer;
+        return;
+      }
       Content nextMessage = Content.text(message);
       int round = 0;
       final searched = <String>{};
@@ -469,14 +530,14 @@ $content
         // 다음 라운드로 넘어가기 위해 함수 실행 후 결과를 준비
         usage.toolCalls += pendingCalls.length;
         final futures = pendingCalls.map((call) async {
-          final key = '${call.name}:${call.args['placeName']}';
+          final key = _functionKey(call);
           if (!searched.contains(key) && searched.length >= 5) {
             return FunctionResponse(call.name,
                 {'found': false, 'message': '이번 요청의 장소 검색 한도에 도달했습니다.'});
           }
           searched.add(key);
           final result = await _executeFunctionCall(call);
-          return FunctionResponse(call.name, result);
+          return FunctionResponse(call.name, _modelPlaceResult(result));
         }).toList();
 
         final functionResponses = await Future.wait(futures);
