@@ -7,7 +7,7 @@ class TripHistoryRepository {
   final SupabaseClient client;
   final String? Function() _userId;
 
-  String get _owner => _userId() ?? (throw StateError('로그인이 필요합니다.'));
+  String get _owner => _userId() ?? (throw StateError('로그인이 필요해요.'));
 
   Future<List<TripRecord>> list(TripHistoryQuery request,
       {int limit = 20}) async {
@@ -59,6 +59,6 @@ class TripHistoryRepository {
         .eq('user_id', _owner)
         .eq('id', id)
         .select('id');
-    if (deleted.isEmpty) throw StateError('기록을 삭제하지 못했습니다.');
+    if (deleted.isEmpty) throw StateError('기록을 삭제하지 못했어요.');
   }
 }
