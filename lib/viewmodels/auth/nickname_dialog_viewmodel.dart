@@ -53,7 +53,7 @@ class NicknameDialogViewModel extends ChangeNotifier {
 
   Future<void> checkNicknameAvailability() async {
     if (_nickname.trim().isEmpty) {
-      _error = '닉네임을 입력해주세요.';
+      _error = '닉네임을 입력해 주세요.';
       _nicknameStatusMessage = null;
       notifyListeners();
       return;
@@ -72,10 +72,10 @@ class NicknameDialogViewModel extends ChangeNotifier {
       _checkedNickname = checked;
       _isNicknameAvailable = available;
       _nicknameStatusMessage =
-          available ? '사용 가능한 닉네임입니다.' : '이미 사용 중인 닉네임입니다.';
+          available ? '사용할 수 있는 닉네임이에요.' : '이미 사용 중인 닉네임이에요.';
     } catch (e) {
       if (_disposed || revision != _revision) return;
-      _error = '닉네임 확인 중 오류가 발생했습니다.';
+      _error = '닉네임을 확인하지 못했어요. 다시 시도해 주세요.';
       _nicknameStatusMessage = null;
       _isNicknameAvailable = false;
     }
@@ -86,7 +86,7 @@ class NicknameDialogViewModel extends ChangeNotifier {
 
   Future<bool> saveNickname() async {
     if (_nickname.trim().isEmpty) {
-      _error = '닉네임을 입력해주세요.';
+      _error = '닉네임을 입력해 주세요.';
       notifyListeners();
       return false;
     }
@@ -95,7 +95,7 @@ class NicknameDialogViewModel extends ChangeNotifier {
         _isChecking ||
         !_isNicknameAvailable ||
         _checkedNickname != _nickname.trim()) {
-      _error = '현재 닉네임의 중복 확인을 완료해주세요.';
+      _error = '현재 닉네임의 중복 확인을 완료해 주세요.';
       notifyListeners();
       return false;
     }
