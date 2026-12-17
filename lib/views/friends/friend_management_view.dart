@@ -88,7 +88,7 @@ class _FriendManagementViewState extends State<FriendManagementView> {
         context: context,
         builder: (_) => AppConfirmDialog(
             title: '친구를 삭제할까요?',
-            message: '${friend['nickname']} 님과의 친구 및 내 리스트 협업 관계가 해제됩니다.',
+            message: '${friend['nickname']} 님을 친구에서 삭제하고, 함께 편집하던 내 리스트 권한도 해제해요.',
             confirmLabel: '삭제',
             destructive: true,
             icon: Icons.person_remove_outlined));
@@ -143,7 +143,7 @@ class _FriendManagementViewState extends State<FriendManagementView> {
                       const SizedBox(height: 16),
                       SocialNotice(
                           title: '함께하는 여행이 더 특별해요',
-                          subtitle: '친구와 리스트를 공유하고\n여행을 함께 계획해보세요.',
+                          subtitle: '친구와 리스트를 공유하고\n여행을 함께 계획해 보세요.',
                           onTap: () => Navigator.pushNamed(context, '/list')),
                       const SizedBox(height: 22),
                       Row(children: [
@@ -160,7 +160,7 @@ class _FriendManagementViewState extends State<FriendManagementView> {
                       if (starred.isEmpty)
                         const Padding(
                             padding: EdgeInsets.only(bottom: 20),
-                            child: Text('자주 함께하는 친구를 즐겨찾기에 추가해보세요.',
+                            child: Text('자주 함께하는 친구를 즐겨찾기에 추가해 보세요.',
                                 style: TextStyle(
                                     color: socialMuted, fontSize: 12)))
                       else
@@ -222,7 +222,7 @@ class _FriendManagementViewState extends State<FriendManagementView> {
                             padding: const EdgeInsets.symmetric(vertical: 24),
                             child: Text(
                                 query.isEmpty
-                                    ? '아직 친구가 없어요. 오른쪽 위에서 친구를 추가해보세요.'
+                                    ? '아직 친구가 없어요. 오른쪽 위에서 친구를 추가해 보세요.'
                                     : '검색 결과가 없어요.',
                                 style: const TextStyle(color: socialMuted))),
                       ...visible.map((f) => Column(children: [
@@ -387,7 +387,7 @@ class _FriendAddViewState extends State<FriendAddView> {
                       child: Icon(Icons.person_add_alt_outlined,
                           size: 29, color: Colors.black)),
                   const SizedBox(height: 18),
-                  const Text('친구와 여행을 시작해보세요',
+                  const Text('친구와 여행을 시작해 보세요',
                       style:
                           TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 10),
