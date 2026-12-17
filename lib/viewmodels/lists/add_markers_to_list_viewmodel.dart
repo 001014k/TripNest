@@ -129,11 +129,11 @@ class AddMarkersToListViewModel extends ChangeNotifier {
 
   Future<String> addMarkerToList(Marker marker, String listId) async {
     final user = supabase.auth.currentUser;
-    if (user == null) return '로그인이 필요합니다.';
+    if (user == null) return '로그인이 필요해요.';
 
     // UI 상태가 갱신되기 전의 연속 탭도 중복 추가로 이어지지 않게 막습니다.
     if (isMarkerInList(marker, listId)) {
-      return '${marker.infoWindow.title ?? "이 장소"}는 이미 리스트에 있습니다.';
+      return '${marker.infoWindow.title ?? "이 장소"}는 이미 리스트에 있어요.';
     }
 
     final operation = '$listId:${marker.markerId.value}';
@@ -141,10 +141,10 @@ class AddMarkersToListViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       if (!await _canEdit(listId)) {
-        return '게스트는 읽기 전용입니다.';
+        return '게스트는 보기만 할 수 있어요.';
       }
       if (_accountDisposed || supabase.auth.currentUser?.id != user.id) {
-        return '로그인 상태가 변경되었습니다.';
+        return '로그인 상태가 바뀌었어요. 다시 시도해 주세요.';
       }
       await supabase.rpc('add_marker_to_list', params: {
         'p_list_id': listId,
@@ -166,7 +166,7 @@ class AddMarkersToListViewModel extends ChangeNotifier {
       );
 
       if (_accountDisposed || supabase.auth.currentUser?.id != user.id) {
-        return '로그인 상태가 변경되었습니다.';
+        return '로그인 상태가 바뀌었어요. 다시 시도해 주세요.';
       }
       _added.putIfAbsent(listId, () => <String>{}).add(marker.markerId.value);
       _markersInLists.putIfAbsent(listId, () => <String>{});
@@ -179,7 +179,7 @@ class AddMarkersToListViewModel extends ChangeNotifier {
       _error = 'Failed to add marker to list: ${e.message}';
       notifyListeners();
       return e.message.contains('Marker already exists')
-          ? '${marker.infoWindow.title ?? "이 장소"}는 이미 리스트에 있습니다.'
+          ? '${marker.infoWindow.title ?? "이 장소"}는 이미 리스트에 있어요.'
           : '마커 추가 실패: ${e.message}';
     } catch (e) {
       _error = 'Failed to add marker to list: $e';
