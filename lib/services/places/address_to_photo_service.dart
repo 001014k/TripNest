@@ -9,7 +9,7 @@ class AddressToPhotoService {
 
   /// 주소 → Google에서 검색 → 첫 번째 장소의 사진 URL 반환
   Future<String?> getPhotoUrlFromAddress(String address) async {
-    if (address.isEmpty || address.contains('불러올 수 없습니다')) return null;
+    if (address.isEmpty || address.contains('불러올 수 없')) return null;
 
     final encoded = Uri.encodeComponent(address);
     final url = Uri.parse(
