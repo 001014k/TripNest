@@ -1,3 +1,6 @@
+import '../../models/places/place_photo.dart';
+import '../../widgets/places/lazy_place_photo.dart';
+import '../../widgets/common/visible_load_gate.dart';
 import '../../widgets/places/place_star_rating.dart';
 import '../../navigation/app_page_route.dart';
 import '../../widgets/common/app_overlays.dart';
@@ -110,7 +113,7 @@ class _SharedLinkDetailViewState extends State<SharedLinkDetailView> {
                             Text(
                                 _viewModel.isLoadingPlaces
                                     ? '링크에서 장소를 확인하고 있어요.'
-                                    : '링크에서 발견한 장소 ${placesWithAddress.length}곳을 확인해보세요.',
+                                    : '링크에서 발견한 장소 ${placesWithAddress.length}곳을 확인해 보세요.',
                                 style: AppDesign.bodySmall),
                           ]))),
               if (!_viewModel.isLoadingPlaces &&
@@ -163,19 +166,25 @@ class _SharedLinkDetailViewState extends State<SharedLinkDetailView> {
                     itemCount: placesWithAddress.length,
                     itemBuilder: (context, index) {
                       final place = placesWithAddress[index];
-                      _viewModel.requestRating(place);
-                      return _ExtractedPlaceCard(
-                        key: ValueKey(
-                            place.id ?? '${place.url}-${place.placeAddress}'),
-                        place: place,
-                        isAdding: _viewModel.isAdding,
-                        isChecking: _viewModel.isCheckingSavedMarkers,
-                        lookupFailed: _viewModel.savedMarkerLookupFailed,
-                        isSaved: _viewModel.isSaved(place),
-                        rating: _viewModel.ratingFor(place),
-                        onAddToMap: () => _openMarkerCreation(place),
-                        onRetry: _viewModel.refreshSavedMarkers,
-                      );
+                      return VisibleLoadGate(
+                          key: ValueKey(_viewModel.placeKey(place)),
+                          onVisible: () => _viewModel.requestRating(place),
+                          onHidden: () => _viewModel.cancelQueuedPreview(place),
+                          builder: (context, visible) => _ExtractedPlaceCard(
+                                visible: visible,
+                                photo: _viewModel.photoFor(place),
+                                key: ValueKey(place.id ??
+                                    '${place.url}-${place.placeAddress}'),
+                                place: place,
+                                isAdding: _viewModel.isAdding,
+                                isChecking: _viewModel.isCheckingSavedMarkers,
+                                lookupFailed:
+                                    _viewModel.savedMarkerLookupFailed,
+                                isSaved: _viewModel.isSaved(place),
+                                rating: _viewModel.ratingFor(place),
+                                onAddToMap: () => _openMarkerCreation(place),
+                                onRetry: _viewModel.refreshSavedMarkers,
+                              ));
                     },
                     separatorBuilder: (_, __) =>
                         const SizedBox(height: AppDesign.spacing16),
@@ -236,7 +245,7 @@ class _SharedLinkDetailViewState extends State<SharedLinkDetailView> {
       if (!mounted) return;
       if (position == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('주소 위치를 찾지 못했습니다.')),
+          const SnackBar(content: Text('주소 위치를 찾지 못했어요.')),
         );
         return;
       }
@@ -256,7 +265,7 @@ class _SharedLinkDetailViewState extends State<SharedLinkDetailView> {
       final title = result['title'] as String?;
       if (keyword == null || title == null || title.trim().isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('마커 정보를 확인할 수 없습니다.')),
+          const SnackBar(content: Text('장소 정보를 확인할 수 없어요.')),
         );
         return;
       }
@@ -274,17 +283,17 @@ class _SharedLinkDetailViewState extends State<SharedLinkDetailView> {
       if (saved) {
         _viewModel.markSaved(link);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('내 지도에 마커를 저장했습니다.')),
+          const SnackBar(content: Text('내 지도에 장소를 저장했어요.')),
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('마커를 저장하지 못했습니다. 다시 시도해주세요.')),
+          const SnackBar(content: Text('장소를 저장하지 못했어요. 다시 시도해 주세요.')),
         );
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('마커를 저장하지 못했습니다. 다시 시도해주세요.')),
+          const SnackBar(content: Text('장소를 저장하지 못했어요. 다시 시도해 주세요.')),
         );
       }
       debugPrint('공유 장소 마커 저장 실패: $error');
@@ -377,6 +386,8 @@ class _SharedPlaceHeader extends StatelessWidget {
 class _ExtractedPlaceCard extends StatelessWidget {
   const _ExtractedPlaceCard({
     required this.place,
+    required this.visible,
+    required this.photo,
     required this.isAdding,
     required this.isChecking,
     required this.lookupFailed,
@@ -388,6 +399,8 @@ class _ExtractedPlaceCard extends StatelessWidget {
   });
 
   final SharedLinkModel place;
+  final bool visible;
+  final PlacePhoto? photo;
   final bool isAdding;
   final bool isChecking;
   final bool lookupFailed;
@@ -405,8 +418,23 @@ class _ExtractedPlaceCard extends StatelessWidget {
     return ReferenceCard(
         padding: const EdgeInsets.all(9),
         child: Row(children: [
-          ReferencePhoto(
-              title: title, address: address, width: 102, height: 104),
+          ClipRRect(
+              borderRadius: BorderRadius.circular(11),
+              child: SizedBox(
+                width: 102,
+                height: 104,
+                child: photo == null
+                    ? const ColoredBox(
+                        color: Color(0xFFF3F3F4),
+                        child: Icon(Icons.photo_outlined))
+                    : LazyPlacePhoto(
+                        reference: photo!.reference,
+                        photo: photo,
+                        active: visible,
+                        placeholder: const ColoredBox(
+                            color: Color(0xFFF3F3F4),
+                            child: Icon(Icons.photo_outlined))),
+              )),
           const SizedBox(width: 12),
           Expanded(
               child: Column(
@@ -465,7 +493,7 @@ class _ExtractedPlaceCard extends StatelessWidget {
                       isSaved
                           ? '저장됨'
                           : lookupFailed
-                              ? '재시도'
+                              ? '다시 시도'
                               : '저장',
                       style: const TextStyle(
                           fontSize: 11, color: AppDesign.primaryText)),
