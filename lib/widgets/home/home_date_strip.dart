@@ -7,7 +7,11 @@ class HomeDateStrip extends StatelessWidget {
       required this.selected,
       required this.onSelect,
       required this.onPickMonth,
-      this.onViewAll});
+      this.onViewAll,
+      this.showHeader = true,
+      this.onDark = false});
+  final bool showHeader;
+  final bool onDark;
   final DateTime start, selected;
   final ValueChanged<DateTime> onSelect;
   final ValueChanged<int> onPickMonth;
@@ -15,12 +19,19 @@ class HomeDateStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(children: [
-        Row(children: [
-          const Expanded(
+        if (showHeader) Row(children: [
+          Expanded(
               child: Text('다가오는 일정',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 22))),
+                  style: TextStyle(
+                      color: onDark ? Colors.white : null,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 18))),
           if (onViewAll != null)
-            TextButton(onPressed: onViewAll, child: const Text('전체 보기')),
+            TextButton(
+                onPressed: onViewAll,
+                style: TextButton.styleFrom(
+                    foregroundColor: onDark ? Colors.white : null),
+                child: const Text('전체 보기')),
           PopupMenuButton<int>(
             tooltip: '월 선택',
             position: PopupMenuPosition.under,
@@ -46,81 +57,94 @@ class HomeDateStrip extends StatelessWidget {
                       const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Text('${selected.month}월',
-                        style: const TextStyle(
-                            fontSize: 13,
+                        style: TextStyle(
+                            fontSize: 16,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF333338))),
-                    const Icon(Icons.keyboard_arrow_down, size: 17),
+                            color: onDark
+                                ? Colors.white
+                                : const Color(0xFF333338))),
+                    Icon(Icons.keyboard_arrow_down,
+                        size: 17, color: onDark ? Colors.white : null),
                   ])),
             ),
           ),
         ]),
         SizedBox(
-            height: 62 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2),
-            child: ListView.builder(
-                key: ValueKey(start),
-                scrollDirection: Axis.horizontal,
-                itemCount: 31,
-                itemBuilder: (context, index) {
-                  final date =
-                      DateTime(start.year, start.month, start.day + index);
-                  final active = DateUtils.isSameDay(date, selected);
-                  final color = active
-                      ? const Color(0xFF171719)
-                      : date.weekday == DateTime.saturday
-                          ? const Color(0xFF5DAFD0)
+            height: 78 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2),
+            child: LayoutBuilder(
+                builder: (context, constraints) => ListView.builder(
+                    key: ValueKey(start),
+                    scrollDirection: Axis.horizontal,
+                    itemCount: 31,
+                    itemBuilder: (context, index) {
+                      final date =
+                          DateTime(start.year, start.month, start.day + index);
+                      final active = DateUtils.isSameDay(date, selected);
+                      final darkBackground = onDark && !active;
+                      final color = date.weekday == DateTime.saturday
+                          ? (darkBackground
+                              ? const Color(0xFF90CAF9)
+                              : const Color(0xFF1565C0))
                           : date.weekday == DateTime.sunday
-                              ? const Color(0xFFD46B76)
-                              : const Color(0xFF3C3C42);
-                  return Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 3, vertical: 3),
-                      child: Semantics(
-                          selected: active,
-                          button: true,
-                          label: '${date.month}월 ${date.day}일',
-                          child: Material(
-                              color: active ? Colors.white : Colors.transparent,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                side: active
-                                    ? const BorderSide(color: Color(0xFFE0E0E5))
-                                    : BorderSide.none,
-                              ),
-                              child: InkWell(
-                                  onTap: () => onSelect(date),
-                                  borderRadius: BorderRadius.circular(22),
-                                  child: SizedBox(
-                                      width:
-                                          ((MediaQuery.sizeOf(context).width -
-                                                          40) /
-                                                      7 -
-                                                  6)
-                                              .clamp(32.0, 80.0),
-                                      child: Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Text(
-                                                [
-                                                  '월',
-                                                  '화',
-                                                  '수',
-                                                  '목',
-                                                  '금',
-                                                  '토',
-                                                  '일'
-                                                ][date.weekday - 1],
-                                                style: TextStyle(
-                                                    fontSize: 11,
-                                                    color: color)),
-                                            const SizedBox(height: 4),
-                                            Text('${date.day}',
-                                                style: TextStyle(
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w500,
-                                                    color: color)),
-                                          ]))))));
-                })),
+                              ? (darkBackground
+                                  ? const Color(0xFFFFABAB)
+                                  : const Color(0xFFC62828))
+                              : active
+                                  ? const Color(0xFF171719)
+                                  : onDark
+                                      ? Colors.white
+                                      : const Color(0xFF3C3C42);
+                      return Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 4, vertical: 0),
+                          child: Semantics(
+                              selected: active,
+                              button: true,
+                              label: '${date.month}월 ${date.day}일',
+                              child: Material(
+                                  color: active
+                                      ? Colors.white
+                                      : onDark
+                                          ? const Color(0xFF575759)
+                                          : Colors.transparent,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(20),
+                                    side: active
+                                        ? const BorderSide(
+                                            color: Color(0xFFE0E0E5))
+                                        : BorderSide.none,
+                                  ),
+                                  child: InkWell(
+                                      onTap: () => onSelect(date),
+                                      borderRadius: BorderRadius.circular(22),
+                                      child: SizedBox(
+                                          width: (constraints.maxWidth / 5 - 8)
+                                              .clamp(32.0, 100.0),
+                                          child: Column(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                Text(
+                                                    [
+                                                      '월',
+                                                      '화',
+                                                      '수',
+                                                      '목',
+                                                      '금',
+                                                      '토',
+                                                      '일'
+                                                    ][date.weekday - 1],
+                                                    style: TextStyle(
+                                                        fontSize: 13,
+                                                        color: color)),
+                                                const SizedBox(height: 4),
+                                                Text('${date.day}',
+                                                    style: TextStyle(
+                                                        fontSize: 20,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: color)),
+                                              ]))))));
+                    }))),
       ]);
 }
