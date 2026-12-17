@@ -157,14 +157,14 @@ class _EmailLoginPageState extends State<EmailLoginPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '안녕하세요! 👋',
+          '다시 만나서 반가워요',
           style: AppDesign.headingLarge.copyWith(
             color: AppDesign.primaryText,
           ),
         ),
         const SizedBox(height: AppDesign.spacing8),
         Text(
-          '이메일과 비밀번호로 로그인해주세요',
+          '이메일과 비밀번호로 로그인해 주세요',
           style: AppDesign.bodyLarge.copyWith(
             color: AppDesign.secondaryText,
           ),
@@ -204,7 +204,7 @@ class _EmailLoginPageState extends State<EmailLoginPage> {
             controller: _passwordController,
             focusNode: _passwordFocusNode,
             label: '비밀번호',
-            hint: '비밀번호를 입력해주세요',
+            hint: '비밀번호를 입력해 주세요',
             prefixIcon: Icons.lock_outline_rounded,
             obscureText: true,
             textInputAction: TextInputAction.done,
