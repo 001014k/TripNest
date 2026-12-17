@@ -110,7 +110,7 @@ class SignupPage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '환영합니다! 🌟',
+          '만나서 반가워요',
           style: AppDesign.headingLarge.copyWith(
             color: AppDesign.primaryText,
           ),
@@ -158,7 +158,7 @@ class SignupPage extends StatelessWidget {
             controller: _passwordController,
             focusNode: _passwordFocusNode,
             label: '비밀번호',
-            hint: '8자 이상 입력해주세요',
+            hint: '10자 이상 입력해 주세요',
             prefixIcon: Icons.lock_outline_rounded,
             obscureText: true,
             textInputAction: TextInputAction.next,
@@ -174,7 +174,7 @@ class SignupPage extends StatelessWidget {
             controller: _confirmPasswordController,
             focusNode: _confirmPasswordFocusNode,
             label: '비밀번호 확인',
-            hint: '비밀번호를 다시 입력해주세요',
+            hint: '비밀번호를 다시 입력해 주세요',
             prefixIcon: Icons.lock_outline_rounded,
             obscureText: true,
             textInputAction: TextInputAction.done,
@@ -291,8 +291,8 @@ class SignupPage extends StatelessWidget {
             ? null
             : () async {
                 String email = _emailController.text.trim();
-                String password = _passwordController.text.trim();
-                String confirmPassword = _confirmPasswordController.text.trim();
+                String password = _passwordController.text;
+                String confirmPassword = _confirmPasswordController.text;
 
                 String? errorMessage =
                     await viewModel.signUp(email, password, confirmPassword);
@@ -311,7 +311,7 @@ class SignupPage extends StatelessWidget {
                           const SizedBox(width: AppDesign.spacing8),
                           Expanded(
                             child: Text(
-                              '회원가입 성공! 로그인 페이지로 이동합니다.',
+                              '가입을 마쳤어요. 로그인 화면으로 이동할게요.',
                               style: AppDesign.bodyMedium.copyWith(
                                 color: AppDesign.whiteText,
                               ),
