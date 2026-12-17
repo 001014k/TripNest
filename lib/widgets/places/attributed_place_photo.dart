@@ -1,0 +1,333 @@
+import 'package:http/http.dart' as http;
+import 'place_keyword_icon.dart';
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../models/places/place_photo.dart';
+import 'no_store_image.dart';
+
+class AttributedPlacePhoto extends StatefulWidget {
+  const AttributedPlacePhoto(
+      {super.key,
+      required this.photo,
+      required this.placeholder,
+      this.fit = BoxFit.cover,
+      this.onReady,
+      this.keyword,
+      this.trailingInset = 0,
+      this.topInset = 0,
+      this.clientFactory});
+  final http.Client Function()? clientFactory;
+  final PlacePhoto photo;
+  final String? keyword;
+  final double trailingInset;
+  final double topInset;
+  final Widget placeholder;
+  final BoxFit fit;
+  final VoidCallback? onReady;
+  @override
+  State<AttributedPlacePhoto> createState() => _AttributedPlacePhotoState();
+}
+
+class _AttributedPlacePhotoState extends State<AttributedPlacePhoto> {
+  late PhotoDisplaySession _session;
+  PlacePhoto get photo => widget.photo;
+  Widget get placeholder => widget.placeholder;
+  BoxFit get fit => widget.fit;
+  VoidCallback? get onReady => widget.onReady;
+  String? get keyword => widget.keyword;
+  double get trailingInset => widget.trailingInset;
+  double get topInset => widget.topInset;
+  @override
+  void initState() {
+    super.initState();
+    _session = PhotoDisplaySession(photo.reference,
+        clientFactory: widget.clientFactory);
+  }
+
+  @override
+  void didUpdateWidget(covariant AttributedPlacePhoto oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.photo.reference != photo.reference) {
+      _session.dispose();
+      _session = PhotoDisplaySession(photo.reference,
+          clientFactory: widget.clientFactory);
+    }
+  }
+
+  @override
+  void dispose() {
+    _session.dispose();
+    super.dispose();
+  }
+
+  Future<void> _open(BuildContext context, String? value) async {
+    final uri = Uri.tryParse(value ?? '');
+    if (uri == null || !['https', 'http'].contains(uri.scheme)) return;
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {}
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('출처 링크를 열지 못했어요.')));
+    }
+  }
+
+  void _details(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      clipBehavior: Clip.antiAlias,
+      builder: (sheet) => PhotoSourceSheet(
+          photo: photo, session: _session, onOpen: (url) => _open(sheet, url)));
+  @override
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, constraints) {
+        final sourceWidth = (TextPainter(
+          text: const TextSpan(
+              text: 'Google Maps',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400)),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout())
+            .width;
+        final minimumWidth = sourceWidth +
+            28 +
+            trailingInset +
+            (keyword == null
+                ? 0
+                : 35 + MediaQuery.textScalerOf(context).scale(12));
+        if (photo.isGoogle && constraints.maxWidth < minimumWidth) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted) onReady?.call();
+          });
+          return IconButton(
+              tooltip: '장소 사진과 출처 보기',
+              onPressed: () => _details(context),
+              icon: const Icon(Icons.photo_outlined));
+        }
+        return Stack(fit: StackFit.expand, children: [
+          NoStoreImage(
+              url: photo.reference,
+              session: _session,
+              placeholder: placeholder,
+              fit: fit,
+              onReady: onReady),
+          if (photo.isGoogle || keyword != null)
+            Positioned(
+                top: topInset,
+                left: 0,
+                right: 0,
+                height: 40 + MediaQuery.textScalerOf(context).scale(16),
+                child: IgnorePointer(
+                    child: DecoratedBox(
+                        decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.black87, Colors.transparent]),
+                )))),
+          if (photo.isGoogle || keyword != null)
+            Positioned(
+                top: 8 + topInset,
+                left: keyword == null ? null : 8,
+                right: 8 + trailingInset,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (keyword != null) ...[
+                    Flexible(
+                        child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 6),
+                            child:
+                                Row(mainAxisSize: MainAxisSize.min, children: [
+                              ...[
+                                Icon(placeKeywordIcon(keyword!),
+                                    size: 16, color: Colors.white),
+                                const SizedBox(width: 3),
+                              ],
+                              Flexible(
+                                  child: Text(keyword!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontSize: 12, color: Colors.white))),
+                            ]))),
+                    const SizedBox(width: 4),
+                  ],
+                  if (photo.isGoogle)
+                    Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(20),
+                        child: InkWell(
+                            onTap: () => _details(context),
+                            borderRadius: BorderRadius.circular(20),
+                            child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 6),
+                                child: Text('Google Maps',
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w400,
+                                        color: Colors.white,
+                                        letterSpacing: 0))))),
+                ])),
+        ]);
+      });
+}
+
+/// 사진과 작성자 정보를 하나의 스크롤 영역에 배치해 큰 글씨에서도 접근 가능합니다.
+class PhotoSourceSheet extends StatelessWidget {
+  const PhotoSourceSheet(
+      {super.key, required this.photo, required this.onOpen, this.session});
+  final PhotoDisplaySession? session;
+  final PlacePhoto photo;
+  final ValueChanged<String> onOpen;
+  bool _valid(String? value) {
+    final uri = Uri.tryParse(value ?? '');
+    return uri != null &&
+        ['http', 'https'].contains(uri.scheme) &&
+        uri.host.isNotEmpty;
+  }
+
+  @override
+  Widget build(BuildContext context) => DraggableScrollableSheet(
+        initialChildSize: MediaQuery.sizeOf(context).height < 500 ||
+                MediaQuery.textScalerOf(context).scale(16) > 24
+            ? .95
+            : .7,
+        minChildSize: MediaQuery.sizeOf(context).height < 500 ||
+                MediaQuery.textScalerOf(context).scale(16) > 24
+            ? .95
+            : .45,
+        maxChildSize: .95,
+        expand: false,
+        builder: (context, controller) => SafeArea(
+            top: false,
+            child: Column(children: [
+              const SizedBox(height: 10),
+              Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                      color: const Color(0xFFD5D5D5),
+                      borderRadius: BorderRadius.circular(4))),
+              Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 8, 8),
+                  child: Row(children: [
+                    const Expanded(
+                        child: Text('사진과 출처',
+                            style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF1F1F1F)))),
+                    IconButton(
+                        tooltip: '닫기',
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close)),
+                  ])),
+              Expanded(
+                  child: SingleChildScrollView(
+                      controller: controller,
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (photo.isGoogle)
+                              Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                          10, 10, 10, 5),
+                                      child: Image.asset(
+                                          'assets/images/google_maps_attribution.png',
+                                          height: 18,
+                                          semanticLabel: 'Google Maps',
+                                          fit: BoxFit.contain))),
+                            const SizedBox(height: 12),
+                            ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: AspectRatio(
+                                    aspectRatio: 4 / 3,
+                                    child: NoStoreImage(
+                                        url: photo.reference,
+                                        session: session,
+                                        fit: BoxFit.contain,
+                                        placeholder: const ColoredBox(
+                                            color: Color(0xFFF2F2F2),
+                                            child: Center(
+                                                child: Icon(
+                                                    Icons.photo_outlined,
+                                                    color: Colors.grey,
+                                                    size: 32)))))),
+                            const SizedBox(height: 20),
+                            const Text('사진 작성자',
+                                style: TextStyle(
+                                    fontSize: 14, color: Color(0xFF666666))),
+                            if (photo.authors.isEmpty)
+                              const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 12),
+                                  child: Text('제공된 작성자 정보가 없어요.')),
+                            for (final author in photo.authors)
+                              Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 12),
+                                  child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        SizedBox(
+                                            width: 40,
+                                            height: 40,
+                                            child: ClipOval(
+                                                child: _valid(author.avatar)
+                                                    ? NoStoreImage(
+                                                        url: author.avatar!,
+                                                        placeholder: const Icon(
+                                                            Icons
+                                                                .person_outline))
+                                                    : const ColoredBox(
+                                                        color:
+                                                            Color(0xFFF2F2F2),
+                                                        child: Icon(Icons
+                                                            .person_outline)))),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                            child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                              Text(author.name,
+                                                  style: const TextStyle(
+                                                      fontSize: 16,
+                                                      fontWeight:
+                                                          FontWeight.w600)),
+                                              if (_valid(author.uri))
+                                                TextButton(
+                                                    onPressed: () =>
+                                                        onOpen(author.uri!),
+                                                    child:
+                                                        const Text('프로필 보기 ↗')),
+                                            ])),
+                                      ])),
+                            const SizedBox(height: 12),
+                            if (_valid(photo.googleMapsUri))
+                              FilledButton(
+                                  style: FilledButton.styleFrom(
+                                      backgroundColor: const Color(0xFF202020),
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 16, vertical: 16),
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(14))),
+                                  onPressed: () => onOpen(photo.googleMapsUri!),
+                                  child: const Text('Google Maps에서 원본 보기',
+                                      textAlign: TextAlign.center)),
+                          ]))),
+            ])),
+      );
+}
