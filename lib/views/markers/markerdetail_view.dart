@@ -1,3 +1,4 @@
+import '../../models/places/place_photo.dart';
 import '../../widgets/places/lazy_place_photo.dart';
 import '../../services/infrastructure/server_api_client.dart';
 import '../../widgets/markers/marker_delete_dialog.dart';
@@ -89,7 +90,7 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
                               horizontal: 12, vertical: 6),
                           child: Row(children: [
                             IconButton(
-                                tooltip: '뒤로',
+                                tooltip: '뒤로 가기',
                                 onPressed: () => Navigator.pop(ctx),
                                 icon: const Icon(Icons.arrow_back_ios_new,
                                     size: 20)),
@@ -230,7 +231,7 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
                                     onPressed: vm.isLoadingPlaceDetails
                                         ? null
                                         : vm.retryPlaceDetails,
-                                    child: const Text('재시도')),
+                                    child: const Text('다시 시도')),
                               ])),
                         _MapPreview(vm: vm),
                         const SizedBox(height: 10),
@@ -290,7 +291,7 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
                 if (vm.savedLists.isEmpty)
                   const Padding(
                       padding: EdgeInsets.all(20),
-                      child: Text('아직 리스트에 추가하지 않은 장소입니다.',
+                      child: Text('아직 리스트에 추가하지 않은 장소예요.',
                           style: AppDesign.bodyMedium)),
                 for (final list in vm.savedLists)
                   AppSheetOption(
@@ -322,7 +323,7 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
               await vm.deleteMarker();
               if (!ctx.mounted) return;
               ScaffoldMessenger.of(ctx).showSnackBar(
-                const SnackBar(content: Text('마커 및 연관 데이터가 삭제되었습니다.')),
+                const SnackBar(content: Text('장소를 삭제했어요.')),
               );
               Navigator.pushNamedAndRemoveUntil(ctx, '/map', (route) => false);
             } catch (e) {
@@ -401,7 +402,7 @@ class _ReferencePlaceHero extends StatefulWidget {
 }
 
 class _ReferencePlaceHeroState extends State<_ReferencePlaceHero> {
-  late Future<List<String>> _photos;
+  late Future<List<PlacePhoto>> _photos;
   String _key = '';
   @override
   void didChangeDependencies() {
@@ -428,7 +429,7 @@ class _ReferencePlaceHeroState extends State<_ReferencePlaceHero> {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
         child: SizedBox(
             height: MediaQuery.sizeOf(context).width * 0.57,
-            child: FutureBuilder<List<String>>(
+            child: FutureBuilder<List<PlacePhoto>>(
                 future: _photos,
                 builder: (context, snapshot) {
                   final photos = snapshot.data ?? [];
@@ -453,7 +454,9 @@ class _ReferencePlaceHeroState extends State<_ReferencePlaceHero> {
                           controller: widget.controller,
                           itemCount: photos.length,
                           itemBuilder: (_, index) => LazyPlacePhoto(
-                              reference: photos[index],
+                              reference: photos[index].reference,
+                              photo: photos[index],
+                              keyword: widget.vm.keyword,
                               active: index == widget.currentPage,
                               placeholder: const ColoredBox(
                                   color: AppDesign.lightGray,
@@ -520,7 +523,7 @@ class _StatRow extends StatelessWidget {
   void _showFullBusinessHours(BuildContext context, MarkerDetailViewModel vm) {
     if (vm.businessHours == null || vm.businessHours == '영업시간 정보 없음') {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('영업시간 정보가 없습니다')),
+        const SnackBar(content: Text('영업시간 정보가 없어요')),
       );
       return;
     }
@@ -593,7 +596,7 @@ class _InfoCard extends StatelessWidget {
               if (vm.address == null) return;
               Clipboard.setData(ClipboardData(text: vm.address!));
               ScaffoldMessenger.of(context)
-                  .showSnackBar(const SnackBar(content: Text('주소를 복사했습니다')));
+                  .showSnackBar(const SnackBar(content: Text('주소를 복사했어요')));
             }),
         const Divider(height: 1, color: Color(0xFFECECEF)),
         _InfoRow(
@@ -615,7 +618,8 @@ class _InfoCard extends StatelessWidget {
                   child: Wrap(spacing: 5, runSpacing: 5, children: [
                 if (vm.tags.isEmpty)
                   const Text('등록된 태그 없음',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF85858B))),
+                      style: TextStyle(
+                          fontSize: 12, color: AppDesign.homeMutedText)),
                 ...vm.tags.map((tag) => Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -644,7 +648,7 @@ class _MapPreviewState extends State<_MapPreview> {
             .get(Uri.parse(url))
             .timeout(const Duration(seconds: 15));
         if (response.statusCode != 200) {
-          throw StateError('지도 미리보기를 가져오지 못했습니다.');
+          throw StateError('지도 미리보기를 가져오지 못했어요.');
         }
         return response.bodyBytes;
       });
@@ -848,8 +852,8 @@ class _MoreMenuSheet extends StatelessWidget {
         title: '장소 관리',
         children: [
           AppSheetOption(
-              title: '마커 삭제',
-              subtitle: '마커와 연결된 데이터를 삭제해요.',
+              title: '장소 삭제',
+              subtitle: '장소와 사진·메모를 함께 삭제해요.',
               icon: Icons.delete_outline,
               destructive: true,
               onTap: onDelete)
