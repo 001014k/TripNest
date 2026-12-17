@@ -24,7 +24,7 @@ class PortalPlaceExtractorService {
   Future<List<LinkPlacePreview>> extract(String url,
       {String? sharedText}) async {
     if (!SharedLinkPlatform.supportsPlaces(url)) {
-      throw const FormatException('지원하지 않는 링크입니다.');
+      throw const FormatException('지원하지 않는 링크예요.');
     }
     final client = _client ?? http.Client();
     try {
@@ -36,10 +36,10 @@ class PortalPlaceExtractorService {
             !SharedLinkPlatform.supportsPlaces(uri.toString()) ||
             uri.userInfo.isNotEmpty ||
             (uri.hasPort && uri.port != 80 && uri.port != 443)) {
-          throw const FormatException('지원하는 공개 링크로 공유해주세요.');
+          throw const FormatException('지원하는 공개 링크로 공유해 주세요.');
         }
         if (!seen.add(uri.toString())) {
-          throw const FormatException('공유 링크의 이동 경로를 확인할 수 없습니다.');
+          throw const FormatException('공유 링크가 어디로 연결되는지 확인할 수 없어요.');
         }
         // 데스크톱 네이버 블로그는 본문 대신 iframe을 담은 외부 페이지를 반환하는 경우가 많습니다.
         if (uri.host == 'blog.naver.com') {
@@ -55,7 +55,7 @@ class PortalPlaceExtractorService {
               .drain<void>()
               .timeout(const Duration(seconds: 10));
           final next = response.headers['location'];
-          if (next == null) throw const FormatException('원본 링크를 찾을 수 없습니다.');
+          if (next == null) throw const FormatException('원본 링크를 찾을 수 없어요.');
           uri = uri.resolve(next);
           continue;
         }
@@ -65,7 +65,7 @@ class PortalPlaceExtractorService {
               .timeout(const Duration(seconds: 10));
           if (sharedText == null || sharedText.trim().isEmpty) {
             throw const FormatException(
-                '페이지를 읽을 수 없습니다. 장소명과 주소가 포함된 공유 텍스트도 함께 보내주세요.');
+                '페이지를 읽을 수 없어요. 장소 이름과 주소가 들어간 공유 글도 함께 보내 주세요.');
           }
           break;
         }
@@ -74,7 +74,7 @@ class PortalPlaceExtractorService {
             in response.stream.timeout(const Duration(seconds: 10))) {
           bytes.addAll(chunk);
           if (bytes.length > 2000000) {
-            throw const FormatException('페이지가 너무 큽니다. 장소 상세 링크를 공유해주세요.');
+            throw const FormatException('페이지가 너무 커요. 장소 상세 링크를 공유해 주세요.');
           }
         }
         final doc = html.parse(utf8.decode(bytes, allowMalformed: true));
@@ -118,7 +118,7 @@ class PortalPlaceExtractorService {
       }
       final text = [content, sharedText ?? ''].join('\n').trim();
       if (text.isEmpty) {
-        throw const FormatException('공유 링크에서 공개된 장소 정보를 읽지 못했습니다.');
+        throw const FormatException('공유 링크에서 공개된 장소 정보를 읽지 못했어요.');
       }
       final bounded = text.length > 18000 ? text.substring(0, 18000) : text;
       final sources = await _extractSources(bounded);
@@ -155,7 +155,7 @@ class PortalPlaceExtractorService {
       }
       if (results.isEmpty) {
         throw const FormatException(
-            '확인 가능한 장소를 찾지 못했습니다. 장소명과 주소가 보이는 공개 링크를 공유해주세요.');
+            '확인할 수 있는 장소를 찾지 못했어요. 장소 이름과 주소가 보이는 공개 링크를 공유해 주세요.');
       }
       return results.values.toList();
     } finally {
