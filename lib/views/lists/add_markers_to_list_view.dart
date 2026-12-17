@@ -65,7 +65,7 @@ class AddMarkersToListPage extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            '마커 추가하기',
+                            '장소 추가',
                             style: AppDesign.headingMedium,
                           ),
                           SizedBox(height: AppDesign.spacing4),
@@ -120,7 +120,7 @@ class AddMarkersToListPage extends StatelessWidget {
                     ),
                     SizedBox(height: AppDesign.spacing24),
                     Text(
-                      '마커를 불러오는 중...',
+                      '장소를 불러오고 있어요',
                       style: AppDesign.bodyLarge.copyWith(
                         color: AppDesign.secondaryText,
                       ),
@@ -155,7 +155,7 @@ class AddMarkersToListPage extends StatelessWidget {
                       ),
                       SizedBox(height: AppDesign.spacing16),
                       Text(
-                        '오류가 발생했습니다',
+                        '장소를 불러오지 못했어요',
                         style: AppDesign.headingSmall,
                       ),
                       SizedBox(height: AppDesign.spacing8),
@@ -221,12 +221,12 @@ class AddMarkersToListPage extends StatelessWidget {
                         ),
                         SizedBox(height: AppDesign.spacing24),
                         Text(
-                          '아직 마커가 없습니다',
+                          '아직 저장한 장소가 없어요',
                           style: AppDesign.headingSmall,
                         ),
                         SizedBox(height: AppDesign.spacing8),
                         Text(
-                          '지도에서 새로운 장소를 추가해보세요',
+                          '지도에서 새로운 장소를 추가해 보세요',
                           style: AppDesign.bodyMedium.copyWith(
                             color: AppDesign.secondaryText,
                           ),
@@ -273,7 +273,7 @@ class AddMarkersToListPage extends StatelessWidget {
                           SizedBox(width: AppDesign.spacing12),
                           Expanded(
                             child: Text(
-                              '${markers.length}개의 마커를 선택할 수 있습니다',
+                              '장소 ${markers.length}곳 중에서 고를 수 있어요',
                               style: AppDesign.bodyMedium.copyWith(
                                 color: AppDesign.travelBlue,
                                 fontWeight: FontWeight.w500,
@@ -371,7 +371,7 @@ class AddMarkersToListPage extends StatelessWidget {
                                               .showSnackBar(
                                             SnackBar(
                                                 content: Text(result.isEmpty
-                                                    ? '${marker.infoWindow.title ?? "장소"}이(가) 리스트에 추가되었습니다.'
+                                                    ? '${marker.infoWindow.title ?? "장소"}을(를) 리스트에 추가했어요.'
                                                     : result)),
                                           );
                                           if (result.isEmpty) {
