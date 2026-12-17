@@ -33,26 +33,70 @@ class AppSheet extends StatelessWidget {
       {super.key,
       required this.title,
       this.subtitle,
+      this.singleLineTitle = false,
+      this.expand = false,
+      this.contentKey,
+      this.slideDirection = 1,
       required this.children,
       this.footer});
   final String title;
   final String? subtitle;
+  final bool singleLineTitle;
+  final bool expand;
+  final Key? contentKey;
+  final double slideDirection;
   final List<Widget> children;
   final Widget? footer;
+
+  Widget _body(BuildContext context) {
+    final list = ListView(
+      key: contentKey,
+      shrinkWrap: !expand,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      children: children,
+    );
+    if (contentKey == null) return list;
+    return ClipRect(child: AnimatedSwitcher(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero : const Duration(milliseconds: 240),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: Offset((child.key == contentKey ? 1 : -1) * slideDirection * .08, 0),
+            end: Offset.zero,
+          ).animate(animation),
+          child: IgnorePointer(ignoring: child.key != contentKey,
+            child: ExcludeSemantics(excluding: child.key != contentKey, child: child)),
+        ),
+      ),
+      child: list,
+    ));
+  }
 
   @override
   Widget build(BuildContext context) => SafeArea(
         top: false,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: Column(mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 8, 12),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child: Row(crossAxisAlignment: singleLineTitle
+                ? CrossAxisAlignment.center : CrossAxisAlignment.start, children: [
               Expanded(
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                    Text(title, style: AppDesign.headingMedium),
-                    if (subtitle != null) ...[
+                    if (singleLineTitle)
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(title, maxLines: 1, style: AppDesign.headingMedium),
+                      )
+                    else
+                      Text(title, style: AppDesign.headingMedium),
+                    if (subtitle != null && !singleLineTitle) ...[
                       const SizedBox(height: 8),
                       Text(subtitle!, style: AppDesign.bodySmall),
                     ],
@@ -63,12 +107,18 @@ class AppSheet extends StatelessWidget {
                   icon: const Icon(Icons.close_rounded, size: 21)),
             ]),
           ),
+          if (singleLineTitle && subtitle != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(subtitle!, style: AppDesign.bodySmall),
+              ),
+            ),
           const Divider(height: 1, color: AppDesign.separator),
           Flexible(
-              child: ListView(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                  children: children)),
+              fit: expand ? FlexFit.tight : FlexFit.loose,
+              child: _body(context)),
           if (footer != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
