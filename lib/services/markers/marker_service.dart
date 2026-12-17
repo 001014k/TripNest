@@ -26,7 +26,7 @@ class MarkerService {
 
   Future<void> deleteUserMarker(String markerId) async {
     final user = supabase.auth.currentUser;
-    if (user == null) throw StateError('로그인이 필요합니다.');
+    if (user == null) throw StateError('로그인이 필요해요.');
     await supabase
         .from('user_markers')
         .delete()
@@ -77,7 +77,7 @@ class MarkerService {
   Future<void> saveMarkerOfflineOrOnline(
       Map<String, dynamic> markerData) async {
     final userId = supabase.auth.currentUser?.id;
-    if (userId == null) throw StateError('로그인이 필요합니다.');
+    if (userId == null) throw StateError('로그인이 필요해요.');
     final row = <String, dynamic>{
       'id': markerData['id'],
       'user_id': userId,
@@ -139,6 +139,7 @@ class MarkerService {
           .from('user_markers')
           .select()
           .eq('user_id', userId)
+          .isFilter('deleted_at', null)
           .order('created_at', ascending: false)
           .limit(limit);
 
