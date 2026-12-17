@@ -166,7 +166,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
           SharedLinkPlatform.supportsPlaces(url);
       if (!multiPlace && SharedLinkPlatform.isExcludedPortal(url)) {
         throw const FormatException(
-            '지도·검색 결과 대신 장소 후기가 담긴 블로그·카페 글의 링크를 공유해주세요.');
+            '지도·검색 결과 대신 장소 후기가 담긴 블로그·카페 글의 링크를 공유해 주세요.');
       }
       progress.value = 1;
       if (multiPlace) {
@@ -183,7 +183,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
         if (!mounted) return;
         if (places.isEmpty) {
           throw FormatException(
-              _viewModel.errorMessage ?? '링크에서 여행 장소를 찾지 못했습니다.');
+              _viewModel.errorMessage ?? '링크에서 여행 장소를 찾지 못했어요.');
         }
         progress.value = 2;
         await _viewModel.saveMultiplePlaces(url, places);
@@ -222,7 +222,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
       }
     } catch (error, stackTrace) {
       debugPrint('링크 처리 실패: $error\n$stackTrace');
-      failure = error is FormatException ? error.message : '링크를 처리하지 못했습니다.';
+      failure = error is FormatException ? error.message : '링크를 처리하지 못했어요.';
     } finally {
       if (dialog.isActive) navigator.removeRoute(dialog);
       await dialog.completed;
@@ -248,7 +248,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
       ));
     } else if (mounted && failure == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('링크 저장 처리는 완료했지만 상세 정보를 불러오지 못했어요. 목록을 새로고침해주세요.'),
+        content: Text('링크 저장 처리는 완료했지만 상세 정보를 불러오지 못했어요. 목록을 새로고침해 주세요.'),
       ));
     }
   }
@@ -282,8 +282,6 @@ class _SharedLinkViewState extends State<SharedLinkView>
           onPressed: _addLink,
         ),
       ),
-      bottomNavigationBar:
-          const TripNestNavigation(currentRoute: '/shared_link'),
       body: Container(
         decoration: const BoxDecoration(
           gradient: AppDesign.backgroundGradient,
@@ -407,7 +405,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
         !['http', 'https'].contains(uri.scheme) ||
         uri.host.isEmpty) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('올바른 링크를 입력해주세요.')));
+          .showSnackBar(const SnackBar(content: Text('올바른 링크를 입력해 주세요.')));
       return;
     }
     await _processSharedUrl(url);
@@ -495,7 +493,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
           ),
           const SizedBox(height: AppDesign.spacing12),
           Text(
-            '다른 앱에서 링크를 공유하면\n여기에 자동으로 저장됩니다',
+            '다른 앱에서 링크를 공유하면\n여기에 자동으로 저장돼요',
             style: AppDesign.bodyLarge.copyWith(
               color: AppDesign.secondaryText,
               height: 1.5,
@@ -508,7 +506,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
           _GuideCard(
             icon: Icons.web,
             title: '브라우저에서',
-            description: '웹페이지 공유 버튼을 눌러보세요',
+            description: '웹페이지 공유 버튼을 눌러 보세요',
             color: AppDesign.travelBlue,
           ),
           const SizedBox(height: AppDesign.spacing12),
@@ -522,7 +520,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
           _GuideCard(
             icon: Icons.bookmark_outline,
             title: '자동 저장',
-            description: '공유한 링크가 자동으로 정리됩니다',
+            description: '공유한 링크를 자동으로 정리해 드려요',
             color: AppDesign.travelGreen,
           ),
 
@@ -660,7 +658,7 @@ class _InstagramPlaceSelectionPageState
     if (selectedPlaces.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('최소 하나의 장소를 선택해주세요.'),
+          content: Text('최소 하나의 장소를 선택해 주세요.'),
         ),
       );
       return;
@@ -767,11 +765,11 @@ class _SharedLinkHeader extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const TripNestHeader(),
+          TripNestHeader(onBack: () => tripNestBack(context)),
           const SizedBox(height: 20),
           const Text('공유 링크', style: AppDesign.headingLarge),
           const SizedBox(height: 6),
-          const Text('저장한 링크에서 장소를 확인해보세요.', style: AppDesign.bodySmall),
+          const Text('저장한 링크에서 장소를 확인해 보세요.', style: AppDesign.bodySmall),
         ]),
       );
 }
