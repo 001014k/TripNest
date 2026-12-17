@@ -6,7 +6,7 @@ import '../infrastructure/paged_rows.dart';
 class ScheduleConflict implements Exception {
   const ScheduleConflict();
   @override
-  String toString() => '일정이 변경되었거나 삭제됐어요. 목록에서 최신 내용을 다시 확인해주세요.';
+  String toString() => '일정이 변경되었거나 삭제됐어요. 목록에서 최신 내용을 다시 확인해 주세요.';
 }
 
 class ScheduleService {
