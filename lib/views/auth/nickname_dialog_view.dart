@@ -113,7 +113,7 @@ class NicknameSetupPage extends StatelessWidget {
         ),
         const SizedBox(height: AppDesign.spacing24),
         Text(
-          '거의 다 완료됐어요! 🎉',
+          '마지막 단계예요',
           style: AppDesign.headingLarge.copyWith(
             color: AppDesign.primaryText,
           ),
@@ -121,7 +121,7 @@ class NicknameSetupPage extends StatelessWidget {
         ),
         const SizedBox(height: AppDesign.spacing12),
         Text(
-          '마지막으로 다른 여행자들이 볼 수 있는\n닉네임을 설정해주세요',
+          '마지막으로 다른 여행자들이 볼 수 있는\n닉네임을 설정해 주세요',
           style: AppDesign.bodyLarge.copyWith(
             color: AppDesign.secondaryText,
             height: 1.6,
@@ -174,7 +174,7 @@ class NicknameSetupPage extends StatelessWidget {
                 color: AppDesign.primaryText,
               ),
               decoration: InputDecoration(
-                hintText: '2-10자로 입력해주세요',
+                hintText: '2-10자로 입력해 주세요',
                 hintStyle: AppDesign.bodyMedium.copyWith(
                   color: AppDesign.subtleText,
                 ),
@@ -435,9 +435,9 @@ class NicknameSetupPage extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppDesign.spacing16),
-          _buildGuidelineItem('• 2-10자 이내로 설정해주세요'),
+          _buildGuidelineItem('• 2-10자 이내로 설정해 주세요'),
           _buildGuidelineItem('• 한글, 영문, 숫자 사용 가능합니다'),
-          _buildGuidelineItem('• 다른 사용자와 중복될 수 없습니다'),
+          _buildGuidelineItem('• 다른 사람이 쓰는 닉네임은 쓸 수 없어요'),
           _buildGuidelineItem('• 나중에 설정에서 변경 가능합니다'),
         ],
       ),
