@@ -1,10 +1,19 @@
 import 'dart:convert';
+import 'package:uuid/uuid.dart';
 import 'package:http/http.dart' as http;
 
 /// 공급자가 보고한 사용량은 호출별 최신 값으로 교체하며 스트림 조각을 합산하지 않습니다.
 class PlannerUsage {
-  PlannerUsage(this.menu) : startedAt = DateTime.now();
+  PlannerUsage(this.menu, {this.category = 'recommendation'})
+      : startedAt = DateTime.now();
+  final String requestId = const Uuid().v4();
+  Map<String, dynamic> get requestContext => {
+        'requestId': requestId,
+        'category': category,
+        'menu': menu,
+      };
   final String menu;
+  final String category;
   final DateTime startedAt;
   final List<Map<String, dynamic>?> _rounds = [];
   int toolCalls = 0;
@@ -22,7 +31,10 @@ class PlannerUsage {
   }
 
   Map<String, dynamic> toJson() => {
+        'requestId': requestId,
         'menu': menu,
+        'category': category,
+        'model': 'gemini-3.1-flash-lite',
         'startedAt': startedAt.toIso8601String(),
         'status': status,
         'modelCalls': _rounds.length,
@@ -39,17 +51,34 @@ class PlannerUsage {
 /// 구형 SDK가 사고 토큰 메타데이터를 버리기 전에 원본 SSE를 읽습니다.
 /// 원본 바이트와 스트림 오류는 변경 없이 전달합니다.
 class PlannerUsageClient extends http.BaseClient {
-  PlannerUsageClient(this.inner, this.beginRound);
+  PlannerUsageClient(this.inner, this.beginRound, {this.context});
+  final Map<String, dynamic>? Function()? context;
   final http.Client inner;
   final void Function(Map<String, dynamic>)? Function() beginRound;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    final report = request.url.path.endsWith(':streamGenerateContent')
+    final streaming = request.url.path.endsWith(':streamGenerateContent');
+    final report = (streaming || request.url.path.endsWith(':generateContent'))
         ? beginRound()
         : null;
+    final usageContext = context?.call();
+    if (usageContext != null) {
+      request.headers['x-app-ai-context'] = jsonEncode(usageContext);
+    }
     final response = await inner.send(request);
     if (report == null) return response;
+    if (!streaming) {
+      final bytes = await response.stream.toBytes();
+      try {
+        final data = jsonDecode(utf8.decode(bytes));
+        if (data is Map && data['usageMetadata'] is Map) {
+          report(Map<String, dynamic>.from(data['usageMetadata']));
+        }
+      } catch (_) {/* 응답 파싱 오류는 SDK에서 처리합니다. */}
+      return http.StreamedResponse(Stream.value(bytes), response.statusCode,
+          headers: response.headers, request: response.request);
+    }
     final decoder =
         const Utf8Decoder(allowMalformed: true).startChunkedConversion(
       const LineSplitter().startChunkedConversion(_UsageLines(report)),
