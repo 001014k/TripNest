@@ -54,7 +54,7 @@ class _NotificationDetailViewState extends State<NotificationDetailView> {
       try {
         await action();
       } catch (_) {
-        error = '일부 정보를 불러오지 못했어요. 다시 시도해주세요.';
+        error = '일부 정보를 불러오지 못했어요. 다시 시도해 주세요.';
       }
     }
 
@@ -148,13 +148,13 @@ class _NotificationDetailViewState extends State<NotificationDetailView> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(message.startsWith('오류')
-              ? '요청을 처리하지 못했어요. 다시 시도해주세요.'
+              ? '요청을 처리하지 못했어요. 다시 시도해 주세요.'
               : message)));
       await _load();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('요청을 처리하지 못했어요. 다시 시도해주세요.')));
+            const SnackBar(content: Text('요청을 처리하지 못했어요. 다시 시도해 주세요.')));
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -248,7 +248,7 @@ class _NotificationDetailViewState extends State<NotificationDetailView> {
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                    _text('함께 여행을 계획해보세요', bold: true),
+                    _text('함께 여행을 계획해 보세요', bold: true),
                     _text('친구와 장소를 공유하고 리스트를 함께 편집할 수 있어요.',
                         size: 13, muted: true)
                   ]))
@@ -369,7 +369,7 @@ class _NotificationDetailViewState extends State<NotificationDetailView> {
             surfaceTintColor: Colors.transparent,
             centerTitle: true,
             leading: IconButton(
-                tooltip: '뒤로가기',
+                tooltip: '뒤로 가기',
                 onPressed: () => Navigator.pop(context),
                 icon: const Icon(Icons.arrow_back_ios_new, size: 21)),
             title: const Row(mainAxisSize: MainAxisSize.min, children: [
