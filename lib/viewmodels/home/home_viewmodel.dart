@@ -1,5 +1,4 @@
-import '../../services/infrastructure/server_api_client.dart';
-import 'dart:convert';
+import '../../services/places/place_lookup_repository.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -116,21 +115,56 @@ class HomeDashboardViewModel extends ChangeNotifier {
         : marker.address;
   }
 
+  Future<void>? _recentRequest;
+  String? _recentRequestOwner, _recentLoadedOwner;
+  bool _hasRecentData = false;
+
+  /// 시작 화면과 홈이 같은 조회를 공유합니다. 실패한 결과는 재사용하지 않습니다.
+  Future<void> ensureRecentMarkers({bool loadRatings = false}) async {
+    final owner = _owner();
+    if (_disposed) return;
+    if (_recentRequest != null && _recentRequestOwner == owner) {
+      await _recentRequest;
+    } else if (!_hasRecentData || _recentLoadedOwner != owner) {
+      await loadRecentMarkers(loadRatings: false);
+    }
+    if (loadRatings &&
+        !_disposed &&
+        owner == _owner() &&
+        recentMarkersError == null) {
+      unawaited(_loadRatings(List.of(_recentMarkers), _markerRevision, owner));
+    }
+  }
+
+  Future<void> loadRecentMarkers({bool loadRatings = false}) {
+    _recentRequestOwner = _owner();
+    late final Future<void> request;
+    request = _fetchRecentMarkers(loadRatings: loadRatings).whenComplete(() {
+      if (identical(_recentRequest, request)) _recentRequest = null;
+    });
+    _recentRequest = request;
+    return request;
+  }
+
   // loadRecentMarkers() 안에 _loadRatings() 호출 유지
-  Future<void> loadRecentMarkers() async {
+  Future<void> _fetchRecentMarkers({required bool loadRatings}) async {
     if (_disposed) return;
     final revision = ++_markerRevision;
     final owner = _owner();
     loadingRecentMarkers = true;
     notifyListeners();
     try {
-      final raw = await _markerLoader();
+      final raw = await _markerLoader().timeout(const Duration(seconds: 8));
       if (_disposed || revision != _markerRevision || owner != _owner()) return;
       _recentMarkers
         ..clear()
         ..addAll(raw.map(MarkerModel.fromMap));
       recentMarkersError = null;
-      unawaited(_loadRatings(List.of(_recentMarkers), revision, owner));
+      _hasRecentData = true;
+      _recentLoadedOwner = owner;
+      if (loadRatings) {
+        unawaited(_loadRatings(List.of(_recentMarkers), revision, owner));
+      }
     } catch (_) {
       if (!_disposed && revision == _markerRevision && owner == _owner()) {
         recentMarkersError = '저장한 장소를 불러오지 못했어요.';
@@ -163,42 +197,13 @@ class HomeDashboardViewModel extends ChangeNotifier {
     }
   }
 
+  Future<void> ensureRating(MarkerModel marker) =>
+      _loadRatings([marker], _markerRevision, _owner());
+
   Future<double?> _getGoogleRating(String query) async {
-    try {
-      final searchRes = await ServerApiClient().post(
-        Uri.https('places.googleapis.com', '/v1/places:searchText'),
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Goog-Api-Key': 'server-managed',
-          'X-Goog-FieldMask': 'places.id',
-        },
-        body: jsonEncode({'textQuery': query}),
-      );
-
-      if (searchRes.statusCode != 200) return null;
-
-      final searchData = jsonDecode(searchRes.body);
-      final places = searchData['places'] as List<dynamic>?;
-      if (places == null || places.isEmpty) return null;
-
-      final placeId = places[0]['id'] as String?;
-      if (placeId == null) return null;
-
-      final detailsRes = await ServerApiClient().get(
-        Uri.https('places.googleapis.com', '/v1/places/$placeId', {
-          'fields': 'rating',
-          'key': 'server-managed',
-        }),
-      );
-
-      if (detailsRes.statusCode != 200) return null;
-
-      final detailsData = jsonDecode(detailsRes.body);
-      return (detailsData['rating'] as num?)?.toDouble();
-    } catch (e) {
-      debugPrint('Google Rating Error: $e');
-      return null;
-    }
+    final details =
+        await PlaceLookupRepository.shared.lookup(query, 'id,rating');
+    return (details?['rating'] as num?)?.toDouble();
   }
 
   // 공유 링크 불러오는 함수 추가
