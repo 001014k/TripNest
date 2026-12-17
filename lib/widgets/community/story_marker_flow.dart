@@ -33,7 +33,7 @@ Future<bool> createMarkerFromStory(
             .timeout(const Duration(seconds: 10));
     if (!context.mounted) return false;
     if (position == null) {
-      message('장소 위치를 찾지 못했어요. 주소를 확인해주세요.');
+      message('장소 위치를 찾지 못했어요. 주소를 확인해 주세요.');
       return false;
     }
     final source = Marker(
@@ -59,7 +59,7 @@ Future<bool> createMarkerFromStory(
     final title = result['title'] as String?;
     final keyword = result['keyword'] as String?;
     if (title == null || title.trim().isEmpty || keyword == null) {
-      message('마커 정보를 확인해주세요.');
+      message('장소 정보를 확인해 주세요.');
       return false;
     }
     // 편집 후 사용자가 바꾼 이름까지 포함해 다시 확인합니다.
@@ -81,11 +81,11 @@ Future<bool> createMarkerFromStory(
       onTapCallback: (id) => map.onMarkerTapped(id),
     );
     if (!context.mounted) return false;
-    message(saved ? '내 지도에 마커를 저장했습니다.' : '저장하지 못했어요. 다시 시도해주세요.');
+    message(saved ? '내 지도에 장소를 저장했어요.' : '저장하지 못했어요. 다시 시도해 주세요.');
     if (saved) await StorySavedPlaces.refresh();
     return saved;
   } catch (_) {
-    message('장소 정보를 확인하지 못했어요. 로그인 상태와 네트워크를 확인해주세요.');
+    message('장소 정보를 확인하지 못했어요. 로그인 상태와 네트워크를 확인해 주세요.');
   }
   return false;
 }
