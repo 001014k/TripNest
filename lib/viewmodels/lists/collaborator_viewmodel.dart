@@ -95,7 +95,7 @@ class CollaboratorViewModel extends ChangeNotifier {
 
     final currentUser = supabase.auth.currentUser;
     if (currentUser == null) {
-      _setError('로그인이 필요합니다.');
+      _setError('로그인이 필요해요.');
       _setLoading(false);
       return false;
     }
@@ -103,7 +103,7 @@ class CollaboratorViewModel extends ChangeNotifier {
     try {
       if (!['guest', 'editor'].contains(role) ||
           await ListAccessService.role(listId) != 'owner') {
-        throw StateError('소유자만 초대할 수 있습니다.');
+        throw StateError('리스트 주인만 초대할 수 있어요.');
       }
       final profileResponse = await supabase
           .from('profiles')
@@ -112,7 +112,7 @@ class CollaboratorViewModel extends ChangeNotifier {
           .maybeSingle();
 
       if (profileResponse == null || profileResponse['id'] == null) {
-        _setError('존재하지 않는 닉네임입니다.');
+        _setError('없는 닉네임이에요.');
         _setLoading(false);
         return false;
       }
@@ -127,7 +127,7 @@ class CollaboratorViewModel extends ChangeNotifier {
           .limit(1);
 
       if (exists.isNotEmpty) {
-        _setError('이미 협업자 목록에 있습니다.');
+        _setError('이미 함께 편집하고 있는 친구예요.');
         _setLoading(false);
         return false;
       }
@@ -195,7 +195,7 @@ class CollaboratorViewModel extends ChangeNotifier {
 
     final currentUserId = this.currentUserId;
     if (currentUserId == null) {
-      _setError('로그인이 필요합니다.');
+      _setError('로그인이 필요해요.');
       _setLoading(false);
       return;
     }
@@ -278,7 +278,7 @@ class CollaboratorViewModel extends ChangeNotifier {
       await getCollaborators(listId);
       return true;
     } catch (_) {
-      _setError('역할을 변경하지 못했습니다. 다시 시도해주세요.');
+      _setError('역할을 바꾸지 못했어요. 다시 시도해 주세요.');
       return false;
     }
   }
