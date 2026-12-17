@@ -24,7 +24,7 @@ class ImageviewViewmodel extends ChangeNotifier {
       // 2. Supabase Storage에서 이미지 파일 삭제
       final storagePath = _extractStoragePathFromUrl(imageUrl);
       if (storagePath == null) {
-        throw StateError('이미지 경로를 찾을 수 없습니다.');
+        throw StateError('이미지 경로를 찾을 수 없어요.');
       }
 
       await supabase.storage.from('your-bucket-name').remove([storagePath]);
