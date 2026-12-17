@@ -1,3 +1,4 @@
+import '../places/place_lookup_repository.dart';
 import '../infrastructure/server_api_client.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -8,14 +9,17 @@ class MapSearchService {
   MapSearchService(
       {http.Client? client,
       String? apiKey,
+      PlaceLookupRepository? repository,
       this.timeout = const Duration(seconds: 12),
       DateTime Function()? clock})
-      : _client = client ?? ServerApiClient(),
+      : _repository = repository ?? PlaceLookupRepository.shared,
+        _client = client ?? ServerApiClient(),
         _apiKey = apiKey ?? 'server-managed',
         _cache = AsyncTtlCache(
             ttl: const Duration(minutes: 5),
             isEmpty: (List<Map<String, dynamic>> value) => value.isEmpty,
             clock: clock);
+  final PlaceLookupRepository _repository;
   final http.Client _client;
   final String _apiKey;
   final Duration timeout;
@@ -66,7 +70,16 @@ class MapSearchService {
         unique.putIfAbsent(
             '${lat.toStringAsFixed(6)},${lng.toStringAsFixed(6)}', () => place);
       }
-      return unique.values.take(10).toList();
+      final results = unique.values.take(10).toList();
+      for (final place in results) {
+        final id = place['id'];
+        final title = place['displayName']?['text'];
+        final address = place['formattedAddress'];
+        if (id is String && title is String && address is String) {
+          await _repository.rememberId('$title $address', id);
+        }
+      }
+      return results;
     });
   }
 }
