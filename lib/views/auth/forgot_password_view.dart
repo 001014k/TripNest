@@ -297,7 +297,7 @@ class _ForgotPasswordViewState extends State<ForgotPasswordView> {
                           const SizedBox(width: AppDesign.spacing8),
                           Expanded(
                             child: Text(
-                              '비밀번호 재설정 이메일을 보냈습니다.',
+                              '비밀번호 재설정 메일을 보냈어요.',
                               style: AppDesign.bodyMedium.copyWith(
                                 color: AppDesign.whiteText,
                               ),
@@ -418,7 +418,7 @@ class _ForgotPasswordViewState extends State<ForgotPasswordView> {
           ),
           const SizedBox(height: AppDesign.spacing12),
           Text(
-            '• 이메일이 도착하지 않았다면 스팸함을 확인해주세요\n• 입력하신 이메일이 가입 시 사용한 주소인지 확인해주세요\n• 문제가 지속되면 고객지원팀에 문의해주세요',
+            '• 이메일이 도착하지 않았다면 스팸함을 확인해 주세요\n• 입력하신 이메일이 가입 시 사용한 주소인지 확인해 주세요\n• 문제가 지속되면 고객지원팀에 문의해 주세요',
             style: AppDesign.caption.copyWith(
               color: AppDesign.secondaryText,
               height: 1.6,
