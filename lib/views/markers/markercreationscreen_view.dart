@@ -66,12 +66,12 @@ class _MarkerCreationScreenState extends State<MarkerCreationScreen> {
   void _next() {
     if (_step == 0 && _title.text.trim().isEmpty) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('장소 이름을 입력해주세요.')));
+          .showSnackBar(const SnackBar(content: Text('장소 이름을 입력해 주세요.')));
       return;
     }
     if (_step == 1 && _keyword == null) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('카테고리를 선택해주세요.')));
+          .showSnackBar(const SnackBar(content: Text('카테고리를 선택해 주세요.')));
       return;
     }
     FocusScope.of(context).unfocus();
@@ -111,7 +111,7 @@ class _MarkerCreationScreenState extends State<MarkerCreationScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('리스트를 만들지 못했어요. 다시 시도해주세요.')));
+            const SnackBar(content: Text('리스트를 만들지 못했어요. 다시 시도해 주세요.')));
       }
     } finally {
       if (mounted) setState(() => _creating = false);
@@ -135,7 +135,7 @@ class _MarkerCreationScreenState extends State<MarkerCreationScreen> {
           backgroundColor: const Color(0xFFFCFCFD),
           surfaceTintColor: Colors.transparent,
           centerTitle: true,
-          title: const Text('마커 추가하기',
+          title: const Text('장소 추가',
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
           leading: IconButton(
               tooltip: '닫기',
@@ -222,6 +222,7 @@ class _MarkerCreationScreenState extends State<MarkerCreationScreen> {
                     child: SizedBox(
                         height: 190,
                         child: AddressPhotoPreview(
+                            keyword: _keyword,
                             address: _address,
                             title: widget.initialTitle ?? _title.text,
                             size: 190))),
@@ -230,7 +231,7 @@ class _MarkerCreationScreenState extends State<MarkerCreationScreen> {
                 TextField(
                     controller: _title,
                     textInputAction: TextInputAction.next,
-                    decoration: _input('장소 이름을 입력해주세요.')),
+                    decoration: _input('장소 이름을 입력해 주세요.')),
                 const SizedBox(height: 20),
                 _label('설명 (선택)'),
                 TextField(
@@ -254,7 +255,7 @@ class _MarkerCreationScreenState extends State<MarkerCreationScreen> {
                     ])),
               ],
               if (_step == 1) ...[
-                _heading('카테고리 선택', '이 장소에 가장 잘 맞는 카테고리를 선택해주세요.'),
+                _heading('카테고리 선택', '이 장소에 가장 잘 맞는 카테고리를 선택해 주세요.'),
                 LayoutBuilder(
                     builder: (context, box) => GridView.count(
                           crossAxisCount:
@@ -331,10 +332,6 @@ class _MarkerCreationScreenState extends State<MarkerCreationScreen> {
                 else
                   ...vm.lists.map((list) {
                     final bookmarks = list['list_bookmarks'] as List? ?? [];
-                    final title = bookmarks.isEmpty
-                        ? list['name'].toString()
-                        : bookmarks.first['title']?.toString() ??
-                            list['name'].toString();
                     return _listTile(
                         title: list['name']?.toString() ?? '여행 리스트',
                         subtitle: '${bookmarks.length}개 장소',
@@ -345,7 +342,7 @@ class _MarkerCreationScreenState extends State<MarkerCreationScreen> {
                                 width: 48,
                                 height: 48,
                                 child: AddressPhotoPreview(
-                                    address: '', title: title, size: 48))),
+                                    address: '', title: '', size: 48))),
                         onTap: () =>
                             setState(() => _listId = list['id'].toString()));
                   }),
