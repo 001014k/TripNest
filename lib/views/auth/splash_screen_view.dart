@@ -9,6 +9,7 @@ import '../../viewmodels/auth/splash_viewmodel.dart';
 import '../../viewmodels/map/mapsample_viewmodel.dart';
 import '../../viewmodels/lists/list_viewmodel.dart';
 import '../../viewmodels/profile/profile_viewmodel.dart';
+import '../../viewmodels/home/home_viewmodel.dart';
 import '../shared_links/shared_address_handler.dart';
 
 class SplashScreenView extends StatefulWidget {
@@ -42,6 +43,10 @@ class _SplashScreenViewState extends State<SplashScreenView>
 
   Future<void> _prepareAuthenticatedUser(String userId) async {
     if (!mounted) return;
+    // 최근 장소 데이터만 준비합니다. 사진·평점 API 호출과 홈 이동은 기다리지 않습니다.
+    unawaited(context
+        .read<HomeDashboardViewModel>()
+        .ensureRecentMarkers(loadRatings: false));
     try {
       await handleIncomingSharedAddress(
         context,
