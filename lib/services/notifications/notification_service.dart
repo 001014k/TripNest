@@ -17,24 +17,91 @@ class NotificationService {
   static StreamSubscription<RemoteMessage>? _foregroundSubscription;
   static Future<bool>? _initializing;
 
-  Future<bool> initializePushNotifications() {
-    return _initializing ??= _initializePush().whenComplete(() {
-      _initializing = null;
+  static Future<void>? _clearingDevice;
+  static String? _initializingOwner;
+  static int _generation = 0;
+  static int? _initializingGeneration;
+  static Future<void> _pendingTokenWrites = Future<void>.value();
+
+  Future<bool> initializePushNotifications() async {
+    await _clearingDevice;
+    final owner = _supabase.auth.currentUser?.id;
+    if (owner == null) return false;
+    while (_initializing != null) {
+      if (_initializingOwner == owner &&
+          _initializingGeneration == _generation) {
+        return _initializing!;
+      }
+      await _initializing;
+      if (_supabase.auth.currentUser?.id != owner) return false;
+    }
+    _initializingOwner = owner;
+    final generation = ++_generation;
+    _initializingGeneration = generation;
+    final operation = _initializePush(owner, generation);
+    _initializing = operation;
+    try {
+      return await operation;
+    } finally {
+      if (identical(_initializing, operation)) _initializing = null;
+    }
+  }
+
+  bool _isCurrent(String owner, int generation) =>
+      _generation == generation && _supabase.auth.currentUser?.id == owner;
+
+  /// 서버 세션 만료나 강제 로그아웃에도 이전 기기의 수신 토큰을 폐기합니다.
+  Future<void> clearSignedOutDevice() {
+    return _clearingDevice ??= _clearSignedOutDevice().whenComplete(() {
+      _clearingDevice = null;
     });
   }
 
-  Future<bool> _initializePush() async {
-    if (_supabase.auth.currentUser == null || kIsWeb || Firebase.apps.isEmpty) {
+  Future<void> _clearSignedOutDevice() async {
+    ++_generation;
+    await _tokenRefreshSubscription?.cancel();
+    _tokenRefreshSubscription = null;
+    await _foregroundSubscription?.cancel();
+    _foregroundSubscription = null;
+    await _pendingTokenWrites;
+    if (!kIsWeb && Firebase.apps.isNotEmpty) {
+      await FirebaseMessaging.instance.deleteToken();
+    }
+  }
+
+  /// 현재 기기만 해제하며 다른 기기의 로그인과 알림은 유지합니다.
+  Future<void> detachCurrentDevice() async {
+    ++_generation;
+    await _tokenRefreshSubscription?.cancel();
+    _tokenRefreshSubscription = null;
+    await _foregroundSubscription?.cancel();
+    _foregroundSubscription = null;
+    await _pendingTokenWrites;
+    if (kIsWeb || Firebase.apps.isEmpty) return;
+    final messaging = FirebaseMessaging.instance;
+    final token = await messaging.getToken();
+    if (token == null) return;
+    try {
+      await _supabase.rpc('remove_user_push_token', params: {'p_token': token});
+    } catch (_) {
+      // 서버 해제에 실패해도 이전 계정에 전달되지 않도록 기기 토큰을 폐기합니다.
+      await messaging.deleteToken();
+    }
+  }
+
+  Future<bool> _initializePush(String owner, int generation) async {
+    if (!_isCurrent(owner, generation) || kIsWeb || Firebase.apps.isEmpty) {
       return false;
     }
     try {
       final messaging = FirebaseMessaging.instance;
       if (defaultTargetPlatform == TargetPlatform.android) {
+        await _foregroundSubscription?.cancel();
+        _foregroundSubscription = null;
         await _androidNotifications.invokeMethod<void>('initialize');
         _foregroundSubscription ??=
             FirebaseMessaging.onMessage.listen((message) async {
-          if (_supabase.auth.currentUser == null ||
-              message.notification == null) {
+          if (!_isCurrent(owner, generation) || message.notification == null) {
             return;
           }
           try {
@@ -56,9 +123,11 @@ class NotificationService {
       }
       await messaging.setForegroundNotificationPresentationOptions(
           alert: true, badge: true, sound: true);
+      if (!_isCurrent(owner, generation)) return false;
       await _tokenRefreshSubscription?.cancel();
       _tokenRefreshSubscription = messaging.onTokenRefresh.listen(
-        (token) => unawaited(_savePushToken(token).catchError((Object error) {
+        (token) => unawaited(
+            _savePushToken(token, owner, generation).catchError((Object error) {
           debugPrint('푸시 토큰 저장 실패: $error');
         })),
         onError: (Object error) => debugPrint('푸시 토큰 갱신 실패: $error'),
@@ -77,37 +146,25 @@ class NotificationService {
       }
       final token = await messaging.getToken();
       if (token == null) return false;
-      await _savePushToken(token);
-      return true;
+      await _savePushToken(token, owner, generation);
+      return _isCurrent(owner, generation);
     } catch (error) {
       debugPrint('푸시 알림 연결 실패: $error');
       return false;
     }
   }
 
-  Future<void> _savePushToken(String token) async {
-    final user = _supabase.auth.currentUser;
-    if (user == null) return;
-
-    debugPrint('💾 토큰 저장 시도 - User: ${user.id}');
-
-    try {
-      // 기존 토큰 삭제 (강제 갱신)
-      // 사용자의 다른 기기에 등록된 토큰은 유지합니다.
-
-      // 새 토큰 저장
-      await _supabase.rpc(
-        'save_user_push_token',
-        params: {
-          'p_token': token,
-          'p_platform': defaultTargetPlatform.name,
-        },
-      );
-      debugPrint('✅ 토큰 강제 갱신 및 저장 성공!');
-    } catch (e) {
-      debugPrint('❌ 토큰 저장 실패: $e');
-      rethrow;
-    }
+  Future<void> _savePushToken(String token, String owner, int generation) {
+    final operation = _pendingTokenWrites.then((_) async {
+      if (!_isCurrent(owner, generation)) return;
+      await _supabase.rpc('save_user_push_token', params: {
+        'p_token': token,
+        'p_platform': defaultTargetPlatform.name,
+      });
+    });
+    _pendingTokenWrites =
+        operation.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return operation;
   }
 
   Future<void> refreshPushTokenOnLogin() async {
