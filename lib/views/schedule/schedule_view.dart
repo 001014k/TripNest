@@ -1,4 +1,6 @@
-import '../../widgets/common/soft_glass_surface.dart';
+import 'package:flutter/cupertino.dart'
+    show CupertinoDatePicker, CupertinoDatePickerMode;
+import '../../widgets/schedule/schedule_browser.dart';
 import '../../design/map_style.dart';
 import '../../services/map/marker_icon_service.dart';
 import '../../widgets/places/address_photo_preview.dart';
@@ -30,7 +32,7 @@ class _ScheduleViewState extends State<ScheduleView> {
   DateTime _date = DateUtils.dateOnly(DateTime.now());
   late Future<List<ScheduleModel>> _items;
   DateTime _month = DateTime.now();
-  bool _weekOnly = false;
+  bool _savingTime = false;
 
   @override
   void initState() {
@@ -71,14 +73,14 @@ class _ScheduleViewState extends State<ScheduleView> {
 
   bool _owns(ScheduleModel item) =>
       item.userId == Supabase.instance.client.auth.currentUser?.id;
-  Future<void> _edit([ScheduleModel? item]) async {
+  Future<void> _edit([ScheduleModel? item, DateTime? initialStart]) async {
     if (item != null && !_owns(item)) {
       await showDialog<void>(
           context: context,
           builder: (dialog) => AlertDialog(
                   title: Text(item.title),
                   content:
-                      const Text('공유받은 일정은 읽기 전용입니다. 일정 소유자만 수정하거나 삭제할 수 있어요.'),
+                      const Text('공유받은 일정은 보기만 할 수 있어요. 수정과 삭제는 일정을 만든 사람만 할 수 있어요.'),
                   actions: [
                     TextButton(
                         onPressed: () => Navigator.pop(dialog),
@@ -90,10 +92,86 @@ class _ScheduleViewState extends State<ScheduleView> {
         context,
         AppPageRoute(
           motion: AppMotion.editor,
-          builder: (_) => ScheduleEditView(date: _date, schedule: item),
+          builder: (_) => ScheduleEditView(
+              date: _date, schedule: item, initialStart: initialStart),
         ));
     // 충돌하거나 다른 기기에서 수정된 일정도 다시 열기 전에 최신 상태로 갱신합니다.
     if (mounted) setState(_reload);
+  }
+
+  Future<bool> _changeTime(
+      ScheduleModel item, DateTime start, DateTime end) async {
+    if (_savingTime || !_owns(item) || !end.isAfter(start)) return false;
+    setState(() => _savingTime = true);
+    try {
+      await _service.addOrUpdate(scheduleWithTimes(item, start, end),
+          expectedRevision: item.revision);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('일정 시간을 변경했어요.')));
+      }
+      return true;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(error is ScheduleConflict
+                ? error.toString()
+                : '시간 변경을 저장하지 못해 원래 시간으로 되돌렸어요.')));
+        setState(_reload);
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _savingTime = false);
+    }
+  }
+
+  void _selectDate(DateTime date) {
+    setState(() {
+      _date = DateUtils.dateOnly(date);
+      if (date.year != _month.year || date.month != _month.month) {
+        _month = date;
+        _reload();
+      }
+    });
+  }
+
+  Future<void> _showDetail(ScheduleModel item) async {
+    final editable = _owns(item);
+    final edit = await showAppSheet<bool>(
+      context: context,
+      builder: (sheet) => AppSheet(
+        title: item.title,
+        subtitle: editable ? '내 일정' : '공유받은 일정 · 읽기 전용',
+        footer: editable
+            ? FilledButton.icon(
+                onPressed: () => Navigator.pop(sheet, true),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('일정 편집'),
+              )
+            : null,
+        children: [
+          ListTile(
+              leading: const Icon(Icons.schedule),
+              title: const Text('시작'),
+              subtitle: Text(scheduleDateTime(item.startTime.toLocal()))),
+          ListTile(
+              leading: const Icon(Icons.schedule_outlined),
+              title: const Text('종료'),
+              subtitle: Text(scheduleDateTime(item.endTime.toLocal()))),
+          ListTile(
+              leading: const Icon(Icons.place_outlined),
+              title: Text(item.placeId == null ? '장소 미지정' : '저장된 장소 연결')),
+          ListTile(
+              leading: const Icon(Icons.people_outline),
+              title: Text('함께하는 사람 ${item.collaboratorIds?.length ?? 0}명')),
+          if (!editable)
+            const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('일정 소유자만 수정하거나 삭제할 수 있어요.')),
+        ],
+      ),
+    );
+    if (edit == true && mounted) await _edit(item);
   }
 
   @override
@@ -110,170 +188,22 @@ class _ScheduleViewState extends State<ScheduleView> {
             child: const Icon(Icons.add, size: 27)),
         body: SafeArea(
             child: FutureBuilder<List<ScheduleModel>>(
-                future: _items,
-                builder: (context, snapshot) {
-                  final all = snapshot.data ?? [];
-                  final items = all
-                      .where((item) =>
-                          item.startTime.toLocal().isBefore(DateTime(
-                              _date.year, _date.month, _date.day + 1)) &&
-                          item.endTime.toLocal().isAfter(_date))
-                      .toList()
-                    ..sort((a, b) => a.startTime.compareTo(b.startTime));
-                  return ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
-                      children: [
-                        const TripNestHeader(trailing: TripNestSocialActions()),
-                        const SizedBox(height: 20),
-                        const Text('일정',
-                            style: TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.8)),
-                        const SizedBox(height: 7),
-                        const Text('여행의 소중한 순간들을 일정으로 계획해보세요.',
-                            style: AppDesign.bodySmall),
-                        Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton.icon(
-                              onPressed: () =>
-                                  setState(() => _weekOnly = !_weekOnly),
-                              icon: Icon(_weekOnly
-                                  ? Icons.expand_more
-                                  : Icons.expand_less),
-                              label:
-                                  Text(_weekOnly ? '월간 달력 펼치기' : '주간 달력으로 접기'),
-                            )),
-                        SoftGlassSurface(
-                            child: ReferenceCalendar(
-                                weekOnly: _weekOnly,
-                                month: _month,
-                                selected: _date,
-                                eventDays: const {},
-                                eventDates: {
-                                  for (var offset = -6; offset < 38; offset++)
-                                    if (all.any((item) =>
-                                        item.startTime.toLocal().isBefore(
-                                            DateTime(_month.year, _month.month,
-                                                offset + 2)) &&
-                                        item.endTime.toLocal().isAfter(DateTime(
-                                            _month.year,
-                                            _month.month,
-                                            offset + 1))))
-                                      DateTime(_month.year, _month.month,
-                                          offset + 1),
-                                },
-                                onSelected: (date) => setState(() {
-                                      _date = date;
-                                      if (date.month != _month.month ||
-                                          date.year != _month.year) {
-                                        _month = date;
-                                        _reload();
-                                      }
-                                    }),
-                                onMonthChanged: (date) => setState(() {
-                                      _month = date;
-                                      _date = date;
-                                      _reload();
-                                    }))),
-                        const SizedBox(height: 22),
-                        Row(children: [
-                          const Expanded(
-                              child: Text('오늘 / 예정된 일정',
-                                  style: AppDesign.headingSmall)),
-                          Text(
-                              '${_date.month}월 ${_date.day}일 (${'월화수목금토일'[_date.weekday - 1]})',
-                              style: AppDesign.caption)
-                        ]),
-                        const SizedBox(height: 12),
-                        if (snapshot.connectionState != ConnectionState.done)
-                          const LinearProgressIndicator()
-                        else if (snapshot.hasError)
-                          TextButton(
-                              onPressed: () => setState(_reload),
-                              child: const Text('일정을 불러오지 못했어요. 다시 시도'))
-                        else if (items.isEmpty)
-                          Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(children: [
-                                const Text('이날의 첫 일정을 추가해보세요.',
-                                    textAlign: TextAlign.center,
-                                    style: AppDesign.bodySmall),
-                                const SizedBox(height: 8),
-                                TextButton.icon(
-                                    onPressed: () => _edit(),
-                                    icon: const Icon(Icons.add),
-                                    label: const Text('일정 추가')),
-                              ]))
-                        else
-                          for (final item in items)
-                            Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: ReferenceCard(
-                                  child: InkWell(
-                                      onTap: () => _edit(item),
-                                      child: Row(children: [
-                                        Column(children: [
-                                          Text(_time(item.startTime.toLocal()),
-                                              style: const TextStyle(
-                                                  fontSize: 17,
-                                                  fontWeight: FontWeight.w700)),
-                                          Container(
-                                              width: 1,
-                                              height: 8,
-                                              margin:
-                                                  const EdgeInsets.symmetric(
-                                                      vertical: 4),
-                                              color: AppDesign.borderColor),
-                                          Text(_time(item.endTime.toLocal()),
-                                              style: AppDesign.caption)
-                                        ]),
-                                        const SizedBox(width: 12),
-                                        ReferencePhoto(
-                                            title: item.title,
-                                            width: 62,
-                                            height: 68),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                            child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                              Text(item.title,
-                                                  maxLines: 2,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                      fontSize: 15,
-                                                      fontWeight:
-                                                          FontWeight.w700)),
-                                              const SizedBox(height: 6),
-                                              Text(
-                                                  item.placeId == null
-                                                      ? '장소 미지정'
-                                                      : '저장된 장소',
-                                                  style: AppDesign.caption),
-                                              const SizedBox(height: 6),
-                                              ReferencePeople(
-                                                  count: item.collaboratorIds
-                                                          ?.length ??
-                                                      0),
-                                            ])),
-                                        if (_owns(item))
-                                          SizedBox(
-                                              width: 48,
-                                              child: IconButton(
-                                                  padding: EdgeInsets.zero,
-                                                  tooltip: '일정 편집',
-                                                  onPressed: () => _edit(item),
-                                                  icon: const Icon(
-                                                      Icons.more_horiz,
-                                                      color: AppDesign
-                                                          .secondaryText))),
-                                      ])),
-                                )),
-                      ]);
-                })),
+          future: _items,
+          builder: (context, snapshot) => ScheduleBrowser(
+            header: const TripNestHeader(trailing: TripNestSocialActions()),
+            date: _date,
+            month: _month,
+            items: snapshot.data ?? [],
+            loading: snapshot.connectionState != ConnectionState.done,
+            hasError: snapshot.hasError,
+            onRetry: () => setState(_reload),
+            onDate: _selectDate,
+            onOpen: _showDetail,
+            canEdit: (item) => !_savingTime && _owns(item),
+            onTimeChange: _changeTime,
+            onCreate: (start) => _edit(null, start),
+          ),
+        )),
       );
 }
 
@@ -283,12 +213,14 @@ String _time(DateTime date) =>
 class ScheduleEditView extends StatefulWidget {
   final DateTime date;
   final ScheduleModel? schedule;
+  final DateTime? initialStart;
   final List<MarkerModel> initialPlaces;
   final String? initialTitle;
   const ScheduleEditView(
       {super.key,
       required this.date,
       this.schedule,
+      this.initialStart,
       this.initialPlaces = const [],
       this.initialTitle});
   @override
@@ -302,11 +234,12 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
   late DateTime _start;
   late DateTime _end;
   bool _saving = false;
+  bool? _expandedStart;
   late final String _saveId = widget.schedule?.id ?? const Uuid().v4();
   late final List<String> _scheduleIds =
       List.generate(widget.initialPlaces.length, (_) => const Uuid().v4());
   String? _placeId;
-  String _placeLabel = '장소를 선택해주세요';
+  String _placeLabel = '장소를 선택해 주세요';
   String _placeAddress = '';
   BitmapDescriptor? _placeIcon;
   int _placeIconRequest = 0;
@@ -331,6 +264,7 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
     _title = TextEditingController(
         text: widget.schedule?.title ?? widget.initialTitle ?? '');
     _start = widget.schedule?.startTime.toLocal() ??
+        widget.initialStart ??
         DateTime(widget.date.year, widget.date.month, widget.date.day, 11);
     _end = widget.schedule?.endTime.toLocal() ??
         _start.add(Duration(
@@ -372,60 +306,8 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
     super.dispose();
   }
 
-  Future<void> _pickDate() async {
-    final date = await showDatePicker(
-        context: context,
-        initialDate: _start,
-        firstDate: DateTime(2000),
-        lastDate: DateTime(2100));
-    if (date == null || !mounted) return;
+  void _changeDateTime(bool start, DateTime value) {
     setState(() {
-      final duration = _end.difference(_start);
-      _start =
-          DateTime(date.year, date.month, date.day, _start.hour, _start.minute);
-      _end = _start.add(duration);
-    });
-  }
-
-  DateTime _weekendDate(DateTime now) {
-    final today = DateUtils.dateOnly(now);
-    if (today.weekday >= DateTime.saturday) return today;
-    return DateTime(
-        today.year, today.month, today.day + DateTime.saturday - today.weekday);
-  }
-
-  bool _quickDateSelected(String label, DateTime date) {
-    if (!DateUtils.isSameDay(_start, date)) return false;
-    if (label == '이번 주말' &&
-        (DateUtils.isSameDay(_start, DateTime.now()) ||
-            DateUtils.isSameDay(
-                _start, DateTime.now().add(const Duration(days: 1))))) {
-      return false;
-    }
-    return true;
-  }
-
-  void _setDate(DateTime date) {
-    setState(() {
-      final duration = _end.difference(_start);
-      _start =
-          DateTime(date.year, date.month, date.day, _start.hour, _start.minute);
-      _end = _start.add(duration);
-    });
-  }
-
-  String _editTime(DateTime date) =>
-      '${date.hour < 12 ? '오전' : '오후'} ${date.hour % 12 == 0 ? 12 : date.hour % 12}:${date.minute.toString().padLeft(2, '0')}';
-
-  Future<void> _pickTime(bool start) async {
-    final time = await showTimePicker(
-        context: context,
-        initialTime: TimeOfDay.fromDateTime(start ? _start : _end));
-    if (time == null || !mounted) return;
-    setState(() {
-      final base = start ? _start : _end;
-      final value =
-          DateTime(base.year, base.month, base.day, time.hour, time.minute);
       if (start) {
         final duration = _end.difference(_start);
         _start = value;
@@ -436,21 +318,63 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
     });
   }
 
+  Widget _dateTimeField(bool start) {
+    final value = start ? _start : _end;
+    final expanded = _expandedStart == start;
+    return Column(children: [
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        enabled: !_saving,
+        title: Text(start ? '시작' : '종료', style: AppDesign.caption),
+        subtitle: Text(scheduleDateTime(value), style: AppDesign.bodyMedium),
+        trailing: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+        onTap: () => setState(() => _expandedStart = expanded ? null : start),
+      ),
+      if (expanded)
+        IgnorePointer(
+          ignoring: _saving,
+          child: Column(children: [
+            CalendarDatePicker(
+              key: ValueKey(
+                  'date-$start-${value.year}-${value.month}-${value.day}'),
+              initialDate: value,
+              firstDate: DateTime(1900),
+              lastDate: DateTime(2200),
+              onDateChanged: (day) => _changeDateTime(
+                  start,
+                  DateTime(
+                      day.year, day.month, day.day, value.hour, value.minute)),
+            ),
+            SizedBox(
+                height: 180,
+                child: CupertinoDatePicker(
+                  key: ValueKey(
+                      'time-$start-${value.year}-${value.month}-${value.day}'),
+                  mode: CupertinoDatePickerMode.time,
+                  initialDateTime: value,
+                  use24hFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+                  onDateTimeChanged: (value) => _changeDateTime(start, value),
+                )),
+          ]),
+        ),
+    ]);
+  }
+
   Future<void> _save() async {
     if (_saving) return;
     if (!_form.currentState!.validate()) return;
     if (!_end.isAfter(_start)) {
-      _error('종료 시간은 시작 시간보다 늦어야 합니다.');
+      _error('종료 시간은 시작 시간보다 늦어야 해요.');
       return;
     }
     if (widget.initialPlaces.isNotEmpty &&
         _end.difference(_start).inMinutes < widget.initialPlaces.length) {
-      _error('장소마다 최소 1분 이상의 시간을 지정해주세요.');
+      _error('장소마다 최소 1분 이상의 시간을 지정해 주세요.');
       return;
     }
     final userId = Supabase.instance.client.auth.currentUser?.id;
     if (userId == null) {
-      _error('로그인 후 일정을 저장해주세요.');
+      _error('로그인 후 일정을 저장해 주세요.');
       return;
     }
     final old = widget.schedule;
@@ -488,7 +412,7 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
     } on ScheduleConflict catch (error) {
       _error(error.toString());
     } catch (_) {
-      _error('저장하지 못했어요. 다시 시도해주세요.');
+      _error('저장하지 못했어요. 다시 시도해 주세요.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -510,7 +434,7 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
       context: context,
       builder: (_) => const AppConfirmDialog(
           title: '일정을 삭제할까요?',
-          message: '삭제한 일정은 되돌릴 수 없습니다.',
+          message: '삭제하면 되돌릴 수 없어요.',
           confirmLabel: '삭제',
           destructive: true,
           icon: Icons.event_busy_outlined),
@@ -521,7 +445,7 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
       await _service.delete(widget.schedule!.id);
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
-      _error('삭제하지 못했어요. 다시 시도해주세요.');
+      _error('삭제하지 못했어요. 다시 시도해 주세요.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -535,13 +459,13 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
         context: context,
         builder: (sheet) => AppSheet(
           title: '저장한 장소 선택',
-          subtitle: '이 일정에 연결할 장소를 선택해주세요.',
+          subtitle: '이 일정에 연결할 장소를 선택해 주세요.',
           children: [
             if (places.isEmpty)
               const Padding(
                   padding: EdgeInsets.all(20),
                   child:
-                      Text('먼저 지도에 장소를 저장해주세요.', style: AppDesign.bodyMedium)),
+                      Text('먼저 지도에 장소를 저장해 주세요.', style: AppDesign.bodyMedium)),
             for (final place in places)
               AppSheetOption(
                 title: place['title']?.toString() ?? '장소',
@@ -564,7 +488,7 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
         await _loadPlaceIcon(selected['keyword']?.toString() ?? '');
       }
     } catch (_) {
-      _error('장소를 불러오지 못했어요. 다시 시도해주세요.');
+      _error('장소를 불러오지 못했어요. 다시 시도해 주세요.');
     }
   }
 
@@ -579,7 +503,7 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
         builder: (sheet) => StatefulBuilder(
             builder: (context, update) => AppSheet(
                   title: '참석자 선택',
-                  subtitle: '함께 여행할 친구를 선택해주세요.',
+                  subtitle: '함께 여행할 친구를 선택해 주세요.',
                   footer: FilledButton(
                       onPressed: () => Navigator.pop(sheet, selected.toList()),
                       child: Text('선택 완료 · ${selected.length}명')),
@@ -659,8 +583,8 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
                               const SizedBox(height: 8),
                               Text(
                                   widget.schedule == null
-                                      ? '새로운 여행 일정을 계획해보세요.'
-                                      : '여행 일정을 자유롭게 수정해보세요.',
+                                      ? '새로운 여행 일정을 계획해 보세요.'
+                                      : '여행 일정을 자유롭게 수정해 보세요.',
                                   style: AppDesign.bodySmall),
                             ])),
                         if (widget.initialPlaces.isNotEmpty ||
@@ -696,7 +620,7 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
                                         fontWeight: FontWeight.w500),
                                     decoration: InputDecoration(
                                         labelText: '일정 제목',
-                                        hintText: '일정 제목을 입력해주세요',
+                                        hintText: '일정 제목을 입력해 주세요',
                                         filled: false,
                                         border: InputBorder.none,
                                         enabledBorder: InputBorder.none,
@@ -709,77 +633,25 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
                                                 color: Color(0xffcccccf)))),
                                     validator: (value) =>
                                         value == null || value.trim().isEmpty
-                                            ? '일정 제목을 입력해주세요.'
+                                            ? '일정 제목을 입력해 주세요.'
                                             : null)),
                           ])),
                       const SizedBox(height: 24),
                       _sectionTitle('날짜와 시간'),
                       ReferenceCard(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(children: [
-                            ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                onTap: _saving ? null : _pickDate,
-                                leading:
-                                    _formIcon(Icons.calendar_today_outlined),
-                                title:
-                                    const Text('날짜', style: AppDesign.caption),
-                                subtitle: Text(
-                                    '${_start.year}년 ${_start.month}월 ${_start.day}일 (${'월화수목금토일'[_start.weekday - 1]})',
-                                    style: const TextStyle(fontSize: 17)),
-                                trailing: const Icon(Icons.chevron_right)),
-                            Align(
-                                alignment: Alignment.centerRight,
-                                child:
-                                    Wrap(spacing: 7, runSpacing: 4, children: [
-                                  for (final entry in [
-                                    ('오늘', DateTime.now()),
-                                    (
-                                      '내일',
-                                      DateTime.now()
-                                          .add(const Duration(days: 1))
-                                    ),
-                                    ('이번 주말', _weekendDate(DateTime.now()))
-                                  ])
-                                    ChoiceChip(
-                                        label: Text(entry.$1),
-                                        selected: _quickDateSelected(
-                                            entry.$1, entry.$2),
-                                        onSelected: _saving
-                                            ? null
-                                            : (_) => _setDate(entry.$2),
-                                        showCheckmark: false,
-                                        selectedColor: AppDesign.primary,
-                                        labelStyle: TextStyle(
-                                            color: _quickDateSelected(
-                                                    entry.$1, entry.$2)
-                                                ? Colors.white
-                                                : AppDesign.secondaryText),
-                                        side: BorderSide.none,
-                                        shape: const StadiumBorder()),
-                                ])),
-                            const SizedBox(height: 12),
-                            LayoutBuilder(builder: (context, constraints) {
-                              final start = _timeRow('시작 시간', _editTime(_start),
-                                  () => _pickTime(true));
-                              final end = _timeRow(
-                                  '종료 시간',
-                                  '${DateUtils.isSameDay(_start, _end) ? '' : '${_end.month}월 ${_end.day}일 '}${_editTime(_end)}',
-                                  () => _pickTime(false));
-                              if (constraints.maxWidth < 300 ||
-                                  MediaQuery.textScalerOf(context).scale(1) >
-                                      1.3) {
-                                return Column(children: [start, end]);
-                              }
-                              return Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(child: start),
-                                    const SizedBox(width: 12),
-                                    Expanded(child: end),
-                                  ]);
-                            }),
-                          ])),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: Column(children: [
+                          _dateTimeField(true),
+                          const Divider(height: 1),
+                          _dateTimeField(false),
+                          if (!_end.isAfter(_start))
+                            const Padding(
+                                padding: EdgeInsets.only(top: 8),
+                                child: Text('종료 시간은 시작 시간보다 늦어야 해요.',
+                                    style: TextStyle(color: Colors.red))),
+                        ]),
+                      ),
                       const SizedBox(height: 24),
                       _sectionTitle('장소'),
                       if (widget.initialPlaces.isNotEmpty)
@@ -949,6 +821,7 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
                 borderRadius: BorderRadius.circular(12),
                 child: AddressPhotoPreview(
                     key: ValueKey('schedule-preview-${place.id}'),
+                    keyword: place.keyword,
                     address: place.address,
                     title: place.title,
                     size: 60))),
@@ -981,7 +854,7 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
           Flexible(
               child: Text(
                   minutes < count
-                      ? '시간을 더 확보해주세요'
+                      ? '시간을 더 확보해 주세요'
                       : '${label(start)}–${label(end)}',
                   style:
                       AppDesign.caption.copyWith(fontWeight: FontWeight.w600))),
@@ -994,23 +867,6 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
         padding: const EdgeInsets.only(bottom: 12),
         child: Text(title, style: AppDesign.headingSmall),
       );
-
-  Widget _timeRow(String label, String value, VoidCallback onTap) => InkWell(
-      onTap: _saving ? null : onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: AppDesign.caption),
-            const SizedBox(height: 6),
-            Row(children: [
-              Expanded(
-                  child: Text(value,
-                      style: AppDesign.bodyMedium.copyWith(fontSize: 17))),
-              const Icon(Icons.expand_more, size: 18),
-            ]),
-          ])));
 
   Widget _formIcon(IconData icon) => Container(
       width: 44,
