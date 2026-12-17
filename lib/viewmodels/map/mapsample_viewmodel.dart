@@ -67,6 +67,17 @@ class MapSampleViewModel extends ChangeNotifier {
 
   Set<Marker> get filteredMarkers => _filteredMarkers;
 
+  /// 클러스터 개수가 아닌 현재 필터에 포함된 실제 장소 수입니다.
+  int get visibleOwnPlaceCount {
+    final ownIds = _markers.map((marker) => marker.markerId).toSet();
+    return (_routeMarkers ?? _filteredMarkers)
+        .where((marker) => ownIds.contains(marker.markerId))
+        .length;
+  }
+
+  int get visibleSharedPlaceCount =>
+      (_routeMarkers ?? _filteredMarkers).length - visibleOwnPlaceCount;
+
   Set<Marker>? _routeMarkers;
   int _routeRevision = 0;
 
@@ -100,6 +111,23 @@ class MapSampleViewModel extends ChangeNotifier {
   List<Marker> _searchResults = [];
 
   List<Marker> get searchResults => _searchResults;
+
+  final Set<String> _ownPlaceIds = {};
+  final Map<String, Set<String>> _placeListIds = {};
+  bool _sharedList(String id) => _userLists.any((list) =>
+      list['id'] == id &&
+      ((list['list_members'] as List? ?? []).any((member) =>
+              member['user_id'] != _supabase.auth.currentUser?.id) ||
+          list['user_id'] != _supabase.auth.currentUser?.id));
+  bool isSharedPlace(String id) =>
+      (_placeListIds[id] ?? {}).any(_sharedList) ||
+      (_selectedListId != null && _sharedList(_selectedListId!));
+  String? get selectedListName {
+    for (final list in _userLists) {
+      if (list['id'] == _selectedListId) return list['name']?.toString();
+    }
+    return null;
+  }
 
   String? _selectedListId;
 
@@ -203,12 +231,21 @@ class MapSampleViewModel extends ChangeNotifier {
     final Map<MarkerId, String> newKeywords = {};
 
     for (final model in markerModels) {
+      if (model.ownerId == _supabase.auth.currentUser?.id) {
+        _ownPlaceIds.add(model.id);
+      } else {
+        _ownPlaceIds.remove(model.id);
+      }
+      _placeListIds[model.id] = model.listIds;
       final String keyword = model.keyword;
       final String? markerImagePath = keywordMarkerImages[keyword];
 
-      final BitmapDescriptor markerIcon = markerImagePath != null
-          ? await createCustomMarkerImage(markerImagePath, 128, 128)
-          : BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange);
+      final markerIcon = await _markerIconService.createCustomMarkerImage(
+          markerImagePath ?? 'place', 128, 128,
+          saved: _ownPlaceIds.contains(model.id),
+          shared: model.ownerId != null &&
+                  model.ownerId != _supabase.auth.currentUser?.id ||
+              isSharedPlace(model.id));
 
       final markerId = MarkerId(model.id);
       final marker = Marker(
@@ -391,7 +428,7 @@ class MapSampleViewModel extends ChangeNotifier {
   Future<String?> findSavedPlace(Marker place) async {
     final client = Supabase.instance.client;
     final user = client.auth.currentUser;
-    if (user == null) throw StateError('로그인이 필요합니다.');
+    if (user == null) throw StateError('로그인이 필요해요.');
     final rows = await client
         .from('user_markers')
         .select('id, title')
@@ -423,7 +460,8 @@ class MapSampleViewModel extends ChangeNotifier {
 
     final markerImagePath =
         keywordMarkerImages[keyword] ?? 'assets/default_marker.png';
-    final markerIcon = await createCustomMarkerImage(markerImagePath, 128, 128);
+    final markerIcon = await _markerIconService.createCustomMarkerImage(
+        markerImagePath, 128, 128, saved: true);
 
     final marker = Marker(
       markerId: markerId,
@@ -452,6 +490,7 @@ class MapSampleViewModel extends ChangeNotifier {
     }
 
     if (!saved) return false;
+    _ownPlaceIds.add(markerId.value);
     if (_isDisposed) return true;
     _markers.add(marker);
     _allMarkers.add(marker);
@@ -476,6 +515,9 @@ class MapSampleViewModel extends ChangeNotifier {
     final response = await _markerRepository.loadOwn();
     if (_isDisposed) return;
 
+    _ownPlaceIds
+      ..clear()
+      ..addAll(response.map((row) => row['id'].toString()));
     _markers.clear();
     _allMarkers.clear();
     _clusteredMarkers.clear();
@@ -485,13 +527,9 @@ class MapSampleViewModel extends ChangeNotifier {
       final String keyword = data['keyword'] ?? 'default';
       final String? markerImagePath = keywordMarkerImages[keyword];
 
-      final BitmapDescriptor markerIcon = markerImagePath != null
-          ? await createCustomMarkerImage(markerImagePath, 128, 128)
-          : BitmapDescriptor.defaultMarkerWithHue(
-              data['hue'] != null
-                  ? (data['hue'] as num).toDouble()
-                  : BitmapDescriptor.hueOrange,
-            );
+      final markerIcon = await _markerIconService.createCustomMarkerImage(
+          markerImagePath ?? 'place', 128, 128,
+          saved: true, shared: isSharedPlace(data['id'].toString()));
 
       final lat = (data['lat'] as num).toDouble();
       final lng = (data['lng'] as num).toDouble();
@@ -621,9 +659,10 @@ class MapSampleViewModel extends ChangeNotifier {
       final String keyword = doc['keyword']?.toString() ?? 'default';
       final String? markerImagePath = keywordMarkerImages[keyword];
 
-      final BitmapDescriptor markerIcon = markerImagePath != null
-          ? await createCustomMarkerImage(markerImagePath, 128, 128)
-          : BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange);
+      final markerIcon = await _markerIconService.createCustomMarkerImage(
+          markerImagePath ?? 'place', 128, 128,
+          saved: _ownPlaceIds.contains(markerIdStr),
+          shared: _sharedList(listId));
 
       return Marker(
         markerId: MarkerId(doc['marker_id']),
@@ -827,7 +866,9 @@ class MapSampleViewModel extends ChangeNotifier {
 
     if (markerImagePath != null) {
       final customMarker =
-          await createCustomMarkerImage(markerImagePath, 48, 52);
+          await _markerIconService.createCustomMarkerImage(markerImagePath, 48, 52,
+              saved: _ownPlaceIds.contains(updatedMarker.markerId.value),
+              shared: isSharedPlace(updatedMarker.markerId.value));
 
       final newMarker = updatedMarker.copyWith(iconParam: customMarker);
 
@@ -919,8 +960,13 @@ class MapSampleViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<List<Map<String, dynamic>>> getUserLists() =>
-      _markerRepository.getUserLists();
+  Future<List<Map<String, dynamic>>> getUserLists() async {
+    final lists = await _markerRepository.getUserLists();
+    _userLists
+      ..clear()
+      ..addAll(lists);
+    return lists;
+  }
 
   Future<void> checkLocationPermissionAndFetch() async {
     debugPrint('📍 checkLocationPermissionAndFetch 호출됨');
@@ -1003,11 +1049,12 @@ class MapSampleViewModel extends ChangeNotifier {
     try {
       final data = await Supabase.instance.client
           .from('user_markers')
-          .select('title, address, keyword')
+          .select('title, address, keyword, user_id')
           .eq('id', markerId)
           .maybeSingle();
 
       return {
+        'is_owner': data?['user_id'] == user.id ? 'true' : 'false',
         'title': data?['title'] ?? '제목 없음',
         'address': data?['address'] ?? '주소 없음',
         'keyword': data?['keyword'] ?? '키워드 없음',
