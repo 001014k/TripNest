@@ -99,7 +99,7 @@ class _CombinedLoginViewState extends State<CombinedLoginView> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(args?['deletionNotice'] as String? ??
-                '계정이 삭제되었습니다. 이용해 주셔서 감사합니다!'),
+                '계정을 삭제했어요. 그동안 이용해 주셔서 고마워요.'),
             backgroundColor: Colors.green.shade600,
             behavior: SnackBarBehavior.floating,
             duration: const Duration(seconds: 4),
@@ -167,7 +167,7 @@ class _CombinedLoginViewState extends State<CombinedLoginView> {
                                     style: AppDesign.headingLarge
                                         .copyWith(fontSize: 25)),
                                 const SizedBox(height: 8),
-                                Text('저장한 장소와 여행 리스트를 계속 관리해보세요.',
+                                Text('저장한 장소와 여행 리스트를 계속 관리해 보세요.',
                                     style: AppDesign.bodyMedium.copyWith(
                                         color: AppDesign.secondaryText,
                                         fontWeight: FontWeight.w400)),
@@ -200,7 +200,7 @@ class _CombinedLoginViewState extends State<CombinedLoginView> {
                                   enabled: !busy,
                                   onSubmitted: (_) =>
                                       _passwordFocus.requestFocus(),
-                                  decoration: _decoration('이메일을 입력해주세요',
+                                  decoration: _decoration('이메일을 입력해 주세요',
                                       Icons.mail_outline_rounded),
                                 ),
                                 const SizedBox(height: 12),
@@ -214,7 +214,7 @@ class _CombinedLoginViewState extends State<CombinedLoginView> {
                                   enabled: !busy,
                                   textInputAction: TextInputAction.done,
                                   onSubmitted: (_) => _login(),
-                                  decoration: _decoration('비밀번호를 입력해주세요',
+                                  decoration: _decoration('비밀번호를 입력해 주세요',
                                           Icons.lock_outline_rounded)
                                       .copyWith(
                                     suffixIcon: IconButton(
@@ -383,7 +383,7 @@ class _CombinedLoginViewState extends State<CombinedLoginView> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('로그인을 시작하지 못했어요. 다시 시도해주세요.')));
+            const SnackBar(content: Text('로그인을 시작하지 못했어요. 다시 시도해 주세요.')));
       }
     } finally {
       if (mounted) setState(() => _socialLoading = false);
