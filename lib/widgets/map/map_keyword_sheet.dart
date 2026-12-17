@@ -3,9 +3,13 @@ import 'package:flutter/material.dart';
 
 class MapKeywordSheet extends StatefulWidget {
   const MapKeywordSheet(
-      {super.key, required this.keywords, required this.selected});
+      {super.key,
+      required this.keywords,
+      required this.selected,
+      this.allowMultiple = true});
   final Map<String, IconData> keywords;
   final Set<String> selected;
+  final bool allowMultiple;
   @override
   State<MapKeywordSheet> createState() => _MapKeywordSheetState();
 }
@@ -15,7 +19,9 @@ class _MapKeywordSheetState extends State<MapKeywordSheet> {
   @override
   Widget build(BuildContext context) => AppSheet(
         title: '키워드 선택',
-        subtitle: '하나 또는 여러 개를 선택할 수 있어요.',
+        subtitle: widget.allowMultiple
+            ? '하나 또는 여러 개를 선택할 수 있어요.'
+            : '원하는 키워드를 선택하고 완료를 눌러 주세요.',
         footer: FilledButton(
             onPressed: () => Navigator.pop(context, Set<String>.of(_selected)),
             child: Text(_selected.isEmpty
@@ -43,9 +49,12 @@ class _MapKeywordSheetState extends State<MapKeywordSheet> {
                           ? Colors.white
                           : const Color(0xFF222222)),
                   onSelected: (active) => setState(() {
-                    active
-                        ? _selected.add(entry.key)
-                        : _selected.remove(entry.key);
+                    if (active) {
+                      if (!widget.allowMultiple) _selected.clear();
+                      _selected.add(entry.key);
+                    } else {
+                      _selected.remove(entry.key);
+                    }
                   }),
                 )),
           ]),
