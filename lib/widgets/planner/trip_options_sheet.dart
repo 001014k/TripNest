@@ -1,3 +1,4 @@
+import 'travel_region_field.dart';
 import 'package:flutter/material.dart';
 
 import '../../design/app_design.dart';
@@ -182,7 +183,7 @@ class _TripOptionsSheetState extends State<TripOptionsSheet> {
                       const Padding(
                         padding: EdgeInsets.only(top: 8, bottom: 8),
                         child: Text(
-                            '위치를 확인하지 못했어요. 지역을 직접 입력하거나 위치 설정을 확인 후 다시 시도해주세요.',
+                            '위치를 확인하지 못했어요. 지역을 직접 입력하거나 위치 설정을 확인 후 다시 시도해 주세요.',
                             style: AppDesign.bodySmall),
                       ),
                     const SizedBox(height: AppDesign.spacing12),
@@ -204,15 +205,10 @@ class _TripOptionsSheetState extends State<TripOptionsSheet> {
                     _choices('동행 유형', ['친구', '연인', '가족', '모임'],
                         (v) => _companion == v, (v) => _companion = v),
                   if (!_useLocation)
-                    TextField(
+                    TravelRegionField(
                       controller: _region,
                       onChanged: (_) => setState(() {}),
-                      textInputAction: TextInputAction.done,
                       onSubmitted: (_) => FocusScope.of(context).unfocus(),
-                      decoration: const InputDecoration(
-                          labelText: '여행 지역',
-                          hintText: '예: 강릉, 서울 성수동',
-                          prefixIcon: Icon(Icons.location_on_outlined)),
                     ),
                   const SizedBox(height: AppDesign.spacing20),
                   if (_nearby)
