@@ -12,9 +12,11 @@ class SelectedLocationSheet extends StatelessWidget {
       this.metadata,
       this.actionLabel,
       this.isTemporary = false,
+      this.isSaved,
       this.currentLocation});
   final Marker marker;
   final bool isTemporary;
+  final bool? isSaved;
   final String? actionLabel;
   final VoidCallback onAdd;
   final Map<String, dynamic>? metadata;
@@ -54,11 +56,25 @@ class SelectedLocationSheet extends StatelessWidget {
                             color: const Color(0xFFCFD1D5),
                             borderRadius: BorderRadius.circular(8)))),
                 const SizedBox(height: 13),
-                if (isTemporary) ...[
-                  const Text('미저장 장소',
-                      style:
-                          TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                ],
+                Row(children: [
+                  Icon(
+                      isSaved == true
+                          ? Icons.bookmark_rounded
+                          : Icons.search_rounded,
+                      size: 16,
+                      color: const Color(0xFF333333)),
+                  const SizedBox(width: 6),
+                  Expanded(
+                      child: Text(
+                          isSaved == true
+                              ? '내가 저장한 장소'
+                              : isSaved == false || isTemporary
+                                  ? '아직 저장하지 않았어요'
+                                  : '검색·선택한 장소 · 저장 여부 확인 전',
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w700))),
+                ]),
+                const SizedBox(height: 10),
                 const Text('선택한 위치',
                     style: TextStyle(
                         fontSize: 16,
