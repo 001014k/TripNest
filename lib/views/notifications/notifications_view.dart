@@ -1,3 +1,4 @@
+import '../../design/app_design.dart';
 import '../../services/markers/marker_service.dart';
 import '../../widgets/places/address_photo_preview.dart';
 import 'package:flutter/material.dart';
@@ -40,7 +41,7 @@ class _NotificationsViewState extends State<NotificationsView> {
     });
     try {
       final user = _client.auth.currentUser;
-      if (user == null) throw StateError('로그인 후 알림을 확인해주세요.');
+      if (user == null) throw StateError('로그인 후 알림을 확인해 주세요.');
       var query = _client.from('notifications').select().eq('user_id', user.id);
       if (_filter == 1) query = query.eq('type', 'list_marker_added');
       if (_filter == 2) query = query.eq('type', 'list_update');
@@ -71,8 +72,8 @@ class _NotificationsViewState extends State<NotificationsView> {
     } catch (_) {
       if (mounted && revision == _loadRevision) {
         setState(() => _error = _client.auth.currentUser == null
-            ? '로그인 후 알림을 확인해주세요.'
-            : '알림을 불러오지 못했어요. 다시 시도해주세요.');
+            ? '로그인 후 알림을 확인해 주세요.'
+            : '알림을 불러오지 못했어요. 다시 시도해 주세요.');
       }
     } finally {
       if (mounted && revision == _loadRevision) {
@@ -208,7 +209,7 @@ class _NotificationsViewState extends State<NotificationsView> {
                                       color: Color(0xff55555d))))
                         ]),
                         const SizedBox(height: 6),
-                        const Text('함께하는 여행 소식을 확인해보세요.',
+                        const Text('함께하는 여행 소식을 확인해 보세요.',
                             style: TextStyle(
                                 fontSize: 14, color: Color(0xff77777d))),
                         const SizedBox(height: 20),
@@ -396,7 +397,7 @@ class _NotificationsViewState extends State<NotificationsView> {
                                                                             fontSize:
                                                                                 11,
                                                                             color:
-                                                                                Color(0xff929298)))
+                                                                                AppDesign.subtleText))
                                                                   ])),
                                                               const SizedBox(
                                                                   width: 5),
