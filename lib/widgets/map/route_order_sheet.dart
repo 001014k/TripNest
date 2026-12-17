@@ -78,7 +78,7 @@ class _RouteOrderSheetState extends State<RouteOrderSheet> {
                               guide: FeatureGuide.routeOrder,
                               showOnArrival: true,
                               child: Text(
-                                  '${widget.places.length}개의 장소를 방문할 순서를 정해보세요.',
+                                  '${widget.places.length}개의 장소를 방문할 순서를 정해 보세요.',
                                   style: const TextStyle(
                                       fontSize: 14, color: Color(0xff898992)))),
                         ])),
@@ -277,7 +277,7 @@ class _RouteOrderSheetState extends State<RouteOrderSheet> {
                       child: OutlinedButton.icon(
                           onPressed: widget.onBack,
                           icon: const Icon(Icons.arrow_back, size: 20),
-                          label: const Text('뒤로가기'),
+                          label: const Text('뒤로 가기'),
                           style: OutlinedButton.styleFrom(
                               foregroundColor: const Color(0xff4e4e56),
                               minimumSize: const Size.fromHeight(54),
