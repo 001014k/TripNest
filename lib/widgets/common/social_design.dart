@@ -14,7 +14,7 @@ PreferredSizeWidget socialAppBar(String title, {List<Widget>? actions}) =>
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
       leading: Builder(
           builder: (context) => IconButton(
-              tooltip: '뒤로가기',
+              tooltip: '뒤로 가기',
               icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 21),
               onPressed: () {
                 if (Navigator.canPop(context)) {
