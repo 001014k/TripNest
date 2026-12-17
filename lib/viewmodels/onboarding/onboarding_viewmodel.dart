@@ -23,7 +23,7 @@ class OnboardingViewModel extends ChangeNotifier {
       await _service.markSeen(OnboardingService.introKey);
       return true;
     } catch (_) {
-      error = '안내 기록을 저장하지 못했어요. 다시 시도해주세요.';
+      error = '안내 기록을 저장하지 못했어요. 다시 시도해 주세요.';
       return false;
     } finally {
       saving = false;
