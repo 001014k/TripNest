@@ -77,7 +77,7 @@ class NotificationSettingsViewModel extends ChangeNotifier {
       emailSecurity = data['email_security'] ?? true;
     } catch (e) {
       if (!_disposed && revision == _revision) {
-        errorMessage = '알림 설정을 불러오지 못했어요. 다시 시도해주세요.';
+        errorMessage = '알림 설정을 불러오지 못했어요. 다시 시도해 주세요.';
       }
     } finally {
       _isLoading = false;
@@ -122,11 +122,11 @@ class NotificationSettingsViewModel extends ChangeNotifier {
         if (_disposed || _client.auth.currentUser?.id != owner) return;
         pushConnectionMessage = connected
             ? '이 기기에서 푸시 알림을 받을 수 있어요.'
-            : '설정은 저장했지만 기기 알림 연결을 확인하지 못했어요. 알림 권한을 확인해주세요.';
+            : '설정은 저장했지만 기기 알림 연결을 확인하지 못했어요. 알림 권한을 확인해 주세요.';
       }
     } catch (_) {
       if (!_disposed && _client.auth.currentUser?.id == owner) {
-        errorMessage = '설정을 저장하지 못했어요. 다시 변경해주세요.';
+        errorMessage = '설정을 저장하지 못했어요. 다시 변경해 주세요.';
       }
     } finally {
       pending.remove(key);
