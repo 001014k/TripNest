@@ -63,7 +63,7 @@ class _FriendProfileViewState extends State<FriendProfileView> {
         context: context,
         builder: (_) => AppConfirmDialog(
             title: '친구를 삭제할까요?',
-            message: '친구 및 내 리스트의 협업 관계가 해제됩니다.',
+            message: '친구에서 삭제하고, 함께 편집하던 내 리스트 권한도 해제해요.',
             confirmLabel: '삭제',
             destructive: true,
             icon: Icons.person_remove_outlined));
@@ -74,7 +74,7 @@ class _FriendProfileViewState extends State<FriendProfileView> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
-    if (message.startsWith('친구 삭제 및')) Navigator.pop(context);
+    if (message.startsWith('친구를 삭제했어요')) Navigator.pop(context);
   }
 
   @override
@@ -115,7 +115,7 @@ class _FriendProfileViewState extends State<FriendProfileView> {
                       child: CircleAvatar(
                           backgroundColor: Colors.white.withValues(alpha: .9),
                           child: IconButton(
-                              tooltip: '뒤로가기',
+                              tooltip: '뒤로 가기',
                               onPressed: () => Navigator.pop(context),
                               icon: const Icon(Icons.arrow_back_ios_new,
                                   size: 20)))),
@@ -267,7 +267,7 @@ class _FriendProfileViewState extends State<FriendProfileView> {
                         height: 120,
                         child: places.isEmpty
                             ? const Center(
-                                child: Text('리스트에 장소를 추가해보세요.',
+                                child: Text('리스트에 장소를 추가해 보세요.',
                                     style: TextStyle(color: socialMuted)))
                             : ListView.separated(
                                 padding:
