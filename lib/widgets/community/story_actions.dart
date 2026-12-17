@@ -39,7 +39,7 @@ Future<void> openStoryMap(BuildContext context, CommunityPost post) async {
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('지도를 열지 못했습니다. 잠시 후 다시 시도해주세요.')));
+          const SnackBar(content: Text('지도를 열지 못했어요. 잠시 후 다시 시도해 주세요.')));
     }
   }
 }
@@ -55,7 +55,7 @@ Future<void> shareStory(BuildContext context, CommunityPost post) async {
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('공유를 시작하지 못했습니다. 다시 시도해주세요.')));
+          const SnackBar(content: Text('공유를 시작하지 못했어요. 다시 시도해 주세요.')));
     }
   }
 }
