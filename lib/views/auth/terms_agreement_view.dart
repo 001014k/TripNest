@@ -63,7 +63,7 @@ class _TermsAgreementPageState extends State<TermsAgreementPage> {
             )),
         const SizedBox(height: AppDesign.spacing16),
         Text(
-          '서비스 이용을 위해\n필수 약관에 동의해주세요.',
+          '서비스 이용을 위해\n필수 약관에 동의해 주세요.',
           style: AppDesign.bodyLarge.copyWith(
             color: AppDesign.secondaryText,
             height: 1.5,
