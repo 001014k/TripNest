@@ -32,9 +32,11 @@ class AppDesign {
   static const Color sunsetGradientEnd = Color(0xFF49494E);
 
   // 텍스트 컬러
+  // 흰 배경(#FFFFFF)과 화면 배경(#F5F5F6) 모두에서 WCAG AA(4.5:1) 이상을
+  // 유지하도록 보조 글자색을 정했습니다. 더 밝게 바꾸지 마세요.
   static const Color primaryText = Color(0xFF202023);
-  static const Color secondaryText = Color(0xFF77777D);
-  static const Color subtleText = Color(0xFF929298);
+  static const Color secondaryText = Color(0xFF66666C); // 약 5.7:1
+  static const Color subtleText = Color(0xFF707076); // 약 4.9:1
   static const Color whiteText = Colors.white;
 
   // 기타 컬러
@@ -43,7 +45,7 @@ class AppDesign {
   static const Color success = Color(0xFF4F8B68);
   static const Color label1 = Color(0xFF202023);
   static const Color label2 = Color(0xFF626269);
-  static const Color label3 = Color(0xFF929298);
+  static const Color label3 = subtleText;
   static const Color separator = Color(0xFFEEEEF0);
 
   // 홈 목업 전용 팔레트 — 화면에서 임의의 색상을 만들지 않고 이 토큰만 사용합니다.
@@ -52,9 +54,9 @@ class AppDesign {
   static const Color homeSurface = Color(0xFFFFFFFF);
   static const Color homeSurfaceBorder = Color(0xFFE8E8EB);
   static const Color homeForeground = Color(0xFF202023);
-  static const Color homeEyebrow = Color(0xFF85858B);
-  static const Color homeMutedText = Color(0xFF85858B);
-  static const Color homeNavigationText = Color(0xFF85858B);
+  static const Color homeEyebrow = Color(0xFF6B6B71); // 약 5.3:1
+  static const Color homeMutedText = homeEyebrow;
+  static const Color homeNavigationText = homeEyebrow;
   static const Color homeMutedSurface = Color(0xFFF5F5F6);
   static const Color homeTagSurface = Color(0xFFF5F5F6);
   static const Color homeTagForeground = Color(0xFF202023);
