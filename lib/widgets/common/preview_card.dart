@@ -1,3 +1,4 @@
+import '../../models/places/place_photo.dart';
 import 'package:flutter/material.dart';
 
 class PreviewCard extends StatelessWidget {
@@ -43,7 +44,9 @@ class PreviewCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (imageUrl != null && imageUrl!.isNotEmpty)
+                if (imageUrl != null &&
+                    imageUrl!.isNotEmpty &&
+                    !isGooglePhotoUrl(imageUrl!))
                   ClipRRect(
                     borderRadius: const BorderRadius.vertical(
                       top: Radius.circular(16),
