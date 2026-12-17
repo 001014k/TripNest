@@ -32,7 +32,7 @@ class CommunityBoardViewModel extends ChangeNotifier {
 
   Future<String?> toggleLike(String postId) async {
     final user = _client.auth.currentUser;
-    if (user == null) return '로그인 후 좋아요를 누를 수 있습니다.';
+    if (user == null) return '로그인하면 좋아요를 누를 수 있어요.';
     if (!pendingLikes.add(postId)) return null;
     notifyListeners();
     final wasLiked = likedPosts.contains(postId);
@@ -51,7 +51,7 @@ class CommunityBoardViewModel extends ChangeNotifier {
       await loadPosts();
       return null;
     } catch (_) {
-      return '좋아요를 반영하지 못했습니다. 다시 시도해주세요.';
+      return '좋아요를 반영하지 못했어요. 다시 시도해 주세요.';
     } finally {
       pendingLikes.remove(postId);
       notifyListeners();
@@ -172,7 +172,7 @@ class CommunityBoardViewModel extends ChangeNotifier {
       errorMessage =
           e is PostgrestException && e.message.contains('FEED_SNAPSHOT_EXPIRED')
               ? '조회 시간이 만료됐어요. 새로고침하면 최신 게시물을 볼 수 있어요.'
-              : '게시물을 불러오지 못했습니다.';
+              : '게시물을 불러오지 못했어요.';
     } finally {
       if (!_disposed && request == _postsRequest) {
         isLoading = false;
@@ -201,7 +201,7 @@ class CommunityBoardViewModel extends ChangeNotifier {
           ),
         );
     } catch (_) {
-      errorMessage = '내 마커를 불러오지 못했습니다.';
+      errorMessage = '저장한 장소를 불러오지 못했어요.';
     } finally {
       isLoadingMarkers = false;
       notifyListeners();
@@ -215,7 +215,7 @@ class CommunityBoardViewModel extends ChangeNotifier {
   }) async {
     final user = _client.auth.currentUser;
     if (user == null) {
-      errorMessage = '로그인 후 여행 이야기를 작성할 수 있습니다.';
+      errorMessage = '로그인하면 여행 이야기를 쓸 수 있어요.';
       notifyListeners();
       return false;
     }
@@ -231,7 +231,7 @@ class CommunityBoardViewModel extends ChangeNotifier {
       await loadPosts();
       return true;
     } catch (_) {
-      errorMessage = '게시물을 등록하지 못했습니다.';
+      errorMessage = '게시물을 등록하지 못했어요.';
       notifyListeners();
       return false;
     }
@@ -243,7 +243,7 @@ class CommunityBoardViewModel extends ChangeNotifier {
   }) async {
     final user = _client.auth.currentUser;
     if (user == null) {
-      errorMessage = '로그인 후 마커를 공유할 수 있습니다.';
+      errorMessage = '로그인하면 장소를 공유할 수 있어요.';
       notifyListeners();
       return false;
     }
@@ -254,7 +254,7 @@ class CommunityBoardViewModel extends ChangeNotifier {
         'author_id': user.id,
         'title': marker.title,
         'content': message == null || message.isEmpty
-            ? '${marker.title}을(를) 추천합니다.'
+            ? '${marker.title}을(를) 추천해요.'
             : message,
         'destination': marker.address,
         'marker_id': marker.id,
@@ -268,7 +268,7 @@ class CommunityBoardViewModel extends ChangeNotifier {
       await loadPosts();
       return true;
     } catch (_) {
-      errorMessage = '마커를 게시판에 등록하지 못했습니다.';
+      errorMessage = '장소를 이야기에 올리지 못했어요.';
       notifyListeners();
       return false;
     }
