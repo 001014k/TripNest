@@ -1,3 +1,5 @@
+import 'place_id_store.dart';
+import '../../models/places/place_photo.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../infrastructure/server_api_client.dart';
@@ -5,9 +7,14 @@ import '../infrastructure/server_api_client.dart';
 /// 앱 전체에서 장소 식별자 캐시와 진행 중인 요청을 공유합니다.
 /// 완료된 장소 정보는 보관하지 않고, 캐시 제한 예외인 Place ID만 유지합니다.
 class PlaceLookupRepository {
-  PlaceLookupRepository({http.Client? client, this.apiKey = 'server-managed'})
-      : _client = client ?? ServerApiClient();
-  static final shared = PlaceLookupRepository();
+  PlaceLookupRepository(
+      {http.Client? client,
+      this.apiKey = 'server-managed',
+      PlaceIdStore? idStore})
+      : _client = client ?? ServerApiClient(),
+        _idStore = idStore;
+  static final shared = PlaceLookupRepository(idStore: PlaceIdStore());
+  final PlaceIdStore? _idStore;
   final http.Client _client;
   final String apiKey;
   final _ids = <String, String>{};
@@ -20,13 +27,29 @@ class PlaceLookupRepository {
       .replaceAll(',', ' ')
       .replaceAll(RegExp(r'\s+'), ' ');
 
-  void rememberId(String query, String id) {
+  Future<void> rememberId(String query, String id) async {
     final key = queryKey(query);
     if (key.isEmpty || id.isEmpty) return;
     if (_ids.length >= 256 && !_ids.containsKey(key)) {
       _ids.remove(_ids.keys.first);
     }
     _ids[key] = id;
+    await _idStore?.put(key, id);
+  }
+
+  /// 검색 응답의 장소 식별자를 후속 사진·상세 조회에서 재사용합니다.
+  Future<void> rememberSearchResult(Map place) async {
+    final id = place['id'];
+    final title =
+        place['displayName'] is Map ? place['displayName']['text'] : null;
+    final address = place['formattedAddress'];
+    if (id is String &&
+        title is String &&
+        address is String &&
+        title.trim().isNotEmpty &&
+        address.trim().isNotEmpty) {
+      await rememberId('$title $address', id);
+    }
   }
 
   Future<Map<String, dynamic>?> _share(
@@ -83,7 +106,7 @@ class PlaceLookupRepository {
         }
       }
       final id = best?['id'];
-      if (id is String) rememberId(query, id);
+      if (id is String) await rememberId(query, id);
       return best;
     });
   }
@@ -91,7 +114,9 @@ class PlaceLookupRepository {
   Future<Map<String, dynamic>?> lookup(String query, String fields) async {
     final key = queryKey(query);
     if (key.isEmpty) return null;
-    var id = _ids[key];
+    var id = _ids[key] ?? await _idStore?.read(key);
+    id ??= _ids[key];
+    if (id != null) _ids[key] = id;
     Map<String, dynamic>? found;
     if (id == null) {
       found = await find(query);
@@ -111,6 +136,7 @@ class PlaceLookupRepository {
       if (error.statusCode != 404) rethrow;
       // 더 이상 유효하지 않은 ID는 한 번만 다시 검색하며 무한 재시도하지 않습니다.
       _ids.remove(key);
+      await _idStore?.remove(key);
       found = await find(query);
       final replacement = found?['id'] as String?;
       if (fields == photoFields) return found;
@@ -138,18 +164,30 @@ class PlaceLookupRepository {
         return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
       });
 
+  static List<PlacePhoto> photos(Map<String, dynamic>? place,
+      {int width = 600}) {
+    final result = <PlacePhoto>[];
+    final seen = <String>{};
+    for (final photo in ((place?['photos'] as List?) ?? []).whereType<Map>()) {
+      final name = photo['name'];
+      if (name is! String || name.isEmpty || !seen.add(name)) continue;
+      result.add(PlacePhoto(
+        reference:
+            'https://places.googleapis.com/v1/$name/media?key=server-managed&maxWidthPx=$width',
+        authors: ((photo['authorAttributions'] as List?) ?? [])
+            .whereType<Map>()
+            .map(PhotoAuthor.fromMap)
+            .toList(),
+        googleMapsUri: photo['googleMapsUri']?.toString(),
+      ));
+      if (result.length == 5) break;
+    }
+    return result;
+  }
+
   static List<String> photoUrls(Map<String, dynamic>? place,
           {int width = 600}) =>
-      ((place?['photos'] as List?) ?? [])
-          .whereType<Map>()
-          .map((photo) => photo['name'])
-          .whereType<String>()
-          .where((name) => name.isNotEmpty)
-          .toSet()
-          .take(5)
-          .map((name) =>
-              'https://places.googleapis.com/v1/$name/media?key=server-managed&maxWidthPx=$width')
-          .toList();
+      photos(place, width: width).map((p) => p.reference).toList();
 }
 
 class PlacesLookupException implements Exception {
