@@ -36,7 +36,7 @@ class CommunityPostDetailViewModel extends ChangeNotifier {
 
   Future<String> savePlace() async {
     if (isSavingPlace) return '';
-    if (_client.auth.currentUser == null) return '로그인 후 장소를 저장할 수 있습니다.';
+    if (_client.auth.currentUser == null) return '로그인하면 장소를 저장할 수 있어요.';
     isSavingPlace = true;
     notifyListeners();
     try {
@@ -44,10 +44,10 @@ class CommunityPostDetailViewModel extends ChangeNotifier {
           .rpc('save_community_place', params: {'p_post_id': postId});
       isPlaceSaved = true;
       return result['already_saved'] == true
-          ? '이미 내 지도에 저장된 장소입니다.'
-          : '내 지도에 장소를 저장했습니다.';
+          ? '이미 내 지도에 저장한 장소예요.'
+          : '내 지도에 장소를 저장했어요.';
     } catch (_) {
-      return '장소를 저장하지 못했습니다. 다시 시도해주세요.';
+      return '장소를 저장하지 못했어요. 다시 시도해 주세요.';
     } finally {
       isSavingPlace = false;
       notifyListeners();
@@ -86,7 +86,7 @@ class CommunityPostDetailViewModel extends ChangeNotifier {
       if (deleted.isEmpty) throw StateError('Post was not deleted');
       return true;
     } catch (_) {
-      errorMessage = '게시글을 삭제하지 못했습니다. 다시 시도해주세요.';
+      errorMessage = '게시글을 삭제하지 못했어요. 다시 시도해 주세요.';
       return false;
     } finally {
       isDeleting = false;
@@ -138,7 +138,7 @@ class CommunityPostDetailViewModel extends ChangeNotifier {
       hasMoreComments = rows.length == 30;
     } catch (_) {
       if (!_disposed && revision == _revision) {
-        errorMessage = '댓글을 불러오지 못했습니다. 다시 시도해주세요.';
+        errorMessage = '댓글을 불러오지 못했어요. 다시 시도해 주세요.';
       }
     } finally {
       if (!_disposed && revision == _revision) {
@@ -153,7 +153,7 @@ class CommunityPostDetailViewModel extends ChangeNotifier {
     if (isLiking || isLoading || _disposed) return;
     final user = _client.auth.currentUser;
     if (user == null) {
-      errorMessage = '로그인 후 좋아요를 누를 수 있습니다.';
+      errorMessage = '로그인하면 좋아요를 누를 수 있어요.';
       notifyListeners();
       return;
     }
@@ -182,7 +182,7 @@ class CommunityPostDetailViewModel extends ChangeNotifier {
     } catch (_) {
       isLiked = wasLiked;
       likeCount += wasLiked ? 1 : -1;
-      failure = '좋아요를 반영하지 못했습니다. 다시 시도해주세요.';
+      failure = '좋아요를 반영하지 못했어요. 다시 시도해 주세요.';
     } finally {
       isLiking = false;
       if (!_disposed) {
@@ -216,7 +216,7 @@ class CommunityPostDetailViewModel extends ChangeNotifier {
       await load();
       return true;
     } catch (_) {
-      errorMessage = '댓글을 등록하지 못했습니다.';
+      errorMessage = '댓글을 등록하지 못했어요.';
       return false;
     } finally {
       isSubmittingComment = false;
