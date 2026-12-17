@@ -1,3 +1,4 @@
+import 'travel_region_field.dart';
 import 'package:flutter/material.dart';
 
 import '../../design/app_design.dart';
@@ -77,7 +78,7 @@ class _ThemeTripSheetState extends State<ThemeTripSheet> {
                   ),
                 ],
               ),
-              const Text('원하는 테마를 함께 골라주세요. 여러 개 선택할 수 있어요.',
+              const Text('원하는 테마를 함께 골라 주세요. 여러 개 선택할 수 있어요.',
                   style: AppDesign.bodySmall),
               const SizedBox(height: AppDesign.spacing24),
               for (final theme in _themes)
@@ -140,16 +141,10 @@ class _ThemeTripSheetState extends State<ThemeTripSheet> {
                   ),
                 ),
               const SizedBox(height: AppDesign.spacing12),
-              TextField(
+              TravelRegionField(
                 controller: _regionController,
-                textInputAction: TextInputAction.done,
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => _submit(),
-                decoration: const InputDecoration(
-                  labelText: '여행 지역',
-                  hintText: '예: 강릉, 서울 성수동',
-                  prefixIcon: Icon(Icons.location_on_outlined),
-                ),
               ),
               const SizedBox(height: AppDesign.spacing16),
               const Text('기본 반나절 코스로 추천해요. 세부 조건은 채팅에서 조정할 수 있어요.',
