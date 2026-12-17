@@ -96,8 +96,8 @@ class UnsavedPlaceGuideCard extends StatelessWidget {
                                             const SizedBox(height: 8),
                                             Text(
                                                 inDetail
-                                                    ? '강조된 장소 주소 카드를 확인해보세요'
-                                                    : '강조된 게시물을 선택해보세요',
+                                                    ? '강조된 장소 주소 카드를 확인해 보세요'
+                                                    : '강조된 게시물을 선택해 보세요',
                                                 style: TextStyle(
                                                     fontSize: 12,
                                                     color: _muted)),
@@ -113,7 +113,7 @@ class UnsavedPlaceGuideCard extends StatelessWidget {
                                             Text(
                                                 inDetail
                                                     ? '장소 주소 카드를 누르면 지도에서 위치를 확인하고 저장할 수 있어요.'
-                                                    : '게시물 사진이나 제목을 누르면 상세 페이지가 열려요. 상세 페이지에서 장소 주소 카드를 선택해 지도에서 확인해보세요.',
+                                                    : '게시물 사진이나 제목을 누르면 상세 페이지가 열려요. 상세 페이지에서 장소 주소 카드를 선택해 지도에서 확인해 보세요.',
                                                 style: TextStyle(
                                                     fontSize: 14,
                                                     height: 1.4,
