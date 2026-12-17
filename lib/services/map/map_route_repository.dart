@@ -9,7 +9,7 @@ class MapRouteRepository {
   final List<String> _markerIds;
 
   Future<void> updateMarkerOrdersForList(String listId) async {
-    if (_client.auth.currentUser == null) throw StateError('로그인이 필요합니다.');
+    if (_client.auth.currentUser == null) throw StateError('로그인이 필요해요.');
     await _client.rpc('reorder_list_markers_atomic', params: {
       'p_list_id': listId,
       'p_marker_ids': _markerIds,
