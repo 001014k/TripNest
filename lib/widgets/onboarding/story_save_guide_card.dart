@@ -96,7 +96,7 @@ class StorySaveGuideCard extends StatelessWidget {
                                             const SizedBox(height: 4),
                                             const SizedBox(height: 6),
                                             const Text(
-                                                '북마크를 누르면 마커 생성 화면이 열려요.\n이름과 키워드를 확인한 뒤 저장해주세요.',
+                                                '북마크를 누르면 장소 저장 화면이 열려요.\n이름과 키워드를 확인한 뒤 저장해 주세요.',
                                                 style: TextStyle(
                                                     fontSize: 14,
                                                     height: 1.4,
