@@ -146,7 +146,7 @@ class FriendManagementViewModel extends ChangeNotifier
 
   // 친구 요청 보내기
   Future<String> sendFriendRequest(String nickname) async {
-    if (currentUserId.isEmpty) return '로그인이 필요합니다.';
+    if (currentUserId.isEmpty) return '로그인이 필요해요.';
     try {
       final userRes = await supabase
           .from('profiles')
@@ -155,7 +155,7 @@ class FriendManagementViewModel extends ChangeNotifier
           .maybeSingle();
 
       if (userRes == null) {
-        return '사용자를 찾을 수 없습니다.';
+        return '사용자를 찾을 수 없어요.';
       }
       final toUserId = userRes['id'] as String;
       if (toUserId == currentUserId) return '나에게는 친구 요청을 보낼 수 없어요.';
@@ -173,10 +173,10 @@ class FriendManagementViewModel extends ChangeNotifier
           .maybeSingle();
 
       if (existingReq != null) {
-        return '이미 친구 요청이 존재합니다.';
+        return '이미 친구 요청을 보냈어요.';
       }
       if (existingFriend != null) {
-        return '이미 친구입니다.';
+        return '이미 친구예요.';
       }
 
       // insert는 List<dynamic> 반환이므로 에러처리는 try/catch로!
@@ -192,10 +192,10 @@ class FriendManagementViewModel extends ChangeNotifier
       await NotificationService(supabase: supabase)
           .notifyFriendRequest(request['id'].toString());
 
-      return '친구 요청이 전송되었습니다.';
+      return '친구 요청을 보냈어요.';
     } catch (e) {
       debugPrint('오류 발생: $e');
-      return '오류 발생: $e';
+      return '요청을 처리하지 못했어요. 다시 시도해 주세요.';
     }
   }
 
@@ -225,10 +225,10 @@ class FriendManagementViewModel extends ChangeNotifier
           params: {'p_requester_id': requesterId, 'p_accept': true});
 
       await refreshPendingRequestCount();
-      return '친구 요청을 수락했습니다.';
+      return '친구 요청을 수락했어요.';
     } catch (e) {
       debugPrint('오류 발생: $e');
-      return '오류 발생: $e';
+      return '요청을 처리하지 못했어요. 다시 시도해 주세요.';
     }
   }
 
@@ -239,10 +239,10 @@ class FriendManagementViewModel extends ChangeNotifier
           params: {'p_requester_id': requesterId, 'p_accept': false});
 
       await refreshPendingRequestCount();
-      return '친구 요청을 거절했습니다.';
+      return '친구 요청을 거절했어요.';
     } catch (e) {
       debugPrint('오류 발생: $e');
-      return '오류 발생: $e';
+      return '요청을 처리하지 못했어요. 다시 시도해 주세요.';
     }
   }
 
@@ -289,10 +289,10 @@ class FriendManagementViewModel extends ChangeNotifier
           .rpc('remove_friend_atomic', params: {'p_friend': friendId});
       // 3. 알림 및 UI 업데이트
       notifyListeners();
-      return '친구 삭제 및 관련 여행 협업 관계가 해제되었습니다.';
+      return '친구를 삭제했어요. 함께 편집하던 리스트 권한도 해제했어요.';
     } catch (e) {
       debugPrint('친구 삭제 오류: $e');
-      return '친구를 삭제하지 못했어요. 다시 시도해주세요.';
+      return '친구를 삭제하지 못했어요. 다시 시도해 주세요.';
     } finally {
       _removingFriends.remove(friendId);
     }
