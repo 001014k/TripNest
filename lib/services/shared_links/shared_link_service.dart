@@ -1,3 +1,4 @@
+import 'instagram_extraction_cache.dart';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/shared_links/link_place_preview_model.dart';
@@ -39,7 +40,7 @@ class SharedLinkService {
   Future<List<SharedLinkModel>> loadSharedLinksPage(
       {SharedLinkModel? before, String search = '', String? platform}) async {
     final user = _client.auth.currentUser;
-    if (user == null) throw StateError('로그인이 필요합니다.');
+    if (user == null) throw StateError('로그인이 필요해요.');
     var query = _client.from('shared_links').select().eq('user_id', user.id);
     final filters = <String>[];
     if (search.trim().isNotEmpty) {
@@ -83,12 +84,40 @@ class SharedLinkService {
     return response.map((e) => SharedLinkModel.fromMap(e)).toList();
   }
 
+  Future<List<LinkPlacePreview>> loadInstagramPlaceResults(String url) async {
+    final user = _client.auth.currentUser;
+    if (user == null) throw StateError('로그인이 필요해요.');
+    final canonical = InstagramExtractionCache.canonicalUrl(url);
+    final code =
+        Uri.parse(canonical).pathSegments.where((s) => s.isNotEmpty).last;
+    // 쿼리 문자열/호스트/reel 표기가 달랐던 기존 저장 데이터도 재사용합니다.
+    final rows = await _client
+        .from('shared_links')
+        .select()
+        .eq('user_id', user.id)
+        .eq('platform', 'Instagram')
+        .like('url', '%/$code%');
+    return rows
+        .where((r) =>
+            InstagramExtractionCache.canonicalUrl(r['url'] as String) ==
+                canonical &&
+            (r['place_title'] as String? ?? '').trim().isNotEmpty &&
+            (r['place_address'] as String? ?? '').trim().isNotEmpty)
+        .map((r) => LinkPlacePreview(
+            url: url,
+            title: r['place_title'] as String,
+            address: r['place_address'] as String,
+            latitude: (r['place_latitude'] as num?)?.toDouble(),
+            longitude: (r['place_longitude'] as num?)?.toDouble()))
+        .toList();
+  }
+
   Future<void> deleteSharedLink(String id) async {
     final res =
         await _client.from('shared_links').delete().eq('id', id).select();
 
     if (res.isEmpty) {
-      throw Exception('링크 삭제에 실패했습니다.');
+      throw Exception('링크를 삭제하지 못했어요.');
     }
   }
 
@@ -104,7 +133,7 @@ class SharedLinkService {
         .select('id');
 
     if (response.isEmpty) {
-      throw Exception('링크 삭제에 실패했습니다.');
+      throw Exception('링크를 삭제하지 못했어요.');
     }
   }
 
@@ -208,7 +237,7 @@ class SharedLinkService {
       final response = await _client.from('shared_links').insert(data).select();
 
       if (response.isEmpty) {
-        throw Exception('링크 저장에 실패했습니다.');
+        throw Exception('링크를 저장하지 못했어요.');
       }
 
       debugPrint('링크 저장 성공 ($platform): $url');
