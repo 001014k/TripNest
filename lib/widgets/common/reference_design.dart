@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../design/app_design.dart';
 import '../places/address_photo_preview.dart';
 
 /// 크기는 너비 390px의 기준 화면에 맞춘 논리 픽셀 단위입니다.
@@ -56,12 +57,14 @@ class _ReferenceDashedBorder extends CustomPainter {
 class ReferencePhoto extends StatelessWidget {
   final String title;
   final String address;
+  final String? keyword;
   final double width;
   final double height;
   const ReferencePhoto(
       {super.key,
       required this.title,
       this.address = '',
+      this.keyword,
       required this.width,
       required this.height});
   @override
@@ -71,7 +74,7 @@ class ReferencePhoto extends StatelessWidget {
           width: width,
           height: height,
           child: AddressPhotoPreview(
-              address: address, title: title, size: height)));
+              address: address, title: title, keyword: keyword, size: height)));
 }
 
 class ReferenceSearch extends StatelessWidget {
@@ -99,8 +102,8 @@ class ReferenceSearch extends StatelessWidget {
             onChanged: onChanged,
             decoration: InputDecoration(
                 hintText: hint,
-                hintStyle:
-                    const TextStyle(fontSize: 16, color: Color(0xFF85858B)),
+                hintStyle: const TextStyle(
+                    fontSize: 16, color: AppDesign.homeMutedText),
                 prefixIcon: const Icon(Icons.search, size: 25),
                 suffixIcon: onFilter == null
                     ? null
@@ -148,7 +151,8 @@ class ReferencePeople extends StatelessWidget {
         ],
         Flexible(
             child: Text(count > 0 ? '$count명이 함께 편집 중' : '나만의 여행 리스트',
-                style: const TextStyle(fontSize: 11, color: Color(0xFF85858B)),
+                style: const TextStyle(
+                    fontSize: 11, color: AppDesign.homeMutedText),
                 maxLines: 2)),
       ]);
 }
@@ -269,7 +273,7 @@ class ReferenceCalendar extends StatelessWidget {
                                   ? const Color(0xFF5DAFD0)
                                   : day == '일'
                                       ? const Color(0xFFD46B76)
-                                      : const Color(0xFF85858B)))))
+                                      : AppDesign.homeMutedText))))
                   .toList()),
           const SizedBox(height: 8),
           GridView.builder(
