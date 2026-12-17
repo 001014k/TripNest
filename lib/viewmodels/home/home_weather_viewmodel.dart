@@ -54,7 +54,7 @@ class HomeWeatherViewModel extends ChangeNotifier {
   }
 
   Future<WeeklyWeather> loadWeek(bool force) {
-    if (!_hasRegion) throw WeatherException('현재 위치를 확인하거나 지역을 선택해주세요.');
+    if (!_hasRegion) throw WeatherException('현재 위치를 확인하거나 지역을 선택해 주세요.');
     return _service.loadWeek(_lat, _lon, force: force);
   }
 
@@ -67,7 +67,7 @@ class HomeWeatherViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
-        throw StateError('위치 서비스를 켜거나 지역을 직접 선택해주세요.');
+        throw StateError('위치 서비스를 켜거나 지역을 직접 선택해 주세요.');
       }
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
@@ -75,14 +75,14 @@ class HomeWeatherViewModel extends ChangeNotifier {
       }
       if (permission != LocationPermission.always &&
           permission != LocationPermission.whileInUse) {
-        throw StateError('위치 접근을 허용하거나 지역을 직접 선택해주세요.');
+        throw StateError('위치 접근을 허용하거나 지역을 직접 선택해 주세요.');
       }
       final position = await Geolocator.getCurrentPosition(
           locationSettings: const LocationSettings(
               accuracy: LocationAccuracy.low, timeLimit: Duration(seconds: 7)));
       final grid = WeatherService.grid(position.latitude, position.longitude);
       if (grid.$1 < 1 || grid.$1 > 149 || grid.$2 < 1 || grid.$2 > 253) {
-        throw StateError('국내 지역을 선택해주세요.');
+        throw StateError('국내 지역을 선택해 주세요.');
       }
       String name = '현재 위치';
       try {
@@ -114,7 +114,7 @@ class HomeWeatherViewModel extends ChangeNotifier {
       _loading = false;
       _error = error is StateError
           ? error.message.toString()
-          : '위치를 확인하지 못했어요. 다시 시도하거나 지역을 선택해주세요.';
+          : '위치를 확인하지 못했어요. 다시 시도하거나 지역을 선택해 주세요.';
       if (!_hasRegion) _region = '지역 선택';
       notifyListeners();
     }
