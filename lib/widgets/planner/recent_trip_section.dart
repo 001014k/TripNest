@@ -37,7 +37,7 @@ class _RecentTripSectionState extends State<RecentTripSection> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('기록을 열지 못했어요. 다시 시도해주세요.')));
+            const SnackBar(content: Text('기록을 열지 못했어요. 다시 시도해 주세요.')));
       }
     } finally {
       if (mounted) setState(() => _opening = false);
@@ -207,7 +207,7 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('기록을 열지 못했어요. 다시 시도해주세요.')));
+            const SnackBar(content: Text('기록을 열지 못했어요. 다시 시도해 주세요.')));
       }
     } finally {
       if (mounted) setState(() => _opening = false);
@@ -221,7 +221,7 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
         context: context,
         builder: (dialogContext) => AlertDialog(
                 title: const Text('여행 계획 기록을 삭제할까요?'),
-                content: const Text('이 기록은 복구할 수 없어요. 지도에 저장한 장소는 유지됩니다.'),
+                content: const Text('이 기록은 복구할 수 없어요. 지도에 저장한 장소는 그대로 남아요.'),
                 actions: [
                   TextButton(
                       onPressed: () => Navigator.pop(dialogContext, false),
@@ -239,7 +239,7 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('삭제하지 못했어요. 다시 시도해주세요.')));
+            const SnackBar(content: Text('삭제하지 못했어요. 다시 시도해 주세요.')));
       }
     } finally {
       if (mounted) setState(() => _deleting.remove(id));
