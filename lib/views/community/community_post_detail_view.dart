@@ -94,7 +94,7 @@ class _CommunityPostDetailBodyState extends State<_CommunityPostDetailBody> {
       Navigator.pop(context, true);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(viewModel.errorMessage ?? '본인이 작성한 글만 삭제할 수 있습니다.'),
+        content: Text(viewModel.errorMessage ?? '내가 쓴 글만 삭제할 수 있어요.'),
       ));
     }
   }
@@ -110,7 +110,7 @@ class _CommunityPostDetailBodyState extends State<_CommunityPostDetailBody> {
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(viewModel.errorMessage ?? '댓글을 입력해주세요')),
+      SnackBar(content: Text(viewModel.errorMessage ?? '댓글을 입력해 주세요')),
     );
   }
 
@@ -138,14 +138,17 @@ class _CommunityPostDetailBodyState extends State<_CommunityPostDetailBody> {
                           width: double.infinity,
                           child: post.isMarkerShare
                               ? CommunityPostGallery(
-                                  key: ValueKey(post.id), post: post)
+                                  key: ValueKey(post.id),
+                                  post: post,
+                                  topInset:
+                                      MediaQuery.paddingOf(context).top + 60)
                               : const ColoredBox(color: AppDesign.secondaryBg)),
                       SafeArea(
                           bottom: false,
                           child: Padding(
                               padding: const EdgeInsets.all(12),
                               child: IconButton.filled(
-                                  tooltip: '뒤로가기',
+                                  tooltip: '뒤로 가기',
                                   style: IconButton.styleFrom(
                                       backgroundColor: Colors.black54),
                                   onPressed: () => Navigator.pop(context),
