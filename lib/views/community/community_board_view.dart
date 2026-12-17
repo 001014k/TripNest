@@ -1,3 +1,5 @@
+import '../../models/places/place_photo.dart';
+import 'dart:async';
 import '../../widgets/onboarding/screen_guide_target.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../widgets/places/address_photo_preview.dart';
@@ -47,6 +49,7 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
   String _topic = '전체';
   int _nearbyRequest = 0;
   bool _locating = false;
+  String _locationProgress = '현재 위치를 확인하고 있어요…';
   String? _locationError;
   Future<void> _selectTab(int tab) async {
     final vm = context.read<CommunityBoardViewModel>();
@@ -68,24 +71,34 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
     setState(() {
       _locating = true;
       _locationError = null;
+      _locationProgress = '현재 위치를 확인하고 있어요…';
     });
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
+      if (!await Geolocator.isLocationServiceEnabled()
+          .timeout(const Duration(seconds: 2))) {
         throw StateError('위치 서비스를 켜주세요.');
       }
-      var permission = await Geolocator.checkPermission();
+      var permission = await Geolocator.checkPermission()
+          .timeout(const Duration(seconds: 2));
+      if (!mounted || request != _nearbyRequest) return;
       if (permission == LocationPermission.denied) {
+        setState(() => _locationProgress = '위치 권한을 허용하면 주변 이야기를 볼 수 있어요.');
         permission = await Geolocator.requestPermission();
+        if (!mounted || request != _nearbyRequest) return;
+        setState(() => _locationProgress = '현재 위치를 확인하고 있어요…');
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
         throw StateError('내 주변 이야기를 보려면 위치 권한이 필요해요.');
       }
       final position = await Geolocator.getCurrentPosition(
-          locationSettings:
-              const LocationSettings(timeLimit: Duration(seconds: 15)));
+              locationSettings: const LocationSettings(
+                  accuracy: LocationAccuracy.medium,
+                  timeLimit: Duration(seconds: 5)))
+          .timeout(const Duration(seconds: 5));
       await reload;
       if (!mounted || request != _nearbyRequest) return;
+      setState(() => _locating = false);
       await vm.filterPosts(
           order: 'nearby',
           category: '전체',
@@ -94,7 +107,7 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
     } catch (_) {
       if (mounted && request == _nearbyRequest) {
         setState(
-            () => _locationError = '현재 위치를 확인할 수 없어요. 위치 서비스와 권한을 확인해주세요.');
+            () => _locationError = '현재 위치를 확인할 수 없어요. 위치 서비스와 권한을 확인해 주세요.');
       }
     } finally {
       if (mounted && request == _nearbyRequest) {
@@ -149,12 +162,12 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
                         guide: FeatureGuide.temporaryMarker,
                         priority: -1,
                         description:
-                            '장소가 포함된 게시물을 열고 주소 카드를 눌러보세요. 지도에 임시 마커가 표시되고 하단창을 닫으면 사라져요. 저장된 마커는 유지돼요.',
+                            '장소가 포함된 게시물을 열고 주소 카드를 눌러 보세요. 지도에 임시 마커가 표시되고 하단창을 닫으면 사라져요. 저장된 마커는 유지돼요.',
                         child: ScreenGuideTarget(
                             guide: FeatureGuide.storySave,
                             priority: -1,
                             description:
-                                '장소가 포함된 게시물의 북마크 버튼으로 내 지도에 저장할 수 있어요. 게시물이 보이지 않으면 최근 탭에서 다시 확인해주세요.',
+                                '장소가 포함된 게시물의 북마크 버튼으로 내 지도에 저장할 수 있어요. 게시물이 보이지 않으면 최근 탭에서 다시 확인해 주세요.',
                             child: const Text('여행자들이 발견한 장소를 만나보세요',
                                 style: AppDesign.bodySmall))),
                   ]),
@@ -201,13 +214,27 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
                 onRefresh: () => _selectTab(_tab),
                 child: Builder(
                   builder: (context) {
-                    if (viewModel.isLoading || (_tab == 2 && _locating)) {
-                      return CommunityFeedSkeleton(
-                          key: ValueKey(_tab), tab: _tab);
-                    }
-
+                    // A pending request for another feed must not hide a location failure.
                     if (_tab == 2 && _locationError != null) {
                       return NearbyLocationNotice(onRetry: () => _selectTab(2));
+                    }
+                    if (_tab == 2 && _locating) {
+                      return Column(children: [
+                        Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                            child: Semantics(
+                                liveRegion: true,
+                                child: Text(_locationProgress,
+                                    textAlign: TextAlign.center,
+                                    style: AppDesign.bodyMedium))),
+                        Expanded(
+                            child: CommunityFeedSkeleton(
+                                key: ValueKey(_tab), tab: _tab)),
+                      ]);
+                    }
+                    if (viewModel.isLoading) {
+                      return CommunityFeedSkeleton(
+                          key: ValueKey(_tab), tab: _tab);
                     }
 
                     if (viewModel.errorMessage != null) {
@@ -294,6 +321,7 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
                                           ? null
                                           : viewModel.loadMorePosts,
                                       child: const Text('이전 이야기 더 보기')))),
+                        const SliverToBoxAdapter(child: SizedBox(height: 96)),
                       ],
                     );
                   },
@@ -317,7 +345,7 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
 
     if (created == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('여행 이야기를 공유했습니다')),
+        const SnackBar(content: Text('여행 이야기를 공유했어요')),
       );
     }
   }
@@ -411,23 +439,28 @@ class _PopularCard extends StatelessWidget {
                 onTap: () => _PostCard(post: post)._open(context),
                 child: Stack(fit: StackFit.expand, children: [
                   CommunityPostPhoto(post: post),
-                  const DecoratedBox(
-                      decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                        Color(0x44000000),
+                  const IgnorePointer(
+                      child: DecoratedBox(
+                          decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                        Colors.transparent,
                         Colors.transparent,
                         Color(0xdd000000)
                       ],
-                              stops: [
+                                  stops: [
                         0,
                         .4,
                         1
-                      ]))),
+                      ])))),
                   Padding(
-                      padding: const EdgeInsets.all(12),
+                      padding: EdgeInsets.fromLTRB(
+                          12,
+                          28 + MediaQuery.textScalerOf(context).scale(12),
+                          12,
+                          12),
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -719,7 +752,7 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
     if (_isSubmitting) return;
     if (_selectedMarker == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('공유할 마커를 선택해주세요')),
+        const SnackBar(content: Text('공유할 장소를 골라 주세요')),
       );
       return;
     }
@@ -740,7 +773,7 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          widget.viewModel.errorMessage ?? '게시물을 등록하지 못했습니다.',
+          widget.viewModel.errorMessage ?? '게시물을 등록하지 못했어요.',
         ),
       ),
     );
@@ -794,7 +827,7 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
                       icon: const Icon(Icons.close))
                 ]),
                 const SizedBox(height: AppDesign.spacing6),
-                Text('내가 저장한 장소를 다른 여행자에게 추천해보세요', style: AppDesign.bodySmall),
+                Text('내가 저장한 장소를 다른 여행자에게 추천해 보세요', style: AppDesign.bodySmall),
                 const SizedBox(height: AppDesign.spacing20),
                 _MarkerSelector(
                   enabled: !_isSubmitting,
@@ -912,7 +945,7 @@ class _MarkerSelector extends StatelessWidget {
             Icon(Icons.place_outlined, color: AppDesign.label3),
             SizedBox(width: 10),
             Expanded(
-              child: Text('공유할 마커가 없습니다. 먼저 지도에서 장소를 저장해주세요.',
+              child: Text('공유할 장소가 없어요. 먼저 지도에서 장소를 저장해 주세요.',
                   style: AppDesign.bodySmall),
             ),
           ],
@@ -941,7 +974,7 @@ class _MarkerSelector extends StatelessWidget {
               borderRadius: BorderRadius.circular(20)),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('내 마커',
+            const Text('저장한 장소',
                 style: TextStyle(fontSize: 14, color: Color(0xff747481))),
             const SizedBox(height: 12),
             Row(children: [
@@ -951,7 +984,8 @@ class _MarkerSelector extends StatelessWidget {
                     child: SizedBox(
                         width: 66,
                         height: 76,
-                        child: value!.imagePath?.startsWith('http') == true
+                        child: value!.imagePath?.startsWith('http') == true &&
+                                !isGooglePhotoUrl(value!.imagePath!)
                             ? CachedNetworkImage(
                                 imageUrl: value!.imagePath!,
                                 fit: BoxFit.cover,
@@ -970,7 +1004,7 @@ class _MarkerSelector extends StatelessWidget {
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                    Text(value?.title ?? '공유할 마커 선택',
+                    Text(value?.title ?? '공유할 장소 고르기',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
