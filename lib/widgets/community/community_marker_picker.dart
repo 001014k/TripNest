@@ -1,3 +1,4 @@
+import '../../models/places/place_photo.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../models/community/community_post_model.dart';
@@ -18,7 +19,17 @@ class _CommunityMarkerPickerState extends State<CommunityMarkerPicker> {
   CommunityMarker? _selected;
   String _query = '';
   Set<String> _categories = {};
-  static const _keywords = ['카페', '음식점', '호텔', '사진', '전시회', '자연', '관광명소', '쇼핑', '체험'];
+  static const _keywords = [
+    '카페',
+    '음식점',
+    '호텔',
+    '사진',
+    '전시회',
+    '자연',
+    '관광명소',
+    '쇼핑',
+    '체험'
+  ];
   static const _muted = Color(0xff85858f);
   static const _line = Color(0xffebebef);
   @override
@@ -42,7 +53,9 @@ class _CommunityMarkerPickerState extends State<CommunityMarkerPicker> {
     FocusScope.of(context).unfocus();
     final keywords = <String>{
       ..._keywords,
-      ...widget.markers.map((m) => _group(m.category)).where((c) => c.isNotEmpty),
+      ...widget.markers
+          .map((m) => _group(m.category))
+          .where((c) => c.isNotEmpty),
     };
     final selected = await showModalBottomSheet<Set<String>>(
       context: context,
@@ -50,9 +63,11 @@ class _CommunityMarkerPickerState extends State<CommunityMarkerPicker> {
       useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       builder: (_) => MapKeywordSheet(
-        keywords: {for (final keyword in keywords) keyword: placeKeywordIcon(keyword)},
+        keywords: {
+          for (final keyword in keywords) keyword: placeKeywordIcon(keyword)
+        },
         selected: _categories,
       ),
     );
@@ -93,7 +108,7 @@ class _CommunityMarkerPickerState extends State<CommunityMarkerPicker> {
                           padding: const EdgeInsets.fromLTRB(20, 12, 12, 0),
                           child: Row(children: [
                             const Expanded(
-                                child: Text('공유할 마커 선택',
+                                child: Text('공유할 장소 고르기',
                                     style: TextStyle(
                                         fontSize: 24,
                                         fontWeight: FontWeight.w800,
@@ -109,7 +124,7 @@ class _CommunityMarkerPickerState extends State<CommunityMarkerPicker> {
                           padding: EdgeInsets.fromLTRB(20, 4, 20, 18),
                           child: Align(
                               alignment: Alignment.centerLeft,
-                              child: Text('내가 저장한 장소 중 하나를 선택해서 공유해보세요.',
+                              child: Text('내가 저장한 장소 중 하나를 선택해서 공유해 보세요.',
                                   style: TextStyle(
                                       color: _muted,
                                       fontSize: 14,
@@ -131,7 +146,9 @@ class _CommunityMarkerPickerState extends State<CommunityMarkerPicker> {
                                       isLabelVisible: _categories.isNotEmpty,
                                       label: Text('${_categories.length}'),
                                       child: Icon(Icons.tune_rounded,
-                                        color: _categories.isEmpty ? _muted : Colors.black),
+                                          color: _categories.isEmpty
+                                              ? _muted
+                                              : Colors.black),
                                     ),
                                   ),
                                   filled: true,
@@ -152,13 +169,18 @@ class _CommunityMarkerPickerState extends State<CommunityMarkerPicker> {
                           alignment: Alignment.centerLeft,
                           child: Wrap(spacing: 6, runSpacing: 4, children: [
                             if (_categories.isEmpty)
-                              const Padding(padding: EdgeInsets.symmetric(vertical: 8),
-                                child: Text('전체 키워드', style: TextStyle(fontSize: 12, color: _muted))),
+                              const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 8),
+                                  child: Text('전체 키워드',
+                                      style: TextStyle(
+                                          fontSize: 12, color: _muted))),
                             for (final keyword in _categories)
                               InputChip(
-                                avatar: Icon(placeKeywordIcon(keyword), size: 16),
+                                avatar:
+                                    Icon(placeKeywordIcon(keyword), size: 16),
                                 label: Text(keyword),
-                                onDeleted: () => setState(() => _categories.remove(keyword)),
+                                onDeleted: () =>
+                                    setState(() => _categories.remove(keyword)),
                               ),
                           ]),
                         ),
@@ -192,7 +214,7 @@ class _CommunityMarkerPickerState extends State<CommunityMarkerPicker> {
                                           borderRadius:
                                               BorderRadius.circular(18))),
                                   child: Text(
-                                      '선택한 마커로 공유하기 (${_selected == null ? 0 : 1})',
+                                      '이 장소로 공유하기 (${_selected == null ? 0 : 1})',
                                       style: const TextStyle(
                                           fontSize: 16,
                                           fontWeight: FontWeight.w600))))),
@@ -233,7 +255,8 @@ class _CommunityMarkerPickerState extends State<CommunityMarkerPicker> {
                                   : 88,
                               height: 76,
                               child: url != null &&
-                                      ['https', 'http'].contains(url.scheme)
+                                      ['https', 'http'].contains(url.scheme) &&
+                                      !isGooglePhotoUrl(url.toString())
                                   ? CachedNetworkImage(
                                       imageUrl: url.toString(),
                                       fit: BoxFit.cover,
@@ -276,8 +299,11 @@ class _CommunityMarkerPickerState extends State<CommunityMarkerPicker> {
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Icon(placeKeywordIcon(_group(marker.category)),
-                                          size: 14, color: _muted),
+                                      Icon(
+                                          placeKeywordIcon(
+                                              _group(marker.category)),
+                                          size: 14,
+                                          color: _muted),
                                       const SizedBox(width: 4),
                                       Flexible(
                                         child: Text(marker.category!,
