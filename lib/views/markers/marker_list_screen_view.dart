@@ -1,3 +1,6 @@
+import '../../widgets/navigation/tripnest_navigation.dart';
+import '../../widgets/map/map_keyword_sheet.dart';
+import '../../widgets/places/place_keyword_icon.dart';
 import '../../navigation/app_page_route.dart';
 import '../../widgets/common/app_overlays.dart';
 import 'package:flutter/material.dart';
@@ -21,10 +24,11 @@ class MarkerListScreen extends StatefulWidget {
 class _MarkerListScreenState extends State<MarkerListScreen>
     with TickerProviderStateMixin {
   String searchQuery = '';
-  String? selectedCategory;
+  Set<String> selectedCategories = {};
   String selectedSort = '최신순';
 
   bool selectionMode = false;
+  bool _deleting = false;
   Set<String> selectedMarkerIds = {};
 
   late AnimationController _fadeAnimationController;
@@ -70,9 +74,8 @@ class _MarkerListScreenState extends State<MarkerListScreen>
       final keyword = marker['keyword']?.toString();
       final titleMatch =
           title.toLowerCase().contains(searchQuery.toLowerCase());
-      final categoryMatch = (selectedCategory == null ||
-          selectedCategory == '전체' ||
-          keyword == selectedCategory);
+      final categoryMatch =
+          selectedCategories.isEmpty || selectedCategories.contains(keyword);
       return titleMatch && categoryMatch;
     }).toList();
   }
@@ -91,7 +94,7 @@ class _MarkerListScreenState extends State<MarkerListScreen>
               child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                   child: FilledButton.icon(
-                    onPressed: selectedMarkerIds.isEmpty
+                    onPressed: _deleting || selectedMarkerIds.isEmpty
                         ? null
                         : () => _showBulkDeleteDialog(
                             context.read<MarkerListViewModel>()),
@@ -107,8 +110,32 @@ class _MarkerListScreenState extends State<MarkerListScreen>
             child: CustomScrollView(
               physics: const BouncingScrollPhysics(),
               slivers: [
-                // 개선된 프리미엄 헤더
+                // 앱 헤더 아래에 페이지 제목과 기존 관리 기능을 배치합니다.
                 _buildEnhancedPremiumHeader(),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Consumer<MarkerListViewModel>(
+                          builder: (context, vm, _) => Row(children: [
+                            const Flexible(
+                                child: Text('저장한 장소',
+                                    style: AppDesign.headingMedium)),
+                            if (!vm.isLoading) ...[
+                              const SizedBox(width: 8),
+                              Text('${_applyFilters(vm.markers).length}',
+                                  style: AppDesign.bodyMedium),
+                            ],
+                          ]),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(height: 48, child: _buildActionButtonsRow()),
+                      ],
+                    ),
+                  ),
+                ),
 
                 // 검색 및 필터 섹션
                 SliverToBoxAdapter(
@@ -140,62 +167,19 @@ class _MarkerListScreenState extends State<MarkerListScreen>
   }
 
   Widget _buildEnhancedPremiumHeader() => SliverAppBar(
-      pinned: true,
-      elevation: 0,
-      backgroundColor: AppDesign.primaryBg,
-      leading: _buildStyledBackButton(),
-      title: Consumer<MarkerListViewModel>(
-          builder: (context, vm, _) => Row(children: [
-                const Flexible(
-                    child: Text('저장한 장소', style: AppDesign.headingMedium)),
-                if (!vm.isLoading) ...[
-                  const SizedBox(width: 8),
-                  Text('${_applyFilters(vm.markers).length}',
-                      style: AppDesign.bodyMedium),
-                ],
-              ])),
-      bottom: PreferredSize(
-        preferredSize: const Size.fromHeight(48),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: SizedBox(height: 48, child: _buildActionButtonsRow()),
+        pinned: false,
+        primary: false,
+        automaticallyImplyLeading: false,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        backgroundColor: AppDesign.primaryBg,
+        toolbarHeight: 64,
+        titleSpacing: 8,
+        title: TripNestHeader(
+          onBack: () => Navigator.of(context).pop(),
+          trailing: const SizedBox.shrink(),
         ),
-      ));
-
-  Widget _buildStyledBackButton() {
-    return Container(
-      margin: const EdgeInsets.all(AppDesign.spacing8),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            AppDesign.cardBg.withValues(alpha: 0.95),
-            AppDesign.cardBg.withValues(alpha: 0.9),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(AppDesign.radiusSmall),
-        boxShadow: AppDesign.softShadow,
-        border: Border.all(
-          color: AppDesign.borderColor.withValues(alpha: 0.2),
-          width: 1,
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppDesign.radiusSmall),
-          onTap: () => Navigator.of(context).pop(),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Icon(
-              Icons.arrow_back_ios_new,
-              color: AppDesign.primaryText,
-              size: 18,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+      );
 
   Widget _buildActionButtonsRow() {
     if (selectionMode) {
@@ -218,7 +202,8 @@ class _MarkerListScreenState extends State<MarkerListScreen>
                           selectedMarkerIds.addAll(visibleIds);
                         }
                       }),
-              child: Text(allSelected ? '전체 해제' : '전체 선택')),
+              child:
+                  Text(allSelected ? '선택 해제' : '현재 ${visibleIds.length}개 선택')),
           TextButton(
               onPressed: () => setState(() {
                     selectionMode = false;
@@ -237,7 +222,7 @@ class _MarkerListScreenState extends State<MarkerListScreen>
       const SizedBox(width: 10),
       _buildPremiumActionButton(
           icon: Icons.check_box_outlined,
-          label: '선택',
+          label: '선택 삭제',
           onTap: () => setState(() => selectionMode = true)),
     ]);
   }
@@ -387,7 +372,7 @@ class _MarkerListScreenState extends State<MarkerListScreen>
         context: context,
         builder: (sheet) => AppSheet(
               title: '정렬 옵션',
-              subtitle: '저장한 장소를 원하는 순서로 확인해보세요.',
+              subtitle: '저장한 장소를 원하는 순서로 확인해 보세요.',
               children: [
                 for (final sort in ['최신순', '이름순', '날짜순'])
                   AppSheetOption(
@@ -420,6 +405,9 @@ class _MarkerListScreenState extends State<MarkerListScreen>
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
       child: Column(
         children: [
+          const Text('내가 저장한 장소만 표시해요. 지도에는 검색 결과와 공유 리스트 장소도 함께 보일 수 있어요.',
+              style: AppDesign.bodySmall),
+          const SizedBox(height: 12),
           // 검색창
           Container(
             decoration: BoxDecoration(
@@ -470,50 +458,41 @@ class _MarkerListScreenState extends State<MarkerListScreen>
   Widget _buildCategoryFilters() => Row(children: [
         Expanded(
             child: Text(
-                selectedCategory == null || selectedCategory == '전체'
+                selectedCategories.isEmpty
                     ? '전체 카테고리'
-                    : selectedCategory!,
+                    : selectedCategories
+                        .map((keyword) =>
+                            {'호텔': '숙소', '음식점': '맛집'}[keyword] ?? keyword)
+                        .join(' · '),
                 style: AppDesign.bodyMedium)),
         TextButton.icon(
           icon: const Icon(Icons.tune, size: 18),
           label: const Text('필터'),
-          onPressed: () => showModalBottomSheet<void>(
+          onPressed: () async {
+            final selected = await showAppSheet<Set<String>>(
               context: context,
-              showDragHandle: true,
-              isScrollControlled: true,
-              builder: (sheet) => SafeArea(
-                  child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                      child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('장소 카테고리',
-                                style: AppDesign.headingSmall),
-                            const SizedBox(height: 12),
-                            Wrap(spacing: 8, runSpacing: 8, children: [
-                              for (final label in [
-                                '전체',
-                                '카페',
-                                '호텔',
-                                '사진',
-                                '음식점',
-                                '전시회',
-                                '자연',
-                                '관광명소',
-                                '쇼핑',
-                                '체험'
-                              ])
-                                ChoiceChip(
-                                    label: Text(label),
-                                    selected:
-                                        (selectedCategory ?? '전체') == label,
-                                    onSelected: (_) {
-                                      setState(() => selectedCategory = label);
-                                      Navigator.pop(sheet);
-                                    }),
-                            ]),
-                          ])))),
+              builder: (_) => MapKeywordSheet(
+                allowMultiple: true,
+                keywords: {
+                  for (final keyword in [
+                    '카페',
+                    '호텔',
+                    '사진',
+                    '음식점',
+                    '전시회',
+                    '자연',
+                    '관광명소',
+                    '쇼핑',
+                    '체험'
+                  ])
+                    keyword: placeKeywordIcon(keyword),
+                },
+                selected: selectedCategories,
+              ),
+            );
+            if (selected == null || !mounted) return;
+            setState(() => selectedCategories = Set.of(selected));
+          },
         ),
       ]);
 
@@ -534,29 +513,30 @@ class _MarkerListScreenState extends State<MarkerListScreen>
           return _buildEmptySliver();
         }
 
-        return SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: AppDesign.spacing24),
-          sliver: SliverList(
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                if (index < filteredMarkers.length) {
-                  final markerIndex = index;
-                  final markerMap = filteredMarkers[markerIndex];
-                  final marker = MarkerModel.fromMap(markerMap);
-                  return Padding(
-                    padding: EdgeInsets.only(
-                      top: 0,
-                      bottom: AppDesign.spacing16,
-                    ),
-                    child: _buildPremiumMarkerCard(marker, markerMap, vm),
-                  );
-                }
-                return null;
-              },
-              childCount: filteredMarkers.length,
+        return SliverLayoutBuilder(builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context).scale(1);
+          final columns = constraints.crossAxisExtent < 360 || scale > 1.5
+              ? 1
+              : constraints.crossAxisExtent >= 720
+                  ? 3
+                  : 2;
+          return SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            sliver: SliverGrid(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                mainAxisExtent: 250 + (scale - 1).clamp(0, 2) * 100,
+              ),
+              delegate: SliverChildBuilderDelegate((context, index) {
+                final markerMap = filteredMarkers[index];
+                return _buildPremiumMarkerCard(
+                    MarkerModel.fromMap(markerMap), markerMap, vm);
+              }, childCount: filteredMarkers.length),
             ),
-          ),
-        );
+          );
+        });
       },
     );
   }
@@ -568,18 +548,9 @@ class _MarkerListScreenState extends State<MarkerListScreen>
       background: _buildDismissBackground(),
       direction:
           selectionMode ? DismissDirection.none : DismissDirection.endToStart,
-      confirmDismiss:
-          selectionMode ? null : (direction) => _showDeleteDialog(marker),
-      onDismissed: (direction) async {
-        final deleted = await vm.deleteMarker(marker.id);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(deleted ? '삭제되었습니다.' : '삭제에 실패했습니다.')),
-          );
-        }
-        setState(() {
-          selectedMarkerIds.remove(marker.id);
-        });
+      confirmDismiss: (_) async {
+        await _deletePlace(marker, vm);
+        return false;
       },
       child: GestureDetector(
         onTap: () => _handleMarkerTap(marker),
@@ -598,27 +569,53 @@ class _MarkerListScreenState extends State<MarkerListScreen>
                     width: 1,
                   ),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(AppDesign.spacing20),
-            child: Row(
-              children: [
-                if (selectionMode) ...[
-                  _buildSelectionCheckbox(marker),
-                  const SizedBox(width: AppDesign.spacing16),
-                ],
-                _buildMarkerPhoto(marker),
-                const SizedBox(width: AppDesign.spacing16),
-                Expanded(
-                  child: _buildMarkerInfo(marker, markerMap),
-                ),
-                if (!selectionMode)
-                  Icon(
-                    Icons.arrow_forward_ios,
-                    size: 16,
-                    color: AppDesign.subtleText,
-                  ),
-              ],
-            ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Stack(fit: StackFit.expand, children: [
+              _buildMarkerPhoto(marker),
+              const IgnorePointer(
+                  child: DecoratedBox(
+                      decoration: BoxDecoration(
+                gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black54,
+                      Colors.transparent,
+                      Colors.black87
+                    ]),
+              ))),
+              Positioned(
+                  right: 2,
+                  top: 2,
+                  child: selectionMode
+                      ? Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: _buildSelectionCheckbox(marker))
+                      : PopupMenuButton<String>(
+                          tooltip: '장소 수정 및 삭제',
+                          iconColor: Colors.white,
+                          enabled: !_deleting,
+                          onSelected: (action) async {
+                            if (action == 'rename') {
+                              await _renamePlace(marker, vm);
+                            } else {
+                              await _deletePlace(marker, vm);
+                            }
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(
+                                value: 'rename', child: Text('장소명 수정')),
+                            PopupMenuItem(
+                                value: 'delete', child: Text('장소 삭제')),
+                          ],
+                        )),
+              Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: 12,
+                  child: _buildMarkerInfo(marker, markerMap)),
+            ]),
           ),
         ),
       ),
@@ -652,69 +649,35 @@ class _MarkerListScreenState extends State<MarkerListScreen>
   }
 
   Widget _buildMarkerPhoto(MarkerModel marker) {
-    return SizedBox(
-      width: 64,
-      height: 64,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppDesign.radiusMedium),
-        child: AddressPhotoPreview(
-          key: ValueKey('saved-place-photo-${marker.id}'),
-          address: marker.address,
-          title: marker.title,
-          size: 64,
-        ),
-      ),
+    return AddressPhotoPreview(
+      key: ValueKey('saved-place-photo-${marker.id}'),
+      keyword: {'호텔': '숙소', '음식점': '맛집'}[marker.keyword] ?? marker.keyword,
+      trailingInset: 34,
+      address: marker.address,
+      title: marker.title,
+      size: double.infinity,
+      fit: BoxFit.cover,
     );
   }
 
   Widget _buildMarkerInfo(MarkerModel marker, Map<String, dynamic> markerMap) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          marker.title,
-          style: AppDesign.headingSmall,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        const SizedBox(height: AppDesign.spacing4),
-        Text(
-          marker.address,
-          style: AppDesign.bodyMedium.copyWith(
-            color: AppDesign.secondaryText,
-          ),
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(marker.title,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-        ),
-        const SizedBox(height: AppDesign.spacing8),
-        Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDesign.spacing8,
-                vertical: 4,
-              ),
-              decoration: BoxDecoration(
-                color: _getMarkerColor(marker.keyword).withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(AppDesign.spacing12),
-              ),
-              child: Text(
-                marker.keyword,
-                style: AppDesign.caption.copyWith(
-                  color: _getMarkerColor(marker.keyword),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppDesign.spacing8),
-            Text(
-              formatDate(markerMap['created_at']),
-              style: AppDesign.caption,
-            ),
-          ],
-        ),
-      ],
-    );
+          style: const TextStyle(
+              color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 6),
+      Text(marker.address,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white, fontSize: 12)),
+      const SizedBox(height: 6),
+      Text(formatDate(markerMap['created_at']),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppDesign.caption.copyWith(color: Colors.white70)),
+    ]);
   }
 
   Widget _buildDismissBackground() {
@@ -807,13 +770,13 @@ class _MarkerListScreenState extends State<MarkerListScreen>
                 ),
                 const SizedBox(height: AppDesign.spacing24),
                 Text(
-                  '조건에 맞는 장소가 없습니다',
+                  '조건에 맞는 장소가 없어요',
                   style: AppDesign.headingMedium,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: AppDesign.spacing8),
                 Text(
-                  '다른 검색어나 카테고리를 시도해보세요',
+                  '다른 검색어나 카테고리를 시도해 보세요',
                   style: AppDesign.bodyMedium.copyWith(
                     color: AppDesign.secondaryText,
                   ),
@@ -844,24 +807,8 @@ class _MarkerListScreenState extends State<MarkerListScreen>
     });
   }
 
-  Color _getMarkerColor(String keyword) {
-    switch (keyword) {
-      case '카페':
-        return AppDesign.travelOrange;
-      case '호텔':
-        return AppDesign.travelBlue;
-      case '사진':
-        return AppDesign.travelPurple;
-      case '음식점':
-        return AppDesign.travelGreen;
-      case '전시회':
-        return AppDesign.sunsetGradientStart;
-      default:
-        return AppDesign.travelBlue;
-    }
-  }
-
-  void _handleMarkerTap(MarkerModel marker) {
+  void _handleMarkerTap(MarkerModel marker) async {
+    if (_deleting) return;
     if (selectionMode) {
       setState(() {
         if (selectedMarkerIds.contains(marker.id)) {
@@ -871,7 +818,7 @@ class _MarkerListScreenState extends State<MarkerListScreen>
         }
       });
     } else {
-      Navigator.push(
+      await Navigator.push(
         context,
         AppPageRoute(
           builder: (_) => MarkerDetailView(
@@ -880,6 +827,7 @@ class _MarkerListScreenState extends State<MarkerListScreen>
           ),
         ),
       );
+      if (mounted) await context.read<MarkerListViewModel>().fetchMarkers();
     }
   }
 
@@ -888,7 +836,7 @@ class _MarkerListScreenState extends State<MarkerListScreen>
           context: context,
           builder: (_) => AppConfirmDialog(
               title: '장소를 삭제할까요?',
-              message: "'${marker.title}'을(를) 삭제합니다. 이 작업은 되돌릴 수 없습니다.",
+              message: "'${marker.title}'을(를) 삭제할까요? 삭제하면 되돌릴 수 없어요.",
               confirmLabel: '삭제',
               destructive: true,
               icon: Icons.delete_outline)) ??
@@ -900,25 +848,87 @@ class _MarkerListScreenState extends State<MarkerListScreen>
         builder: (_) => AppConfirmDialog(
             title: '선택한 장소를 삭제할까요?',
             message:
-                '${selectedMarkerIds.length}개 장소를 삭제합니다. 이 작업은 되돌릴 수 없습니다.',
+                '장소 ${selectedMarkerIds.length}곳을 삭제할까요? 삭제하면 되돌릴 수 없어요.',
             confirmLabel: '삭제',
             destructive: true,
             icon: Icons.delete_outline));
-    if (confirm == true) {
-      for (final id in selectedMarkerIds) {
-        if (!mounted) return;
-        final deleted = await vm.deleteMarker(id);
-        if (mounted && !deleted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('삭제에 실패했습니다.')),
-          );
-        }
-      }
-      if (!mounted) return;
-      setState(() {
-        selectedMarkerIds.clear();
-        selectionMode = false;
-      });
+    if (confirm != true || !mounted || _deleting) return;
+    final ids = Set<String>.of(selectedMarkerIds);
+    setState(() => _deleting = true);
+    final failed = <String>{};
+    for (final id in ids) {
+      if (!mounted) break;
+      if (!await vm.deleteMarker(id)) failed.add(id);
     }
+    if (!mounted) return;
+    setState(() {
+      _deleting = false;
+      selectedMarkerIds = failed;
+      selectionMode = failed.isNotEmpty;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(failed.isEmpty
+            ? '${ids.length}개 장소를 삭제했어요.'
+            : '${failed.length}개 장소를 삭제하지 못했어요. 다시 시도해 주세요.')));
   }
+
+  Future<void> _deletePlace(MarkerModel marker, MarkerListViewModel vm) async {
+    if (_deleting || !await _showDeleteDialog(marker) || !mounted) return;
+    setState(() => _deleting = true);
+    final deleted = await vm.deleteMarker(marker.id);
+    if (!mounted) return;
+    setState(() {
+      _deleting = false;
+      if (deleted) selectedMarkerIds.remove(marker.id);
+    });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(deleted ? '장소를 삭제했어요.' : '삭제하지 못했어요. 다시 시도해 주세요.')));
+  }
+
+  Future<void> _renamePlace(MarkerModel marker, MarkerListViewModel vm) async {
+    final title = await showDialog<String>(
+        context: context,
+        builder: (_) => _RenamePlaceDialog(title: marker.title));
+    if (title == null || !mounted) return;
+    final saved = await vm.renameMarker(marker.id, title);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(saved ? '장소명을 수정했어요.' : '수정하지 못했어요. 다시 시도해 주세요.')));
+  }
+}
+
+class _RenamePlaceDialog extends StatefulWidget {
+  const _RenamePlaceDialog({required this.title});
+  final String title;
+  @override
+  State<_RenamePlaceDialog> createState() => _RenamePlaceDialogState();
+}
+
+class _RenamePlaceDialogState extends State<_RenamePlaceDialog> {
+  late final controller = TextEditingController(text: widget.title);
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('장소명 수정'),
+        content: TextField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 100,
+            decoration: const InputDecoration(labelText: '장소명'),
+            onChanged: (_) => setState(() {})),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context), child: const Text('취소')),
+          TextButton(
+              onPressed: controller.text.trim().isEmpty
+                  ? null
+                  : () => Navigator.pop(context, controller.text.trim()),
+              child: const Text('저장')),
+        ],
+      );
 }
