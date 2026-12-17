@@ -1,4 +1,5 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import '../../models/places/place_photo.dart';
+import 'attributed_place_photo.dart';
 import 'package:flutter/material.dart';
 import '../../services/places/place_photo_resolver.dart';
 
@@ -9,8 +10,14 @@ class LazyPlacePhoto extends StatefulWidget {
       required this.reference,
       required this.active,
       required this.placeholder,
-      this.resolver});
+      this.resolver,
+      this.photo,
+      this.keyword,
+      this.topInset = 0});
   final String reference;
+  final PlacePhoto? photo;
+  final String? keyword;
+  final double topInset;
   final bool active;
   final Widget placeholder;
   final PlacePhotoResolver? resolver;
@@ -19,7 +26,10 @@ class LazyPlacePhoto extends StatefulWidget {
   State<LazyPlacePhoto> createState() => _LazyPlacePhotoState();
 }
 
-class _LazyPlacePhotoState extends State<LazyPlacePhoto> {
+class _LazyPlacePhotoState extends State<LazyPlacePhoto>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => _url != null;
   Future<String>? _url;
 
   @override
@@ -36,21 +46,34 @@ class _LazyPlacePhotoState extends State<LazyPlacePhoto> {
   }
 
   void _load() {
+    if (!widget.active) return;
     if (widget.active) {
       _url ??= (widget.resolver ?? PlacePhotoResolver.shared)
           .resolve(widget.reference);
+      updateKeepAlive();
     }
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<String>(
-        future: _url,
-        builder: (_, snapshot) => snapshot.hasData
-            ? CachedNetworkImage(
-                imageUrl: snapshot.data!,
-                fit: BoxFit.cover,
-                placeholder: (_, __) => widget.placeholder,
-                errorWidget: (_, __, ___) => widget.placeholder)
-            : widget.placeholder,
-      );
+  Widget build(BuildContext context) {
+    super.build(context);
+    return _url == null
+        ? widget.placeholder
+        : FutureBuilder<String>(
+            future: _url,
+            builder: (_, snapshot) => snapshot.hasData
+                ? AttributedPlacePhoto(
+                    keyword: widget.keyword,
+                    topInset: widget.topInset,
+                    photo: (widget.photo ??
+                            PlacePhoto(
+                                reference: widget.reference,
+                                isGoogle:
+                                    Uri.tryParse(widget.reference)?.host ==
+                                        'places.googleapis.com'))
+                        .withReference(snapshot.data!),
+                    placeholder: widget.placeholder)
+                : widget.placeholder,
+          );
+  }
 }
