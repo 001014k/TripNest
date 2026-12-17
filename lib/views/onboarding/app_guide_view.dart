@@ -119,7 +119,7 @@ class AppGuideView extends StatelessWidget {
           const Text('기능별 화면 안내',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
-          const Text('필요한 설명만 다시 확인해보세요.',
+          const Text('필요한 설명만 다시 확인해 보세요.',
               style: TextStyle(color: Color(0xFF77777D))),
           const SizedBox(height: 12),
           for (final guide in FeatureGuide.values)
