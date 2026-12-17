@@ -8,7 +8,7 @@ class PostDeleteDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const AppConfirmDialog(
         title: '게시글을 삭제할까요?',
-        message: '게시글과 댓글, 좋아요가 함께 삭제됩니다.\n삭제 후에는 되돌릴 수 없습니다.',
+        message: '게시글과 댓글, 좋아요가 함께 사라져요.\n삭제하면 되돌릴 수 없어요.',
         confirmLabel: '게시글 삭제',
         destructive: true,
         icon: Icons.delete_outline_rounded,
