@@ -126,6 +126,7 @@ class _AppTabShellState extends State<AppTabShell>
         if (!didPop) widget.controller.select('/home');
       },
       child: Scaffold(
+        extendBody: true,
         bottomNavigationBar: TripNestNavigation(
             currentRoute: _current, onSelect: widget.controller.select),
         body: Stack(fit: StackFit.expand, children: [
