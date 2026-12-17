@@ -17,46 +17,41 @@ class UserService {
         // 마커 수
         supabase
             .from('user_markers')
-            .select('id')
+            .count(CountOption.exact)
             .eq('user_id', userId)
             .isFilter('deleted_at', null),
 
         // 리스트 수
         supabase
             .from('lists')
-            .select('id')
+            .count(CountOption.exact)
             .eq('user_id', userId)
             .isFilter('deleted_at', null),
 
         // 친구 수 (양방향)
         supabase
             .from('friends')
-            .select('id')
+            .count(CountOption.exact)
             .or('user1_id.eq.$userId,user2_id.eq.$userId'),
 
         // 공유 링크 수
         supabase
             .from('shared_links')
-            .select('id')
+            .count(CountOption.exact)
             .eq('user_id', userId)
             .isFilter('deleted_at', null),
       ]);
 
       return {
-        'markers': results[0].length,
-        'lists': results[1].length,
-        'friends': results[2].length,
-        'shared_links': results[3].length,
+        'markers': results[0],
+        'lists': results[1],
+        'friends': results[2],
+        'shared_links': results[3],
       };
     } catch (e, stack) {
       debugPrint('getUserStats 오류: $e');
       debugPrint(stack.toString());
-      return {
-        'markers': 0,
-        'lists': 0,
-        'friends': 0,
-        'shared_links': 0,
-      };
+      rethrow;
     }
   }
 
@@ -129,8 +124,9 @@ class UserService {
             : ''
       });
     } catch (e) {
+      // 네트워크 오류를 '프로필 없음'(null)과 구분할 수 있도록 다시 던집니다.
       debugPrint('getProfileById 에러: $e');
-      return null;
+      rethrow;
     }
   }
 
