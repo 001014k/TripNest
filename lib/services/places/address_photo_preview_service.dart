@@ -1,11 +1,7 @@
 import 'place_lookup_repository.dart';
 import 'place_photo_resolver.dart';
-import '../infrastructure/async_ttl_cache.dart';
-
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:http/http.dart' as http;
-
-import '../../models/places/cached_photo_url.dart';
+import '../../models/places/place_photo.dart';
 
 class AddressPhotoPreviewService {
   const AddressPhotoPreviewService(
@@ -14,53 +10,58 @@ class AddressPhotoPreviewService {
         _resolver = resolver;
   final PlacePhotoResolver? _resolver;
   final http.Client? _client;
+  // 완료된 사진 참조·URL은 보관하지 않고 진행 중인 요청만 공유합니다.
+  static final _pending =
+      <(http.Client?, PlacePhotoResolver?, String), Future<PlacePhoto?>>{};
+  static final _pendingLists =
+      <(http.Client?, String), Future<List<PlacePhoto>>>{};
 
-  static final _photos = AsyncTtlCache<String, List<String>>(
-      ttl: const Duration(minutes: 45), isEmpty: (value) => value.isEmpty);
+  String cacheKey(String address, String? title) =>
+      '${address.trim().toLowerCase()}|${title?.trim().toLowerCase() ?? ''}';
 
-  Future<List<String>> loadPhotos(String address, String? title) => _client ==
-          null
-      ? _photos.get(cacheKey(address, title), () => _loadPhotos(address, title))
-      : _loadPhotos(address, title);
-
-  String cacheKey(String address, String? title) {
-    final addr = address.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '_');
-    final ttl = title?.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '_') ??
-        'no_title';
-    return 'gateway-v1|$addr|$ttl';
+  Future<List<PlacePhoto>> loadPhotoEntries(String address, String? title) {
+    final key = (_client, cacheKey(address, title));
+    final pending = _pendingLists[key];
+    if (pending != null) return pending;
+    late final Future<List<PlacePhoto>> request;
+    request = Future<List<PlacePhoto>>.sync(() async {
+      if (address.trim().isEmpty && (title?.trim().isEmpty ?? true)) return [];
+      final query =
+          title != null && title.isNotEmpty ? '$title, $address' : address;
+      final repository = _client == null
+          ? PlaceLookupRepository.shared
+          : PlaceLookupRepository(client: _client);
+      return PlaceLookupRepository.photos(
+          await repository.lookup(query, PlaceLookupRepository.photoFields));
+    }).whenComplete(() {
+      if (identical(_pendingLists[key], request)) _pendingLists.remove(key);
+    });
+    _pendingLists[key] = request;
+    return request;
   }
 
-  Future<String?> load(String address, String? title) async {
-    final key = cacheKey(address, title);
-    final box = Hive.box<CachedPhotoUrl>('photo_urls');
-    final cached = box.get(key);
-    if (cached != null && cached.isValid) return cached.photoUrl;
-
-    final photos = await loadPhotos(address, title);
-    if (photos.isEmpty) return null;
-    final photo =
-        await (_resolver ?? PlacePhotoResolver.shared).resolve(photos.first);
-    await box.put(key, CachedPhotoUrl(cacheKey: key, photoUrl: photo));
-    return photo;
+  Future<PlacePhoto?> loadPhoto(String address, String? title) {
+    final key = (_client, _resolver, cacheKey(address, title));
+    final pending = _pending[key];
+    if (pending != null) return pending;
+    late final Future<PlacePhoto?> request;
+    request = Future<PlacePhoto?>.sync(() async {
+      final photos = await loadPhotoEntries(address, title);
+      if (photos.isEmpty) return null;
+      final photo = photos.first;
+      return photo.withReference(await (_resolver ?? PlacePhotoResolver.shared)
+          .resolve(photo.reference));
+    }).whenComplete(() {
+      if (identical(_pending[key], request)) _pending.remove(key);
+    });
+    _pending[key] = request;
+    return request;
   }
 
-  Future<List<String>> _loadPhotos(String address, String? title) async {
-    if (address.trim().isEmpty && (title?.trim().isEmpty ?? true)) return [];
-    final query =
-        title != null && title.isNotEmpty ? '$title, $address' : address;
-    final repository = _client == null
-        ? PlaceLookupRepository.shared
-        : PlaceLookupRepository(client: _client);
-    final place =
-        await repository.lookup(query, PlaceLookupRepository.photoFields);
-    final urls = PlaceLookupRepository.photoUrls(place);
-    // 사진 참조만 반환하고, 사진을 실제로 표시할 때 미디어 주소를 조회합니다.
-    return urls;
-  }
-
-  Future<void> clear(String address, String? title) async {
-    _photos.invalidate(cacheKey(address, title));
-    await Hive.box<CachedPhotoUrl>('photo_urls')
-        .delete(cacheKey(address, title));
-  }
+  Future<String?> load(String address, String? title) async =>
+      (await loadPhoto(address, title))?.reference;
+  Future<List<String>> loadPhotos(String address, String? title) async =>
+      (await loadPhotoEntries(address, title)).map((p) => p.reference).toList();
+  // 이전 호출자 호환용. 삭제할 완료 캐시는 더 이상 없습니다.
+  Future<void> clear(String address, String? title) async {}
 }
