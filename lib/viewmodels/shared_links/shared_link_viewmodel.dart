@@ -11,7 +11,6 @@ import '../../services/shared_links/link_place_extractor_service.dart';
 import '../../services/shared_links/link_preview_service.dart';
 import '../../services/shared_links/shared_link_service.dart';
 import '../../services/shared_links/apify_service.dart';
-import '../../services/ai/gemini_service.dart';
 
 class PendingSharedLink {
   final String url;
@@ -81,7 +80,6 @@ class SharedLinkViewModel extends ChangeNotifier {
 
   final LinkPlaceExtractorService _placeExtractor =
       const LinkPlaceExtractorService();
-  final ApifyService _apifyService = ApifyService();
   List<SharedLinkModel> sharedLinks = [];
   String? errorMessage;
   bool isLoadingLinks = false;
@@ -118,7 +116,7 @@ class SharedLinkViewModel extends ChangeNotifier {
       errorMessage = null;
     } catch (_) {
       if (!_disposed && revision == _loadRevision) {
-        errorMessage = '이전 링크를 불러오지 못했어요. 다시 시도해주세요.';
+        errorMessage = '이전 링크를 불러오지 못했어요. 다시 시도해 주세요.';
       }
     } finally {
       if (!_disposed && revision == _loadRevision) {
@@ -214,7 +212,7 @@ class SharedLinkViewModel extends ChangeNotifier {
     } catch (e) {
       errorMessage = e is FormatException
           ? e.message
-          : 'Threads 분석에 실패했습니다. 잠시 후 다시 시도해주세요.';
+          : 'Threads 글을 분석하지 못했어요. 잠시 후 다시 시도해 주세요.';
       notifyListeners();
       return [];
     }
@@ -277,7 +275,7 @@ class SharedLinkViewModel extends ChangeNotifier {
     errorMessage = null;
 
     if (previews.isEmpty) {
-      errorMessage = '저장할 장소가 없습니다.';
+      errorMessage = '저장할 장소가 없어요.';
       notifyListeners();
       return;
     }
@@ -307,136 +305,16 @@ class SharedLinkViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<List<LinkPlacePreview>> extractInstagramPlaces(
-    String url, {
-    String? sharedText,
-  }) async {
+  Future<List<LinkPlacePreview>> extractInstagramPlaces(String url,
+      {String? sharedText}) async {
     errorMessage = null;
     try {
-      debugPrint('📸 [Instagram] Apify 분석 시작');
-      debugPrint('🔗 URL: $url');
-      debugPrint('📄 공유 텍스트: $sharedText');
-
-      // 1. Apify Actor 실행
-      final result = await _apifyService.fetchInstagramData(
-        instagramUrl: url,
-      );
-
-      debugPrint('✅ [Instagram] Apify 분석 완료');
-      debugPrint('📦 결과 개수: ${result.length}');
-
-      for (final item in result) {
-        debugPrint('📦 Apify 결과: $item');
-      }
-
-      if (result.isEmpty) {
-        debugPrint('⚠️ [Instagram] Apify 결과가 없습니다.');
-        return const [];
-      }
-
-      // 2. caption이 존재하는 결과 찾기
-      Map<String, dynamic>? instagramResult;
-
-      for (final item in result) {
-        if (item is Map) {
-          final caption = item['caption']?.toString().trim();
-
-          if (caption != null && caption.isNotEmpty) {
-            instagramResult = Map<String, dynamic>.from(item);
-            break;
-          }
-        }
-      }
-
-      if (instagramResult == null) {
-        debugPrint('⚠️ [Instagram] caption을 찾지 못했습니다.');
-        return const [];
-      }
-
-      final caption = instagramResult['caption']?.toString().trim() ?? '';
-
-      debugPrint('📝 [Instagram] caption 확보');
-      debugPrint('📝 [Instagram] caption 길이: ${caption.length}');
-
-      // 3. Gemini로 장소 추출
-      debugPrint('🤖 [Instagram] Gemini 장소 분석 시작');
-
-      final sources = await GeminiService().extractInstagramPlaces(caption);
-
-      debugPrint(
-        '🤖 [Instagram] Gemini 장소 분석 완료: '
-        '${sources.length}개',
-      );
-
-      if (sources.isEmpty) {
-        debugPrint('⚠️ [Instagram] Gemini가 장소를 찾지 못했습니다.');
-        return const [];
-      }
-
-      // 4. Gemini가 추출한 장소를 Google Places에서 검색
-      final previews = <LinkPlacePreview>[];
-
-      for (final source in sources) {
-        debugPrint(
-          '🔎 [Instagram] Google Places 검색: '
-          '${source.name}'
-          '${source.address != null ? ' | ${source.address}' : ''}',
-        );
-
-        final query =
-            source.address != null && source.address!.trim().isNotEmpty
-                ? '${source.name} ${source.address}'
-                : source.name;
-
-        try {
-          final places = await _placeExtractor.search(query);
-
-          if (places.isEmpty) {
-            debugPrint(
-              '⚠️ [Instagram] Google Places 검색 결과 없음: '
-              '${source.name}',
-            );
-            continue;
-          }
-
-          // 가장 첫 번째 검색 결과 사용
-          final best = places.first;
-
-          previews.add(
-            LinkPlacePreview(
-              url: url,
-              title: source.name,
-              address: best.address,
-              latitude: best.latitude,
-              longitude: best.longitude,
-            ),
-          );
-
-          debugPrint(
-            '✅ [Instagram] 장소 매칭 성공: '
-            '${source.name} → ${best.address}',
-          );
-        } catch (e) {
-          debugPrint(
-            '⚠️ [Instagram] 장소 검색 실패: '
-            '${source.name} → $e',
-          );
-        }
-      }
-
-      debugPrint(
-        '🎯 [Instagram] 최종 장소 미리보기: '
-        '${previews.length}개',
-      );
-
-      return previews;
+      return await _placeExtractor.extractInstagramPlaces(url,
+          sharedText: sharedText);
     } catch (e) {
-      debugPrint('❌ [Instagram] 분석 실패: $e');
-
       errorMessage =
           e is InstagramAccessException ? e.message : 'Instagram 분석 실패: $e';
       notifyListeners();
-
       return const [];
     }
   }
