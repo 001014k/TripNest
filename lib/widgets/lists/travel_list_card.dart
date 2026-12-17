@@ -21,7 +21,7 @@ class TravelListCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
             ReferencePhoto(
-                title: list.coverTitle ?? list.name, width: 88, height: 120),
+                title: list.coverTitle ?? '', width: 88, height: 120),
             const SizedBox(width: 12),
             Expanded(
                 child: Column(
@@ -46,7 +46,7 @@ class TravelListCard extends StatelessWidget {
                             priority: 2,
                             onTry: onTap,
                             description:
-                                '리스트 관리(⋮)에서 협업자 관리를 선택한 뒤 친구 초대 탭을 눌러보세요. 게스트는 읽기 전용이며 편집자는 장소 추가·삭제가 가능해요.',
+                                '리스트 관리(⋮)에서 협업자 관리를 선택한 뒤 친구 초대 탭을 눌러 보세요. 게스트는 읽기 전용이며 편집자는 장소 추가·삭제가 가능해요.',
                             child: IconButton(
                                 padding: EdgeInsets.zero,
                                 tooltip: '리스트 관리',
