@@ -57,7 +57,7 @@ class ListViewModel extends ChangeNotifier {
       if (!_accountDisposed &&
           revision == _loadRevision &&
           supabase.auth.currentUser?.id == user.id) {
-        errorMessage = '리스트를 불러오지 못했어요. 다시 시도해주세요.';
+        errorMessage = '리스트를 불러오지 못했어요. 다시 시도해 주세요.';
       }
     } finally {
       if (!_accountDisposed &&
@@ -72,7 +72,7 @@ class ListViewModel extends ChangeNotifier {
   Future<void> createList(String name) async {
     final user = supabase.auth.currentUser;
     if (user == null) {
-      errorMessage = '로그인된 유저가 없습니다.';
+      errorMessage = '로그인이 필요해요.';
       notifyListeners();
       return;
     }
@@ -93,7 +93,7 @@ class ListViewModel extends ChangeNotifier {
   Future<void> deleteList(String listId) async {
     final user = supabase.auth.currentUser;
     if (user == null) {
-      errorMessage = '로그인된 유저가 없습니다.';
+      errorMessage = '로그인이 필요해요.';
       notifyListeners();
       return;
     }
@@ -110,7 +110,7 @@ class ListViewModel extends ChangeNotifier {
           .eq('id', listId)
           .eq('user_id', user.id)
           .select('id');
-      if (deleted.isEmpty) throw StateError('리스트를 삭제하지 못했습니다.');
+      if (deleted.isEmpty) throw StateError('리스트를 삭제하지 못했어요.');
       if (_accountDisposed || supabase.auth.currentUser?.id != user.id) return;
       _loadRevision++;
       _deletedIds.add(listId);
@@ -121,7 +121,7 @@ class ListViewModel extends ChangeNotifier {
       _deletingIds.remove(listId);
       await loadLists();
       if (!_accountDisposed && supabase.auth.currentUser?.id == user.id) {
-        errorMessage = '리스트를 삭제하지 못했어요. 다시 시도해주세요.';
+        errorMessage = '리스트를 삭제하지 못했어요. 다시 시도해 주세요.';
       }
     } finally {
       _deletingIds.remove(listId);
