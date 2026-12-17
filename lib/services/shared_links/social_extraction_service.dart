@@ -20,12 +20,12 @@ class SocialExtractionService {
     final userId =
         _invoke == null ? Supabase.instance.client.auth.currentUser?.id : null;
     if (_invoke == null && userId == null) {
-      throw const FormatException('로그인이 필요합니다.');
+      throw const FormatException('로그인이 필요해요.');
     }
     void checkAccount() {
       if (_invoke == null &&
           Supabase.instance.client.auth.currentUser?.id != userId) {
-        throw const FormatException('계정이 변경되어 분석을 중단했습니다.');
+        throw const FormatException('계정이 바뀌어서 분석을 멈췄어요.');
       }
     }
 
@@ -37,7 +37,7 @@ class SocialExtractionService {
         'requestId': const Uuid().v4()
       }).timeout(const Duration(seconds: 20));
       final job = started['jobId'];
-      if (job is! String) throw const FormatException('분석 요청을 시작하지 못했습니다.');
+      if (job is! String) throw const FormatException('분석을 시작하지 못했어요.');
       final deadline = DateTime.now().add(const Duration(minutes: 2));
       while (DateTime.now().isBefore(deadline)) {
         checkAccount();
@@ -49,12 +49,12 @@ class SocialExtractionService {
         }
         await Future<void>.delayed(pollInterval);
       }
-      throw TimeoutException('분석 시간이 초과되었습니다. 다시 시도해주세요.');
+      throw TimeoutException('분석이 너무 오래 걸려 멈췄어요. 다시 시도해 주세요.');
     } on FunctionException catch (e) {
       final details = e.details;
       throw FormatException(details is Map
-          ? (details['error']?.toString() ?? '게시물 분석에 실패했습니다.')
-          : '게시물 분석에 실패했습니다.');
+          ? (details['error']?.toString() ?? '게시물을 분석하지 못했어요.')
+          : '게시물을 분석하지 못했어요.');
     }
   }
 }
