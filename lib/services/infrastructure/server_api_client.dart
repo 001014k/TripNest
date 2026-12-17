@@ -20,9 +20,9 @@ class ServerApiClient extends http.BaseClient {
     if (_accessToken != null) return _accessToken();
     final auth = Supabase.instance.client.auth;
     var session = auth.currentSession;
-    if (session == null) throw StateError('로그인이 필요합니다.');
+    if (session == null) throw StateError('로그인이 필요해요.');
     if (session.isExpired) session = (await auth.refreshSession()).session;
-    if (session == null) throw StateError('로그인이 필요합니다.');
+    if (session == null) throw StateError('로그인이 필요해요.');
     return session.accessToken;
   }
 
@@ -46,6 +46,8 @@ class ServerApiClient extends http.BaseClient {
         'url': target.toString(),
         'method': request.method,
         'body': body,
+        if (request.headers['x-app-ai-context'] != null)
+          'usage': jsonDecode(request.headers['x-app-ai-context']!),
         'fieldMask': request.headers['X-Goog-FieldMask'] ??
             request.headers['x-goog-fieldmask']
       });
@@ -59,7 +61,7 @@ class ServerApiClient extends http.BaseClient {
         .invoke('app-api', body: {'action': 'resolveImage', 'url': url});
     final value = response.data;
     if (value is! Map || value['url'] is! String) {
-      throw StateError('사진 주소를 가져오지 못했습니다.');
+      throw StateError('사진 주소를 가져오지 못했어요.');
     }
     return value['url'] as String;
   }
