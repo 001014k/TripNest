@@ -26,10 +26,10 @@ class WeatherData {
   String get advice => precipitation != 0
       ? '외출할 때 우산을 챙겨주세요.'
       : temperature >= 28
-          ? '물을 챙기고 더위에 대비해주세요.'
+          ? '물을 챙기고 더위에 대비해 주세요.'
           : temperature <= 5
               ? '따뜻한 겉옷을 챙겨주세요.'
-              : '외출 전 하루의 날씨를 확인해보세요.';
+              : '외출 전 하루의 날씨를 확인해 보세요.';
 }
 
 class WeatherException implements Exception {
@@ -98,7 +98,7 @@ class WeatherService {
       {bool force = false}) async {
     final point = grid(latitude, longitude);
     if (point.$1 < 1 || point.$1 > 149 || point.$2 < 1 || point.$2 > 253) {
-      throw const WeatherException('국내 지역을 선택해주세요.');
+      throw const WeatherException('국내 지역을 선택해 주세요.');
     }
     final now = _clock().toUtc();
     final kst = now.add(const Duration(hours: 9));
@@ -125,7 +125,7 @@ class WeatherService {
     };
     final temp = double.tryParse(observed['T1H'] ?? '');
     if (temp == null) {
-      throw const WeatherException('기온 자료가 아직 없어요. 잠시 후 다시 시도해주세요.');
+      throw const WeatherException('기온 자료가 아직 없어요. 잠시 후 다시 시도해 주세요.');
     }
     final today = dateKey(kst);
     final hour = "${kst.hour.toString().padLeft(2, '0')}00";
@@ -206,7 +206,7 @@ class WeatherService {
       try {
         return await _midRequest(method, code, midBase);
       } catch (_) {
-        notice = '일부 예보를 불러오지 못했어요. 잠시 후 새로고침해주세요.';
+        notice = '일부 예보를 불러오지 못했어요. 잠시 후 새로고침해 주세요.';
         return {};
       }
     }
@@ -225,7 +225,7 @@ class WeatherService {
     final daily = results[1] as List<Map<String, dynamic>>;
     final land = results[2] as Map<String, dynamic>;
     final temperature = results[3] as Map<String, dynamic>;
-    if (short.isEmpty) notice = '일부 예보를 불러오지 못했어요. 잠시 후 새로고침해주세요.';
+    if (short.isEmpty) notice = '일부 예보를 불러오지 못했어요. 잠시 후 새로고침해 주세요.';
     final days = List.generate(8, (index) {
       final date = today.add(Duration(days: index));
       final rows = short.where((e) => e['fcstDate'] == dateKey(date)).toList();
@@ -342,7 +342,7 @@ class WeatherService {
 
   Future<List<Map<String, dynamic>>> _request(
       String method, DateTime base, (int, int) point) async {
-    if (_key.trim().isEmpty) throw const WeatherException('날씨 API 설정을 확인해주세요.');
+    if (_key.trim().isEmpty) throw const WeatherException('날씨 API 설정을 확인해 주세요.');
     // 공공데이터포털에서 제공한 인코딩 또는 디코딩된 서비스 키를 모두 허용합니다.
     final key =
         _key.contains('%') ? Uri.decodeComponent(_key.trim()) : _key.trim();
@@ -367,8 +367,8 @@ class WeatherService {
       final code = data['header']['resultCode'].toString();
       if (code != '00') {
         throw WeatherException(['20', '30', '31', '32'].contains(code)
-            ? '날씨 API 인증 또는 이용 승인을 확인해주세요.'
-            : '기상청 자료를 불러오지 못했어요. 잠시 후 재시도해주세요.');
+            ? '날씨 API 인증 또는 이용 승인을 확인해 주세요.'
+            : '기상청 자료를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
       }
       final items = data['body']?['items'];
       if (items is! Map || items['item'] is! List) return [];
@@ -376,7 +376,7 @@ class WeatherService {
     } on WeatherException {
       rethrow;
     } catch (_) {
-      throw const WeatherException('날씨를 불러오지 못했어요. 다시 시도해주세요.');
+      throw const WeatherException('날씨를 불러오지 못했어요. 다시 시도해 주세요.');
     }
   }
 }
