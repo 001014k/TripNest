@@ -36,7 +36,8 @@ class MarkerListViewModel extends ChangeNotifier {
               .from('user_markers')
               .select(
                   'id, title, address, keyword, created_at, lat, lng, marker_image_path')
-              .eq('user_id', user.id),
+              .eq('user_id', user.id)
+              .isFilter('deleted_at', null),
           isCancelled: () => _accountDisposed || revision != _revision);
       if (_accountDisposed ||
           revision != _revision ||
@@ -76,7 +77,7 @@ class MarkerListViewModel extends ChangeNotifier {
           .eq('id', markerId)
           .eq('user_id', user.id)
           .select('id');
-      if (deleted.isEmpty) throw StateError('삭제되지 않았습니다.');
+      if (deleted.isEmpty) throw StateError('삭제하지 못했어요.');
       ++_revision;
       isLoading = false;
       _deleted.add(markerId);
@@ -93,6 +94,33 @@ class MarkerListViewModel extends ChangeNotifier {
       return false;
     } finally {
       _deleting.remove(markerId);
+    }
+  }
+
+  Future<bool> renameMarker(String id, String title) async {
+    final owner = supabase.auth.currentUser?.id;
+    if (owner == null || title.trim().isEmpty) return false;
+    try {
+      final rows = await supabase
+          .from('user_markers')
+          .update({'title': title.trim()})
+          .eq('id', id)
+          .eq('user_id', owner)
+          .isFilter('deleted_at', null)
+          .select('id');
+      if (_accountDisposed || supabase.auth.currentUser?.id != owner) {
+        return false;
+      }
+      if (rows.isEmpty) return false;
+      ++_revision;
+      isLoading = false;
+      for (final marker in markers) {
+        if (marker['id'] == id) marker['title'] = title.trim();
+      }
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
