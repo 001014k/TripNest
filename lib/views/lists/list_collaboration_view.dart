@@ -46,7 +46,7 @@ class _ListCollaborationViewState extends State<ListCollaborationView> {
         context: context,
         builder: (_) => AppConfirmDialog(
             title: '${friend['nickname']}님을 초대할까요?',
-            message: '읽기 전용 게스트로 초대합니다. 초대 후 역할을 변경할 수 있습니다.',
+            message: '보기만 할 수 있는 게스트로 초대해요. 역할은 초대한 뒤에 바꿀 수 있어요.',
             confirmLabel: '초대',
             icon: Icons.person_add_outlined));
     if (confirmed != true || !mounted) return;
@@ -54,7 +54,7 @@ class _ListCollaborationViewState extends State<ListCollaborationView> {
     final ok = await vm.addCollaborator(widget.listId, friend['nickname']!);
     if (!mounted) return;
     setState(() => busy = false);
-    _message(ok ? '친구를 리스트에 초대했습니다.' : vm.errorMessage ?? '초대하지 못했어요.');
+    _message(ok ? '친구를 리스트에 초대했어요.' : vm.errorMessage ?? '초대하지 못했어요.');
   }
 
   Future<void> _changeRole(String userId, String role) async {
@@ -63,7 +63,7 @@ class _ListCollaborationViewState extends State<ListCollaborationView> {
     final ok = await vm.changeRole(widget.listId, userId, role);
     if (!mounted) return;
     setState(() => busy = false);
-    _message(ok ? '역할을 변경했습니다.' : '역할을 변경하지 못했습니다.');
+    _message(ok ? '역할을 바꿨어요.' : '역할을 바꾸지 못했어요.');
   }
 
   Future<void> _remove(String id, String name) async {
@@ -72,7 +72,7 @@ class _ListCollaborationViewState extends State<ListCollaborationView> {
         context: context,
         builder: (_) => AppConfirmDialog(
             title: '$name님을 내보낼까요?',
-            message: '이 리스트의 협업 권한이 해제됩니다.',
+            message: '이 친구는 더 이상 이 리스트를 편집할 수 없어요.',
             confirmLabel: '내보내기',
             destructive: true,
             icon: Icons.person_remove_outlined));
@@ -81,7 +81,7 @@ class _ListCollaborationViewState extends State<ListCollaborationView> {
     final ok = await vm.removeCollaborator(widget.listId, id);
     if (!mounted) return;
     setState(() => busy = false);
-    _message(ok ? '협업자를 내보냈습니다.' : '변경하지 못했어요. 다시 시도해주세요.');
+    _message(ok ? '친구를 리스트에서 내보냈어요.' : '변경하지 못했어요. 다시 시도해 주세요.');
   }
 
   @override
@@ -152,7 +152,7 @@ class _ListCollaborationViewState extends State<ListCollaborationView> {
                   const Center(child: CircularProgressIndicator())
                 else if (tab == 0) ...[
                   SocialNotice(
-                      title: '친구를 초대해보세요',
+                      title: '친구를 초대해 보세요',
                       subtitle: '여행 리스트를 함께 만들 수 있어요.',
                       icon: Icons.person_add_alt_outlined,
                       onTap: () => setState(() => tab = 1)),
