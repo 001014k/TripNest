@@ -1,3 +1,4 @@
+import '../../models/places/place_photo.dart';
 import '../common/app_overlays.dart';
 import '../../design/app_design.dart';
 import 'package:flutter/material.dart';
@@ -40,7 +41,7 @@ class MarkerDeleteDialog extends StatelessWidget {
                         child: const Icon(Icons.delete_outline_rounded,
                             color: Color(0xffe65050), size: 38)),
                     const SizedBox(height: 16),
-                    Text(removeFromList ? '리스트에서 장소를 뺄까요?' : '마커를 삭제할까요?',
+                    Text(removeFromList ? '리스트에서 장소를 뺄까요?' : '장소를 삭제할까요?',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             fontSize: 24,
@@ -49,8 +50,8 @@ class MarkerDeleteDialog extends StatelessWidget {
                     const SizedBox(height: 12),
                     Text(
                         removeFromList
-                            ? '이 리스트에서만 장소가 제외됩니다.\n마커와 사진·메모는 유지되며, 다시 추가할 수 있어요.'
-                            : '이 마커와 연결된 데이터가 함께 삭제되며,\n이 작업은 되돌릴 수 없습니다.',
+                            ? '이 리스트에서만 빠져요.\n장소와 사진·메모는 그대로 남고, 다시 추가할 수 있어요.'
+                            : '장소와 사진·메모가 함께 사라져요.\n삭제하면 되돌릴 수 없어요.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             fontSize: 14,
@@ -68,7 +69,8 @@ class MarkerDeleteDialog extends StatelessWidget {
                               child: SizedBox(
                                   width: 68,
                                   height: 76,
-                                  child: imageUrl?.isNotEmpty == true
+                                  child: imageUrl?.isNotEmpty == true &&
+                                          !isGooglePhotoUrl(imageUrl!)
                                       ? CachedNetworkImage(
                                           imageUrl: imageUrl!,
                                           fit: BoxFit.cover,
