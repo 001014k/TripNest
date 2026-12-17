@@ -21,21 +21,15 @@ class MarkerIconService {
       ..cubicTo(36, 28, 24, 38, 20, 44)
       ..close();
     canvas.drawShadow(pin, const Color(0x55000000), 2, true);
-    canvas.drawPath(
-        pin,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF343434), Color(0xFF121212)],
-          ).createShader(const Rect.fromLTWH(4, 4, 32, 40)));
+    canvas.drawPath(pin, Paint()..color = Colors.white);
     canvas.drawPath(
         pin,
         Paint()
           ..color = const Color(0xFF111111)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = .7);
-    canvas.drawCircle(const Offset(20, 20), 6, Paint()..color = Colors.white);
+          ..strokeWidth = 1.8);
+    canvas.drawCircle(
+        const Offset(20, 20), 5, Paint()..color = const Color(0xFF222222));
     final picture = recorder.endRecording();
     final image = await picture.toImage(120, 144);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -94,7 +88,7 @@ class MarkerIconService {
 
   Future<BitmapDescriptor> createCustomMarkerImage(
       String imagePath, int width, int height,
-      {bool? selected}) async {
+      {bool? selected, bool saved = false, bool shared = false}) async {
     final key = imagePath.toLowerCase();
     final IconData icon;
     if (key.contains('cafe')) {
@@ -118,7 +112,7 @@ class MarkerIconService {
     } else {
       icon = Icons.place;
     }
-    final dark = selected ?? key.contains('cafe');
+    final dark = selected ?? false;
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     // 고밀도 모바일 화면에서도 윤곽이 선명하도록 3배 크기로 렌더링합니다.
@@ -153,6 +147,30 @@ class MarkerIconService {
       ..layout();
     painter.paint(
         canvas, Offset(24 - painter.width / 2, 23 - painter.height / 2));
+    for (final entry in [
+      if (saved) Icons.bookmark_rounded,
+      if (shared) Icons.people_rounded
+    ].asMap().entries) {
+      final center = Offset(entry.key == 0 ? 38 : 10, 10);
+      canvas.drawCircle(center, 9, Paint()..color = const Color(0xFF222222));
+      canvas.drawCircle(
+          center,
+          9,
+          Paint()
+            ..color = Colors.white
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5);
+      final badge = TextPainter(
+          textDirection: TextDirection.ltr,
+          text: TextSpan(
+              text: String.fromCharCode(entry.value.codePoint),
+              style: TextStyle(
+                  fontFamily: entry.value.fontFamily,
+                  fontSize: 11,
+                  color: Colors.white)))
+        ..layout();
+      badge.paint(canvas, center - Offset(badge.width / 2, badge.height / 2));
+    }
     final picture = recorder.endRecording();
     final image = await picture.toImage(144, 156);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
