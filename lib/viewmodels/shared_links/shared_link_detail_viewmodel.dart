@@ -6,7 +6,8 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../models/shared_links/link_preview_data.dart';
 import '../../models/shared_links/shared_link_model.dart';
 import '../../services/shared_links/link_preview_service.dart';
-import '../../services/places/places_service.dart';
+import '../../services/places/place_lookup_repository.dart';
+import '../../models/places/place_photo.dart';
 import '../../services/shared_links/shared_link_service.dart';
 import '../../services/shared_links/shared_place_lookup_service.dart';
 import '../../services/places/geocoding_service.dart';
@@ -16,8 +17,9 @@ typedef PlaceRating = ({double score, int? count});
 class SharedLinkDetailViewModel extends ChangeNotifier {
   SharedLinkDetailViewModel(this.link,
       {Future<Map<String, dynamic>?> Function(String)? ratingLoader})
-      : _ratingLoader =
-            ratingLoader ?? ((query) => PlacesService().searchRating(query));
+      : _ratingLoader = ratingLoader ??
+            ((query) => PlaceLookupRepository.shared
+                .lookup(query, 'id,photos,rating,userRatingCount'));
   final Future<Map<String, dynamic>?> Function(String) _ratingLoader;
 
   final SharedLinkModel link;
@@ -79,11 +81,14 @@ class SharedLinkDetailViewModel extends ChangeNotifier {
     }
   }
 
+  final _photos = <String, PlacePhoto>{};
+  PlacePhoto? photoFor(SharedLinkModel place) => _photos[placeKey(place)];
+
   final _ratingQueued = <String>{};
   final _ratingQueue = <SharedLinkModel>[];
   int _ratingActive = 0;
 
-  // 실제로 생성된 카드만 요청하고 동시에 실행하는 검색은 두 개로 제한합니다.
+  // 실제로 화면에 보이는 카드만 요청하고 동시에 실행하는 검색은 두 개로 제한합니다.
   void requestRating(SharedLinkModel place) {
     if (_disposed ||
         _ratings.containsKey(placeKey(place)) ||
@@ -92,6 +97,13 @@ class SharedLinkDetailViewModel extends ChangeNotifier {
     }
     _ratingQueue.add(place);
     _drainRatings();
+  }
+
+  void cancelQueuedPreview(SharedLinkModel place) {
+    final key = placeKey(place);
+    final before = _ratingQueue.length;
+    _ratingQueue.removeWhere((item) => placeKey(item) == key);
+    if (_ratingQueue.length != before) _ratingQueued.remove(key);
   }
 
   void _drainRatings() {
@@ -112,9 +124,15 @@ class SharedLinkDetailViewModel extends ChangeNotifier {
     try {
       final result = await _ratingLoader('$title $address');
       final score = (result?['rating'] as num?)?.toDouble();
-      if (_disposed || score == null) return;
-      _ratings[placeKey(place)] =
-          (score: score, count: (result?['userRatingCount'] as num?)?.toInt());
+      if (_disposed) return;
+      final photos = PlaceLookupRepository.photos(result);
+      if (photos.isNotEmpty) _photos[placeKey(place)] = photos.first;
+      if (score != null) {
+        _ratings[placeKey(place)] = (
+          score: score,
+          count: (result?['userRatingCount'] as num?)?.toInt()
+        );
+      }
       _notify();
     } catch (_) {
       // 실패를 성공 캐시로 남기지 않고 다음 진입에서 재시도합니다.
