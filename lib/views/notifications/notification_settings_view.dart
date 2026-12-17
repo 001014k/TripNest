@@ -64,8 +64,8 @@ class NotificationSettingsView extends StatelessWidget {
                       else
                         _NotificationGroup(children: [
                           _NotificationTile(
-                              title: '새 마커 알림',
-                              subtitle: '친구가 마커를 공유했을 때',
+                              title: '새 장소 알림',
+                              subtitle: '친구가 장소를 공유했을 때',
                               icon: Icons.location_on_outlined,
                               value: vm.pushNewMarker,
                               onChanged: vm.pending.contains('new_marker')
