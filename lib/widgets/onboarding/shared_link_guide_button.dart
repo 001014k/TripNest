@@ -194,7 +194,7 @@ class _SharedLinkCoachState extends State<_SharedLinkCoach> {
                                 Text(
                                     _step == 0
                                         ? '인스타그램·Threads·블로그 글을\n붙여넣으면 장소를 찾아드려요.'
-                                        : '게시물의 공유 버튼을 누르고\nTripNest를 선택해보세요.',
+                                        : '게시물의 공유 버튼을 누르고\nTripNest를 선택해 보세요.',
                                     style: const TextStyle(
                                         fontSize: 15,
                                         height: 1.6,
