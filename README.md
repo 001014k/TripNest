@@ -54,25 +54,64 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/architecture-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/architecture-light.svg"><img src="./docs/readme/cards/architecture-dark.svg" width="100%" alt="구조: View, ViewModel, Service, 그리고 Supabase, Google Maps, Gemini, Firebase"></picture>
 </p>
 
-## 기술적 고민
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/head-challenges-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/head-challenges-light.svg"><img src="./docs/readme/cards/head-challenges-dark.svg" width="100%" alt="기술적 고민"></picture>
+</p>
 
-### 1. Firebase에서 Supabase로
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/challenge-1-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/challenge-1-light.svg"><img src="./docs/readme/cards/challenge-1-dark.svg" width="49%" alt="API 키를 서버로. 문제: Gemini·지도·날씨 키가 앱 안에 있으면 누구나 꺼내 쓸 수 있습니다. 해결: 로그인한 사용자의 요청만 서버 함수가 받아 허용된 주소로 대신 호출합니다. 결과: 사용자별 호출 제한 · Gemini 시간당 60회"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/challenge-2-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/challenge-2-light.svg"><img src="./docs/readme/cards/challenge-2-dark.svg" width="49%" alt="Firebase → Supabase. 문제: 리스트·장소·친구 관계가 늘면서 문서형 구조로는 일관성을 지키기 어려웠습니다. 해결: 관계형 테이블과 행 단위 권한으로 다시 설계하고, 여러 단계 변경은 DB 함수로 묶었습니다. 결과: 친구 삭제와 공동 리스트 해제를 한 트랜잭션으로"></picture>
+</p>
 
-- **문제:** 리스트, 마커, 친구처럼 서로 얽힌 데이터가 늘면서 문서형 구조로는 관계를 다루기 어려웠습니다.
-- **선택:** PostgreSQL 기반의 Supabase로 옮기고 관계를 테이블로 다시 설계했습니다.
-- **결과:** 여러 장소를 한 번에 저장하는 작업처럼 함께 성공해야 하는 변경을 DB 함수로 묶었습니다.
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/challenge-3-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/challenge-3-light.svg"><img src="./docs/readme/cards/challenge-3-dark.svg" width="49%" alt="글 속 장소 찾기. 문제: SNS와 블로그는 글 구조가 제각각이고, AI 분석은 느리고 비용이 듭니다. 해결: 플랫폼별로 본문을 읽어 Gemini가 장소명을 찾고, Places 검색으로 실제 위치를 확인합니다. 결과: 같은 게시물은 결과 재사용 · 동시 요청은 하나로"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/challenge-4-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/challenge-4-light.svg"><img src="./docs/readme/cards/challenge-4-dark.svg" width="49%" alt="AI 답변 지키기. 문제: 저장 중 앱이 꺼지거나 두 기기에서 같은 대화를 이어 쓰면 답변이 사라질 수 있었습니다. 해결: 기기에 먼저 기록하고 서버 저장이 확인되면 지웁니다. 대화마다 버전과 요청 ID를 검사합니다. 결과: 앱을 다시 열어도 복구 · 오래된 저장은 거절"></picture>
+</p>
 
-### 2. 링크 분석을 중복 없이 처리하기
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/challenge-5-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/challenge-5-light.svg"><img src="./docs/readme/cards/challenge-5-dark.svg" width="49%" alt="외부 API 호출 줄이기. 문제: 같은 장소의 사진과 상세 정보를 화면마다 따로 검색했습니다. 해결: 찾은 Place ID를 앱 전체가 함께 쓰고, 진행 중인 같은 요청은 하나로 합쳤습니다. 결과: 장소 상세 검색 첫 진입 2→1회 · 재진입 0회"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/challenge-6-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/challenge-6-light.svg"><img src="./docs/readme/cards/challenge-6-dark.svg" width="49%" alt="늦게 온 응답 막기. 문제: 목록을 빠르게 바꾸면 늦게 도착한 이전 응답이 지금 화면을 덮어썼습니다. 해결: 요청마다 번호를 붙이고, 가장 최근 요청의 응답만 화면에 반영합니다. 결과: 지도 마커·검색·경로가 섞이지 않음"></picture>
+</p>
 
-- **문제:** SNS 게시물 분석은 시간이 걸리고 호출마다 비용이 듭니다.
-- **선택:** 분석은 서버 함수에서 작업 단위로 실행하고, Instagram 결과는 계정과 게시물별로 저장했습니다.
-- **결과:** 같은 게시물을 다시 열면 저장된 결과를 쓰고, 동시에 들어온 요청은 하나로 합칩니다.
+<details>
+<summary><b>기술적 고민 자세히 보기</b></summary>
+<br>
 
-### 3. 사진이 많아도 깜빡이지 않는 목록
+### 1. API 키를 서버로
+- **문제:** Gemini, Google Places, 날씨 API 키가 앱에 들어 있으면 앱을 풀어 키를 꺼내 쓸 수 있습니다.
+- **해결:** Supabase Edge Function(`app-api`)이 로그인한 사용자의 요청만 받아 외부 API를 대신 호출합니다. 호출할 수 있는 주소와 요청 필드는 허용 목록으로 제한했습니다.
+- **결과:** 키는 서버에만 두고, 사용자별 호출 횟수와 동시 요청 수를 제한합니다. Gemini 호출의 토큰 사용량도 서버에서 기록해 앱에서 확인할 수 있습니다.
 
-- **문제:** 목록을 스크롤할 때마다 사진을 다시 불러와 화면이 깜빡였습니다.
-- **선택:** `cached_network_image`로 한 번 받은 사진을 기기에 보관했습니다.
-- **결과:** 스크롤할 때의 깜빡임을 없앴습니다.
+### 2. Firebase에서 Supabase로
+- **문제:** 리스트, 장소, 친구, 공동 편집자처럼 서로 얽힌 데이터가 늘면서 문서형 구조로는 관계와 일관성을 지키기 어려웠습니다.
+- **해결:** PostgreSQL 테이블과 행 단위 권한(RLS)으로 다시 설계하고, 여러 테이블을 함께 바꾸는 작업은 DB 함수(RPC)로 묶었습니다.
+- **결과:** 친구 삭제와 공동 리스트 해제, 친구 요청 수락이 중간에 실패해도 반쯤 처리된 상태로 남지 않습니다.
+
+### 3. 글 속 장소 찾기
+- **문제:** Instagram, Threads, 네이버 블로그, 티스토리는 글 구조가 제각각이고, AI 분석은 시간이 걸리고 호출마다 비용이 듭니다.
+- **해결:** 플랫폼별로 본문을 읽고 Gemini가 장소 이름을 찾으면, Google Places 검색으로 실제 위치를 확인합니다.
+- **결과:** 같은 게시물은 저장된 결과를 다시 쓰고, 동시에 들어온 같은 요청은 하나로 합칩니다. 지도나 검색 결과 주소처럼 원문이 아닌 링크는 분석하지 않습니다.
+
+### 4. AI 답변 지키기
+- **문제:** 답변을 저장하는 중에 앱이 꺼지거나, 두 기기에서 같은 대화를 이어 쓰면 답변이 사라지거나 서로 덮어쓸 수 있었습니다.
+- **해결:** 답변을 계정별로 기기(Hive)에 먼저 기록하고, 서버가 저장을 확인한 요청만 지웁니다. 서버는 대화마다 버전과 요청 ID를 검사합니다.
+- **결과:** 앱을 다시 열어도 저장되지 않은 답변을 복구할 수 있고, 같은 요청의 재시도는 한 번만 반영되며, 오래된 버전의 저장은 거절됩니다.
+
+### 5. 외부 API 호출 줄이기
+- **문제:** 같은 장소의 사진과 상세 정보를 홈, 리스트, 상세 화면이 각자 검색했습니다.
+- **해결:** 한 번 찾은 Place ID를 앱 전체에서 공유하고, 진행 중인 같은 요청은 하나로 합쳤습니다.
+- **결과:** 장소 상세에 처음 들어갈 때의 텍스트 검색이 2회에서 1회로, 다시 들어갈 때는 0회로 줄었습니다. (코드 경로 기준)
+
+### 6. 늦게 온 응답 막기
+- **문제:** 여행 리스트나 검색어를 빠르게 바꾸면, 늦게 도착한 이전 요청의 응답이 지금 화면을 덮어썼습니다.
+- **해결:** 요청마다 번호를 붙이고, 가장 최근 요청의 응답만 화면에 반영합니다.
+- **결과:** 지도 마커, 장소 검색, 경로 표시가 이전 결과와 섞이지 않습니다.
+
+</details>
+
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/verify-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/verify-light.svg"><img src="./docs/readme/cards/verify-dark.svg" width="100%" alt="검증: Flutter 테스트 314, 서버 SQL 테스트 16, Edge Function 5, DB 마이그레이션 29"></picture>
+</p>
 
 <details>
 <summary><b>폴더 구조와 테스트</b></summary>
