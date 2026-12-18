@@ -8,6 +8,18 @@
 </p>
 
 <p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/about-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/about-light.svg"><img src="./docs/readme/cards/about-dark.svg" width="100%" alt="TripNest는 어떤 앱인가요? SNS나 블로그에서 본 여행지를 지도 위에 모아, 친구와 함께 여행을 계획하는 앱입니다. 마음에 드는 게시물 링크를 공유하면 글 속 장소를 찾아 지도에 저장해 주고, 저장한 장소로 일정을 만들거나 AI에게 여행 코스를 추천받을 수 있습니다."></picture>
+</p>
+
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/audience-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/audience-light.svg"><img src="./docs/readme/cards/audience-dark.svg" width="100%" alt="누구를 위한 앱인가요? 인스타그램이나 블로그에서 본 맛집과 카페를 캡처만 해 두고 잊어버리는 사람 / 친구와 여행을 준비하며 장소 목록을 메신저로 주고받기 번거로운 사람 / 가고 싶은 곳은 많은데 어디부터 어떻게 돌아야 할지 정하기 어려운 사람"></picture>
+</p>
+
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/role-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/role-light.svg"><img src="./docs/readme/cards/role-dark.svg" width="100%" alt="맡은 범위: 1인 개발로 기획부터 출시 준비까지 직접 진행. 기획·디자인: 기능 설계, 화면 구성, 디자인 시스템 / 앱: Flutter(MVVM, Provider)로 iOS·Android 앱 개발 / 서버: Supabase DB 설계, 권한 정책, Edge Function / 외부 연동: Gemini, Google Maps·Places, 카카오·구글 로그인, 푸시 알림 / 배포: TestFlight 베타 배포"></picture>
+</p>
+
+<p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/head-screens-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/head-screens-light.svg"><img src="./docs/readme/cards/head-screens-dark.svg" width="100%" alt="앱 화면"></picture>
 </p>
 
