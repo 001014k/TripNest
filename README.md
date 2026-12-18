@@ -54,6 +54,22 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/architecture-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/architecture-light.svg"><img src="./docs/readme/cards/architecture-dark.svg" width="100%" alt="구조: View, ViewModel, Service, 그리고 Supabase, Google Maps, Gemini, Firebase"></picture>
 </p>
 
+<details>
+<summary><b>폴더 구조 보기</b></summary>
+<br>
+
+```text
+lib/
+├── views/        화면
+├── widgets/      공용 위젯
+├── viewmodels/   상태 관리 (Provider)
+├── services/     Supabase, 지도, AI 연동
+├── models/       데이터 모델
+└── design/       디자인 토큰
+```
+
+</details>
+
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/head-challenges-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/head-challenges-light.svg"><img src="./docs/readme/cards/head-challenges-dark.svg" width="100%" alt="기술적 고민"></picture>
 </p>
@@ -112,22 +128,5 @@
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/verify-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/verify-light.svg"><img src="./docs/readme/cards/verify-dark.svg" width="100%" alt="검증: Flutter 테스트 314, 서버 SQL 테스트 16, Edge Function 5, DB 마이그레이션 29"></picture>
 </p>
-
-<details>
-<summary><b>폴더 구조와 테스트</b></summary>
-<br>
-
-```text
-lib/
-├── views/        화면
-├── widgets/      공용 위젯
-├── viewmodels/   상태 관리 (Provider)
-├── services/     Supabase, 지도, AI 연동
-├── models/       데이터 모델
-└── design/       디자인 토큰
-test/             테스트 파일 44개
-```
-
-</details>
 
 피드백은 언제든 환영합니다. [이슈](https://github.com/001014k/TripNest/issues)로 남겨 주세요.
