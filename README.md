@@ -11,13 +11,13 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/head-screens-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/head-screens-light.svg"><img src="./docs/readme/cards/head-screens-dark.svg" width="100%" alt="앱 화면"></picture>
 </p>
 
-<!-- 앱 화면: src 주소만 새 스크린샷으로 바꾸면 됩니다. -->
+<!-- 앱 화면: docs/readme/screens 의 이미지를 같은 이름으로 바꾸면 됩니다. -->
 <table align="center">
 <tr>
-<td align="center" width="25%"><img src="https://github.com/user-attachments/assets/43f10e13-c8e1-42fd-84ce-ce7a0d53fd79" alt="홈 화면"><br><b>홈</b></td>
-<td align="center" width="25%"><img src="https://github.com/user-attachments/assets/103d1964-0977-430f-a5cc-744f1fe9255e" alt="지도 화면"><br><b>지도</b></td>
-<td align="center" width="25%"><img src="https://github.com/user-attachments/assets/75a5381c-a821-4f6e-99ff-d4be42e3c267" alt="공유한 링크 화면"><br><b>공유한 링크</b></td>
-<td align="center" width="25%"><img src="https://github.com/user-attachments/assets/7f7cc537-7751-47f2-965f-ca903669aea1" alt="길찾기 화면"><br><b>길찾기</b></td>
+<td align="center" width="25%"><img src="./docs/readme/screens/home.png" alt="홈 화면"><br><b>홈</b></td>
+<td align="center" width="25%"><img src="./docs/readme/screens/map.png" alt="지도 화면"><br><b>지도</b></td>
+<td align="center" width="25%"><img src="./docs/readme/screens/links.png" alt="공유 링크 화면"><br><b>공유 링크</b></td>
+<td align="center" width="25%"><img src="./docs/readme/screens/navigation.png" alt="길찾기 화면"><br><b>길찾기</b></td>
 </tr>
 </table>
 
