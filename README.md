@@ -11,12 +11,18 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/head-screens-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/head-screens-light.svg"><img src="./docs/readme/cards/head-screens-dark.svg" width="100%" alt="앱 화면"></picture>
 </p>
 
-<!-- 앱 화면: docs/readme/screens 의 이미지를 같은 이름으로 바꾸면 됩니다. -->
+<!-- 앱 화면: 준비 중 자리(soon-*)는 스크린샷을 찍으면 img 태그로 바꾸면 됩니다. -->
 <table align="center">
 <tr>
 <td align="center" width="25%"><img src="./docs/readme/screens/home.png" alt="홈 화면"><br><b>홈</b></td>
 <td align="center" width="25%"><img src="./docs/readme/screens/map.png" alt="지도 화면"><br><b>지도</b></td>
 <td align="center" width="25%"><img src="./docs/readme/screens/links.png" alt="공유 링크 화면"><br><b>공유 링크</b></td>
+<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/soon-1-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/soon-1-light.svg"><img src="./docs/readme/cards/soon-1-dark.svg" alt="링크 상세 화면 준비 중"></picture><br><b>링크 상세</b></td>
+</tr>
+<tr>
+<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/soon-2-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/soon-2-light.svg"><img src="./docs/readme/cards/soon-2-dark.svg" alt="AI 플래너 화면 준비 중"></picture><br><b>AI 플래너</b></td>
+<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/soon-3-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/soon-3-light.svg"><img src="./docs/readme/cards/soon-3-dark.svg" alt="일정 화면 준비 중"></picture><br><b>일정</b></td>
+<td align="center" width="25%"><img src="./docs/readme/screens/stories.png" alt="여행 이야기 화면"><br><b>여행 이야기</b></td>
 <td align="center" width="25%"><img src="./docs/readme/screens/navigation.png" alt="길찾기 화면"><br><b>길찾기</b></td>
 </tr>
 </table>
