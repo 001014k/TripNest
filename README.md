@@ -35,64 +35,18 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/architecture-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/architecture-light.svg"><img src="./docs/readme/cards/architecture-dark.svg" width="100%" alt="구조: View, ViewModel, Service, 그리고 Supabase, Google Maps, Gemini, Firebase"></picture>
 </p>
 
-<details>
-<summary><b>폴더 구조 보기</b></summary>
-<br>
-
-```text
-lib/
-├── views/        화면
-├── widgets/      공용 위젯
-├── viewmodels/   상태 관리 (Provider)
-├── services/     Supabase, 지도, AI 연동
-├── models/       데이터 모델
-└── design/       디자인 토큰
-```
-
-</details>
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/techstack-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/techstack-light.svg"><img src="./docs/readme/cards/techstack-dark.svg" width="100%" alt="기술 스택: 앱 Flutter, Dart, Provider, Hive / 서버 Supabase, PostgreSQL, Edge Functions, TypeScript, Firebase / 지도·AI Google Maps, Places API, Gemini / 로그인·배포 Kakao Login, Google Login, Fastlane, TestFlight"></picture>
+</p>
 
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/section-challenges-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/section-challenges-light.svg"><img src="./docs/readme/cards/section-challenges-dark.svg" width="100%" alt="기술적 고민: API 키를 서버로, Firebase → Supabase, 글 속 장소 찾기, AI 답변 지키기, 외부 API 호출 줄이기, 늦게 온 응답 막기"></picture>
 </p>
 
-<details>
-<summary><b>기술적 고민 자세히 보기</b></summary>
-<br>
-
-### 1. API 키를 서버로
-- **문제:** Gemini, Google Places, 날씨 API 키가 앱에 들어 있으면 앱을 풀어 키를 꺼내 쓸 수 있습니다.
-- **해결:** Supabase Edge Function(`app-api`)이 로그인한 사용자의 요청만 받아 외부 API를 대신 호출합니다. 호출할 수 있는 주소와 요청 필드는 허용 목록으로 제한했습니다.
-- **결과:** 키는 서버에만 두고, 사용자별 호출 횟수와 동시 요청 수를 제한합니다. Gemini 호출의 토큰 사용량도 서버에서 기록해 앱에서 확인할 수 있습니다.
-
-### 2. Firebase에서 Supabase로
-- **문제:** 리스트, 장소, 친구, 공동 편집자처럼 서로 얽힌 데이터가 늘면서 문서형 구조로는 관계와 일관성을 지키기 어려웠습니다.
-- **해결:** PostgreSQL 테이블과 행 단위 권한(RLS)으로 다시 설계하고, 여러 테이블을 함께 바꾸는 작업은 DB 함수(RPC)로 묶었습니다.
-- **결과:** 친구 삭제와 공동 리스트 해제, 친구 요청 수락이 중간에 실패해도 반쯤 처리된 상태로 남지 않습니다.
-
-### 3. 글 속 장소 찾기
-- **문제:** Instagram, Threads, 네이버 블로그, 티스토리는 글 구조가 제각각이고, AI 분석은 시간이 걸리고 호출마다 비용이 듭니다.
-- **해결:** 플랫폼별로 본문을 읽고 Gemini가 장소 이름을 찾으면, Google Places 검색으로 실제 위치를 확인합니다.
-- **결과:** 같은 게시물은 저장된 결과를 다시 쓰고, 동시에 들어온 같은 요청은 하나로 합칩니다. 지도나 검색 결과 주소처럼 원문이 아닌 링크는 분석하지 않습니다.
-
-### 4. AI 답변 지키기
-- **문제:** 답변을 저장하는 중에 앱이 꺼지거나, 두 기기에서 같은 대화를 이어 쓰면 답변이 사라지거나 서로 덮어쓸 수 있었습니다.
-- **해결:** 답변을 계정별로 기기(Hive)에 먼저 기록하고, 서버가 저장을 확인한 요청만 지웁니다. 서버는 대화마다 버전과 요청 ID를 검사합니다.
-- **결과:** 앱을 다시 열어도 저장되지 않은 답변을 복구할 수 있고, 같은 요청의 재시도는 한 번만 반영되며, 오래된 버전의 저장은 거절됩니다.
-
-### 5. 외부 API 호출 줄이기
-- **문제:** 같은 장소의 사진과 상세 정보를 홈, 리스트, 상세 화면이 각자 검색했습니다.
-- **해결:** 한 번 찾은 Place ID를 앱 전체에서 공유하고, 진행 중인 같은 요청은 하나로 합쳤습니다.
-- **결과:** 장소 상세에 처음 들어갈 때의 텍스트 검색이 2회에서 1회로, 다시 들어갈 때는 0회로 줄었습니다. (코드 경로 기준)
-
-### 6. 늦게 온 응답 막기
-- **문제:** 여행 리스트나 검색어를 빠르게 바꾸면, 늦게 도착한 이전 요청의 응답이 지금 화면을 덮어썼습니다.
-- **해결:** 요청마다 번호를 붙이고, 가장 최근 요청의 응답만 화면에 반영합니다.
-- **결과:** 지도 마커, 장소 검색, 경로 표시가 이전 결과와 섞이지 않습니다.
-
-</details>
-
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/verify-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/verify-light.svg"><img src="./docs/readme/cards/verify-dark.svg" width="100%" alt="검증: Flutter 테스트 314, 서버 SQL 테스트 16, Edge Function 5, DB 마이그레이션 29"></picture>
 </p>
 
-피드백은 언제든 환영합니다. [이슈](https://github.com/001014k/TripNest/issues)로 남겨 주세요.
+<p align="center">
+<a href="https://github.com/001014k/TripNest/issues"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/feedback-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/feedback-light.svg"><img src="./docs/readme/cards/feedback-dark.svg" width="100%" alt="피드백은 언제든 환영합니다. GitHub 이슈로 남겨 주세요."></picture></a>
+</p>
