@@ -20,42 +20,11 @@
 </p>
 
 <p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/head-screens-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/head-screens-light.svg"><img src="./docs/readme/cards/head-screens-dark.svg" width="100%" alt="앱 화면"></picture>
-</p>
-
-<!-- 앱 화면: 준비 중 자리(soon-*)는 스크린샷을 찍으면 img 태그로 바꾸면 됩니다. -->
-<table align="center">
-<tr>
-<td align="center" width="25%"><img src="./docs/readme/screens/home.png" alt="홈 화면"><br><b>홈</b></td>
-<td align="center" width="25%"><img src="./docs/readme/screens/map.png" alt="지도 화면"><br><b>지도</b></td>
-<td align="center" width="25%"><img src="./docs/readme/screens/links.png" alt="공유 링크 화면"><br><b>공유 링크</b></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/soon-1-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/soon-1-light.svg"><img src="./docs/readme/cards/soon-1-dark.svg" alt="링크 상세 화면 준비 중"></picture><br><b>링크 상세</b></td>
-</tr>
-<tr>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/soon-2-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/soon-2-light.svg"><img src="./docs/readme/cards/soon-2-dark.svg" alt="AI 플래너 화면 준비 중"></picture><br><b>AI 플래너</b></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/soon-3-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/soon-3-light.svg"><img src="./docs/readme/cards/soon-3-dark.svg" alt="일정 화면 준비 중"></picture><br><b>일정</b></td>
-<td align="center" width="25%"><img src="./docs/readme/screens/stories.png" alt="여행 이야기 화면"><br><b>여행 이야기</b></td>
-<td align="center" width="25%"><img src="./docs/readme/screens/navigation.png" alt="길찾기 화면"><br><b>길찾기</b></td>
-</tr>
-</table>
-
-<p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/head-features-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/head-features-light.svg"><img src="./docs/readme/cards/head-features-dark.svg" width="100%" alt="주요 기능"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/section-screens-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/section-screens-light.svg"><img src="./docs/readme/cards/section-screens-dark.svg" width="100%" alt="앱 화면: 홈, 지도, 공유 링크, 링크 상세(준비 중), AI 플래너(준비 중), 일정(준비 중), 여행 이야기, 길찾기"></picture>
 </p>
 
 <p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/feature-1-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/feature-1-light.svg"><img src="./docs/readme/cards/feature-1-dark.svg" width="49%" alt="장소 저장: 장소를 검색해 사진, 메모, 키워드와 함께 지도에 남겨요"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/feature-2-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/feature-2-light.svg"><img src="./docs/readme/cards/feature-2-dark.svg" width="49%" alt="링크에서 장소 추출: SNS 게시물 링크를 공유하면 글 속 장소를 찾아 줘요"></picture>
-</p>
-
-<p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/feature-3-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/feature-3-light.svg"><img src="./docs/readme/cards/feature-3-dark.svg" width="49%" alt="AI 여행 플래너: 지역과 테마를 고르면 Gemini가 여행 장소를 추천해요"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/feature-4-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/feature-4-light.svg"><img src="./docs/readme/cards/feature-4-dark.svg" width="49%" alt="함께 쓰는 리스트: 친구를 초대하고 보기, 편집 권한을 나눠 관리해요"></picture>
-</p>
-
-<p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/feature-5-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/feature-5-light.svg"><img src="./docs/readme/cards/feature-5-dark.svg" width="49%" alt="여행 이야기: 다녀온 곳을 글과 사진으로 나누고 마음에 들면 저장해요"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/feature-6-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/feature-6-light.svg"><img src="./docs/readme/cards/feature-6-dark.svg" width="49%" alt="바로 길찾기: 구글맵, 카카오맵, 네이버맵, 티맵 중 골라서 이동해요"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/section-features-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/section-features-light.svg"><img src="./docs/readme/cards/section-features-dark.svg" width="100%" alt="주요 기능: 장소 저장: 장소를 검색해 사진, 메모, 키워드와 함께 지도에 남겨요 / 링크에서 장소 추출: SNS 게시물 링크를 공유하면 글 속 장소를 찾아 줘요 / AI 여행 플래너: 지역과 테마를 고르면 Gemini가 여행 장소를 추천해요 / 함께 쓰는 리스트: 친구를 초대하고 보기, 편집 권한을 나눠 관리해요 / 여행 이야기: 다녀온 곳을 글과 사진으로 나누고 마음에 들면 저장해요 / 바로 길찾기: 구글맵, 카카오맵, 네이버맵, 티맵 중 골라서 이동해요"></picture>
 </p>
 
 <p align="center">
@@ -83,22 +52,7 @@ lib/
 </details>
 
 <p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/head-challenges-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/head-challenges-light.svg"><img src="./docs/readme/cards/head-challenges-dark.svg" width="100%" alt="기술적 고민"></picture>
-</p>
-
-<p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/challenge-1-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/challenge-1-light.svg"><img src="./docs/readme/cards/challenge-1-dark.svg" width="49%" alt="API 키를 서버로. 문제: Gemini·지도·날씨 키가 앱 안에 있으면 누구나 꺼내 쓸 수 있습니다. 해결: 로그인한 사용자의 요청만 서버 함수가 받아 허용된 주소로 대신 호출합니다. 결과: 사용자별 호출 제한 · Gemini 시간당 60회"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/challenge-2-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/challenge-2-light.svg"><img src="./docs/readme/cards/challenge-2-dark.svg" width="49%" alt="Firebase → Supabase. 문제: 리스트·장소·친구 관계가 늘면서 문서형 구조로는 일관성을 지키기 어려웠습니다. 해결: 관계형 테이블과 행 단위 권한으로 다시 설계하고, 여러 단계 변경은 DB 함수로 묶었습니다. 결과: 친구 삭제와 공동 리스트 해제를 한 트랜잭션으로"></picture>
-</p>
-
-<p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/challenge-3-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/challenge-3-light.svg"><img src="./docs/readme/cards/challenge-3-dark.svg" width="49%" alt="글 속 장소 찾기. 문제: SNS와 블로그는 글 구조가 제각각이고, AI 분석은 느리고 비용이 듭니다. 해결: 플랫폼별로 본문을 읽어 Gemini가 장소명을 찾고, Places 검색으로 실제 위치를 확인합니다. 결과: 같은 게시물은 결과 재사용 · 동시 요청은 하나로"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/challenge-4-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/challenge-4-light.svg"><img src="./docs/readme/cards/challenge-4-dark.svg" width="49%" alt="AI 답변 지키기. 문제: 저장 중 앱이 꺼지거나 두 기기에서 같은 대화를 이어 쓰면 답변이 사라질 수 있었습니다. 해결: 기기에 먼저 기록하고 서버 저장이 확인되면 지웁니다. 대화마다 버전과 요청 ID를 검사합니다. 결과: 앱을 다시 열어도 복구 · 오래된 저장은 거절"></picture>
-</p>
-
-<p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/challenge-5-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/challenge-5-light.svg"><img src="./docs/readme/cards/challenge-5-dark.svg" width="49%" alt="외부 API 호출 줄이기. 문제: 같은 장소의 사진과 상세 정보를 화면마다 따로 검색했습니다. 해결: 찾은 Place ID를 앱 전체가 함께 쓰고, 진행 중인 같은 요청은 하나로 합쳤습니다. 결과: 장소 상세 검색 첫 진입 2→1회 · 재진입 0회"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/challenge-6-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/challenge-6-light.svg"><img src="./docs/readme/cards/challenge-6-dark.svg" width="49%" alt="늦게 온 응답 막기. 문제: 목록을 빠르게 바꾸면 늦게 도착한 이전 응답이 지금 화면을 덮어썼습니다. 해결: 요청마다 번호를 붙이고, 가장 최근 요청의 응답만 화면에 반영합니다. 결과: 지도 마커·검색·경로가 섞이지 않음"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme/cards/section-challenges-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./docs/readme/cards/section-challenges-light.svg"><img src="./docs/readme/cards/section-challenges-dark.svg" width="100%" alt="기술적 고민: API 키를 서버로, Firebase → Supabase, 글 속 장소 찾기, AI 답변 지키기, 외부 API 호출 줄이기, 늦게 온 응답 막기"></picture>
 </p>
 
 <details>
