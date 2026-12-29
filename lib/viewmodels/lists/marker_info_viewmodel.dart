@@ -1,8 +1,10 @@
-import '../../services/infrastructure/paged_rows.dart';
+import 'dart:async';
 import '../../services/lists/list_access_service.dart';
+import '../../services/lists/list_bookmark_service.dart';
 import '../../services/notifications/notification_service.dart';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show PostgresChangeEvent, RealtimeChannel, SupabaseClient;
 import '../../models/markers/marker_model.dart';
 
 class MarkerInfoViewModel extends ChangeNotifier {
@@ -18,7 +20,31 @@ class MarkerInfoViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _revision++;
+    _reloadTimer?.cancel();
+    final channel = _channel;
+    if (channel != null) _service.stopWatching(channel);
     super.dispose();
+  }
+
+  RealtimeChannel? _channel;
+  Timer? _reloadTimer;
+
+  /// 현재 화면에 표시 중인 list_bookmarks 행 ID. 삭제 이벤트는 필터를 쓸 수 없어
+  /// 기본키만 오므로, 이 목록과 비교해 이 리스트의 변경인지 판단합니다.
+  final Set<String> _bookmarkIds = {};
+
+  /// 다른 사람이 장소를 지우거나(장소 삭제 시 북마크 연쇄 삭제 포함) 추가·수정하면
+  /// 열려 있는 리스트도 곧바로 갱신해 삭제된 장소가 보이지 않게 합니다.
+  void _listenForChanges() {
+    _channel = _service.watchBookmarks(
+        'list-bookmarks-$listId-${identityHashCode(this)}', (payload) {
+      final related = payload.eventType == PostgresChangeEvent.delete
+          ? _bookmarkIds.contains(payload.oldRecord['id']?.toString())
+          : payload.newRecord['list_id']?.toString() == listId;
+      if (!related || _disposed) return;
+      _reloadTimer?.cancel();
+      _reloadTimer = Timer(const Duration(milliseconds: 300), loadMarkers);
+    });
   }
 
   final String listId;
@@ -29,7 +55,7 @@ class MarkerInfoViewModel extends ChangeNotifier {
   bool get canEditPlaces => isOwner || role == 'editor';
   String? error;
 
-  final SupabaseClient supabase;
+  final ListBookmarkService _service;
   final Future<String?> Function(String) _loadRole;
   final Future<void> Function(String, String) _notifyUpdate;
   MarkerInfoViewModel(
@@ -37,13 +63,17 @@ class MarkerInfoViewModel extends ChangeNotifier {
       SupabaseClient? client,
       Future<String?> Function(String)? loadRole,
       Future<void> Function(String, String)? notifyUpdate,
-      bool autoLoad = true})
-      : supabase = client ?? Supabase.instance.client,
-        _loadRole = loadRole ?? ListAccessService.role,
+      bool autoLoad = true,
+      bool? realtime,
+      ListBookmarkService? service})
+      : _service = service ?? ListBookmarkService(client: client),
+        _loadRole = loadRole ?? ListAccessService(client: client).role,
         _notifyUpdate = notifyUpdate ??
             ((id, change) =>
                 NotificationService().notifyListUpdated(id, change)) {
     if (autoLoad) loadMarkers();
+    // 테스트처럼 클라이언트를 주입한 경우에는 기본적으로 실시간 연결을 열지 않습니다.
+    if (realtime ?? client == null) _listenForChanges();
   }
 
   Future<void> loadMarkers() async {
@@ -58,17 +88,16 @@ class MarkerInfoViewModel extends ChangeNotifier {
       if (_disposed || revision != _revision) return;
       role = nextRole;
       // 1️⃣ 리스트 내 마커 목록 조회
-      final listBookmarksData = await loadRowsById(
-          () => supabase
-              .from('list_bookmarks')
-              .select('id, marker_id, sort_order')
-              .eq('list_id', listId),
+      final listBookmarksData = await _service.fetchBookmarks(listId,
           isCancelled: () => _disposed || revision != _revision);
       if (_disposed || revision != _revision) return;
       listBookmarksData.sort((a, b) => ((a['sort_order'] as num?) ?? 0)
           .compareTo((b['sort_order'] as num?) ?? 0));
+      _bookmarkIds
+        ..clear()
+        ..addAll(listBookmarksData.map((row) => row['id'].toString()));
 
-      final markerIds = (listBookmarksData as List)
+      final markerIds = listBookmarksData
           .map<String>((e) => e['marker_id'] as String)
           .toList();
 
@@ -80,19 +109,12 @@ class MarkerInfoViewModel extends ChangeNotifier {
       }
 
       // 2️⃣ marker_id 기준으로 모든 마커 정보 조회 (user_id 조건 제거)
-      final userMarkersData = <Map<String, dynamic>>[];
-      for (var offset = 0; offset < markerIds.length; offset += 100) {
-        if (_disposed || revision != _revision) return;
-        userMarkersData.addAll(await supabase
-            .from('user_markers')
-            .select('id, title, address, keyword, lat, lng, marker_image_path')
-            .inFilter('id', markerIds.skip(offset).take(100).toList()));
-      }
+      final userMarkersData = await _service.fetchMarkers(markerIds,
+          isCancelled: () => _disposed || revision != _revision);
       if (_disposed || revision != _revision) return;
       // 3️⃣ 마커 id 기준으로 맵 생성
       final Map<String, Map<String, dynamic>> userMarkersMap = {
-        for (var item in (userMarkersData as List))
-          item['id'] as String: item as Map<String, dynamic>
+        for (final item in userMarkersData) item['id'] as String: item
       };
 
       // 4️⃣ MarkerModel 리스트 생성
@@ -131,25 +153,21 @@ class MarkerInfoViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> deleteMarker(String markerId) async {
-    final user = supabase.auth.currentUser;
-    if (user == null) return;
+  /// 리스트에서 장소를 뺍니다. 성공하면 되돌리기에 쓸 삭제된 행을 돌려줘요.
+  Future<List<Map<String, dynamic>>?> deleteMarker(String markerId) async {
+    if (_service.currentUserId == null) return null;
     if (!const ['owner', 'editor'].contains(await _loadRole(listId))) {
       error = '게스트는 장소를 추가하거나 삭제할 수 없어요.';
       notifyListeners();
-      return;
+      return null;
     }
 
-    if (_disposed || !_deleting.add(markerId)) return;
+    if (_disposed || !_deleting.add(markerId)) return null;
     ++_revision;
     isLoading = false;
     try {
-      final response = await supabase
-          .from('list_bookmarks')
-          .delete()
-          .eq('marker_id', markerId)
-          .eq('list_id', listId)
-          .select(); // 삭제된 레코드 반환 요청
+      // 삭제된 행을 돌려받아 되돌리기에 씁니다.
+      final response = await _service.removeMarker(listId, markerId);
 
       debugPrint('삭제 결과: $response');
 
@@ -167,20 +185,40 @@ class MarkerInfoViewModel extends ChangeNotifier {
       await loadMarkers();
 
       notifyListeners();
+      return response;
     } catch (e) {
       debugPrint('삭제 중 예외 발생: $e');
       _deleting.remove(markerId);
       if (!_disposed) await loadMarkers();
       error = '장소를 삭제하지 못했어요. 다시 시도해 주세요.';
       notifyListeners();
+      return null;
     } finally {
       _deleting.remove(markerId);
     }
   }
 
+  /// 스낵바의 "되돌리기"로 방금 뺀 장소를 같은 순서로 다시 넣습니다.
+  Future<bool> restoreMarker(List<Map<String, dynamic>> rows) async {
+    if (_disposed || rows.isEmpty) return false;
+    try {
+      await _service.restore(rows);
+      for (final r in rows) {
+        _deleted.remove(r['marker_id']?.toString());
+      }
+      ++_revision;
+      await _notifyUpdate(listId, 'added');
+      await loadMarkers();
+      return true;
+    } catch (e) {
+      debugPrint('되돌리기 실패: $e');
+      if (!_disposed) await loadMarkers();
+      return false;
+    }
+  }
+
   Future<Map<String, String>> fetchMarkerDetail(String markerId) async {
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user == null) {
+    if (_service.currentUserId == null) {
       return {
         'title': '제목 없음',
         'address': '주소 없음',
@@ -189,11 +227,7 @@ class MarkerInfoViewModel extends ChangeNotifier {
     }
 
     try {
-      final data = await Supabase.instance.client
-          .from('user_markers')
-          .select('title, address, keyword')
-          .eq('id', markerId)
-          .maybeSingle();
+      final data = await _service.fetchMarkerSummary(markerId);
 
       return {
         'title': data?['title'] ?? '제목 없음',
