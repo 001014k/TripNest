@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../design/app_springs.dart';
 import '../../models/onboarding/feature_guide.dart';
 
 /// 로컬 전용 예시로, 프로바이더·서비스·API 호출이나 권한 요청을 사용하지 않습니다.
@@ -12,11 +13,12 @@ class FeatureGuideExample extends StatefulWidget {
           {bool last = true, bool canTry = false}) =>
       showModalBottomSheet<String>(
           context: context,
+          sheetAnimationStyle: AppSpring.sheetStyle(context),
           isScrollControlled: true,
           useSafeArea: true,
           backgroundColor: Colors.white,
           shape: const RoundedRectangleBorder(
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
           builder: (_) =>
               FeatureGuideExample(guide: guide, last: last, canTry: canTry));
 
@@ -61,7 +63,7 @@ class _FeatureGuideExampleState extends State<FeatureGuideExample> {
                   trailing: const Icon(Icons.drag_handle))),
           OutlinedButton(
               onPressed: () => setState(() => step = 1),
-              child: const Text('번호 마커로 보기')),
+              child: const Text('번호 핀으로 보기')),
           if (step == 1)
             card(Column(children: [
               const Icon(Icons.route, size: 40),
@@ -99,7 +101,7 @@ class _FeatureGuideExampleState extends State<FeatureGuideExample> {
           const SizedBox(height: 12),
           if (markerVisible)
             Icon(saved ? Icons.bookmark : Icons.location_on_outlined, size: 52),
-          if (!markerVisible) const Text('미저장 임시 마커가 사라졌어요.'),
+          if (!markerVisible) const Text('저장하지 않은 임시 핀이 사라졌어요.'),
           if (sheetOpen) ...[
             const Text('골목 속 작은 카페'),
             TextButton(
@@ -110,9 +112,9 @@ class _FeatureGuideExampleState extends State<FeatureGuideExample> {
                       sheetOpen = false;
                       markerVisible = saved;
                     }),
-                child: const Text('장소 하단창 닫기')),
+                child: const Text('장소 카드 닫기')),
           ] else ...[
-            if (saved) const Text('저장한 장소는 하단창을 닫아도 남아요.'),
+            if (saved) const Text('저장한 장소는 장소 카드를 닫아도 남아요.'),
             TextButton(
                 onPressed: () => setState(() {
                       sheetOpen = true;
