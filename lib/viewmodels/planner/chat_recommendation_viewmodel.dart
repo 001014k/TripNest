@@ -7,7 +7,8 @@ import '../../services/ai/trip_history_repository.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart'; // 위치 정보 사용 시 필요
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show PostgrestException, Supabase, SupabaseClient;
 import '../../services/ai/gemini_service.dart';
 import '../../services/places/places_service.dart';
 
@@ -19,6 +20,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
   SupabaseClient get _db => _client ?? Supabase.instance.client;
 
   late final _tripRepository = TripHistoryRepository(_db);
+  String? get _currentUserId => _tripRepository.currentUserId;
   TripHistoryController? _tripHistory;
   TripHistoryController get tripHistory =>
       _tripHistory ??= TripHistoryController(
@@ -40,7 +42,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
   bool saveConflict = false;
   List<Map<String, dynamic>> _recoveredDrafts = [];
   List<Map<String, dynamic>> get recoveredDrafts => _recoveredDrafts
-      .where((draft) => draft['owner'] == _db.auth.currentUser?.id)
+      .where((draft) => draft['owner'] == _currentUserId)
       .toList(growable: false);
   String? recoveryError;
   String? saveError;
@@ -55,7 +57,8 @@ class ChatRecommendationViewModel extends ChangeNotifier {
         'theme' || 'nearby' || 'companion' => '여행',
         _ => '기타',
       };
-  List<Map<String, dynamic>> get usageHistory => _geminiService.recommendationUsageHistory;
+  List<Map<String, dynamic>> get usageHistory =>
+      _geminiService.recommendationUsageHistory;
 
   void _resetAiSession() {
     _requestVersion++;
@@ -120,8 +123,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
 
   // 초기화 시 호출하거나 사용자가 진입할 때 호출
   Future<void> loadRecentRecommendations() async {
-    final user = _db.auth.currentUser;
-    if (user == null) return;
+    if (_currentUserId == null) return;
 
     try {
       final response =
@@ -140,7 +142,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
     _resetAiSession();
     _usageMenu = 'history';
     _sessionId = record['id'].toString();
-    _sessionOwner = _db.auth.currentUser?.id;
+    _sessionOwner = _currentUserId;
     _sessionRevision = (record['revision'] as num?)?.toInt() ?? 1;
     _restoredCategory = record['category']?.toString() ?? '기타';
     // 1. 화면 초기화 (Stage 1 -> Stage 2 전환 준비)
@@ -393,7 +395,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
 
   Future<void> _saveRecommendation(
       String title, List<Map<String, dynamic>> places) async {
-    final owner = _db.auth.currentUser?.id;
+    final owner = _currentUserId;
     if (owner == null || owner != _sessionOwner) return;
     _pendingOwner = owner;
     final successfulMessages =
@@ -426,7 +428,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
 
   String _restoredCategory = '기타';
   Future<void> loadPendingDrafts() async {
-    final owner = _db.auth.currentUser?.id;
+    final owner = _currentUserId;
     if (owner == null) return;
     try {
       for (final entry in _cleanupPending.entries.toList()) {
@@ -438,11 +440,11 @@ class ChatRecommendationViewModel extends ChangeNotifier {
         _cleanupPending.remove(entry.key);
       }
       final drafts = await _draftStore.list(owner);
-      if (_disposed || _db.auth.currentUser?.id != owner) return;
+      if (_disposed || _currentUserId != owner) return;
       _recoveredDrafts = drafts;
       recoveryError = null;
     } catch (_) {
-      if (!_disposed && _db.auth.currentUser?.id == owner) {
+      if (!_disposed && _currentUserId == owner) {
         recoveryError = _cleanupPending.isNotEmpty
             ? '서버 저장은 완료됐어요. 기기의 임시 기록 정리를 다시 시도해 주세요.'
             : '기기의 미저장 기록을 확인하지 못했어요.';
@@ -452,7 +454,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
   }
 
   Future<void> restoreDraft(Map<String, dynamic> draft) async {
-    if (saving || isLoading || draft['owner'] != _db.auth.currentUser?.id) {
+    if (saving || isLoading || draft['owner'] != _currentUserId) {
       return;
     }
     final payload = Map<String, dynamic>.from(draft['payload'] as Map);
@@ -471,9 +473,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
 
   Future<void> showLatestConflict() async {
     final payload = _pendingSave;
-    if (payload == null ||
-        !saveConflict ||
-        _pendingOwner != _db.auth.currentUser?.id) {
+    if (payload == null || !saveConflict || _pendingOwner != _currentUserId) {
       return;
     }
     final version = _requestVersion;
@@ -495,7 +495,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
     final owner = _pendingOwner;
     if (previous == null ||
         owner == null ||
-        owner != _db.auth.currentUser?.id ||
+        owner != _currentUserId ||
         saving ||
         !saveConflict) {
       return;
@@ -527,7 +527,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
     final owner = _pendingOwner;
     if (original == null ||
         owner == null ||
-        owner != _db.auth.currentUser?.id ||
+        owner != _currentUserId ||
         saving) {
       return;
     }
@@ -549,29 +549,23 @@ class ChatRecommendationViewModel extends ChangeNotifier {
       } catch (_) {
         // 임시 저장에 실패해도 아래 클라우드 저장을 계속 진행합니다.
       }
-      if (_disposed ||
-          version != _requestVersion ||
-          owner != _db.auth.currentUser?.id) {
+      if (_disposed || version != _requestVersion || owner != _currentUserId) {
         return;
       }
-      final result = await _db.rpc('save_trip_session_v2', params: payload);
+      final result = await _tripRepository.saveSession(payload);
       final savedRevision = (result['revision'] as num).toInt();
       serverSaved = true;
-      if (!_disposed &&
-          version == _requestVersion &&
-          owner == _db.auth.currentUser?.id) {
+      if (!_disposed && version == _requestVersion && owner == _currentUserId) {
         recoveryError = null;
         _sessionRevision = savedRevision;
         _pendingSave = null;
       }
       // 다른 화면으로 이동했더라도 확인된 쓰기만 임시 저장에서 제거합니다.
       await _cleanupSavedDraft(owner, payload);
-      if (!_disposed && owner == _db.auth.currentUser?.id) {
+      if (!_disposed && owner == _currentUserId) {
         await loadPendingDrafts();
       }
-      if (_disposed ||
-          version != _requestVersion ||
-          owner != _db.auth.currentUser?.id) {
+      if (_disposed || version != _requestVersion || owner != _currentUserId) {
         return;
       }
       _sessionRevision = savedRevision;
@@ -582,9 +576,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
         await _tripHistory!.refresh(since: _tripHistory!.since);
       }
     } catch (error) {
-      if (!_disposed &&
-          version == _requestVersion &&
-          owner == _db.auth.currentUser?.id) {
+      if (!_disposed && version == _requestVersion && owner == _currentUserId) {
         if (serverSaved) {
           recoveryError = '서버 저장은 완료됐어요. 기록 목록을 다시 불러와주세요.';
           return;
@@ -618,8 +610,8 @@ class ChatRecommendationViewModel extends ChangeNotifier {
   Future<void> sendMessage(String userInput,
       {bool isNearbySearch = false}) async {
     if (userInput.trim().isEmpty || isLoading || saving) return;
-    _sessionOwner ??= _db.auth.currentUser?.id;
-    if (_sessionOwner != _db.auth.currentUser?.id) return;
+    _sessionOwner ??= _currentUserId;
+    if (_sessionOwner != _currentUserId) return;
     final requestVersion = _requestVersion;
     if (_pendingSave != null) {
       if (!await prepareNextMessage() ||
@@ -682,17 +674,12 @@ class ChatRecommendationViewModel extends ChangeNotifier {
       for (var i = userIndex; i >= 0 && i < messages.length; i++) {
         messages[i]['failed'] = 'true';
       }
-      final errorText = e is NearbySearchException
-          ? e.message
-          : '답변을 완료하지 못했어요. 다시 질문해 주세요.';
+      final errorText =
+          e is NearbySearchException ? e.message : '답변을 완료하지 못했어요. 다시 질문해 주세요.';
       if (messages.isNotEmpty && messages.last['role'] == 'bot') {
         messages.last['text'] = errorText;
       } else {
-        messages.add({
-          'role': 'bot',
-          'text': errorText,
-          'failed': 'true'
-        });
+        messages.add({'role': 'bot', 'text': errorText, 'failed': 'true'});
       }
     } finally {
       if (requestVersion == _requestVersion) {
