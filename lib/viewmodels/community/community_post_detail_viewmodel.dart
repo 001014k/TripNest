@@ -1,15 +1,17 @@
 import 'package:uuid/uuid.dart';
 import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
 
 import '../../models/community/community_post_model.dart';
+import '../../services/community/community_service.dart';
 
 class CommunityPostDetailViewModel extends ChangeNotifier {
-  CommunityPostDetailViewModel({required this.postId, SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+  CommunityPostDetailViewModel(
+      {required this.postId, SupabaseClient? client, CommunityService? service})
+      : _service = service ?? CommunityService(client: client);
 
   final String postId;
-  final SupabaseClient _client;
+  final CommunityService _service;
   final List<CommunityComment> _comments = [];
 
   List<CommunityComment> get comments => List.unmodifiable(_comments);
@@ -36,16 +38,13 @@ class CommunityPostDetailViewModel extends ChangeNotifier {
 
   Future<String> savePlace() async {
     if (isSavingPlace) return '';
-    if (_client.auth.currentUser == null) return '로그인하면 장소를 저장할 수 있어요.';
+    if (_service.currentUserId == null) return '로그인하면 장소를 저장할 수 있어요.';
     isSavingPlace = true;
     notifyListeners();
     try {
-      final result = await _client
-          .rpc('save_community_place', params: {'p_post_id': postId});
+      final alreadySaved = await _service.savePlace(postId);
       isPlaceSaved = true;
-      return result['already_saved'] == true
-          ? '이미 내 지도에 저장한 장소예요.'
-          : '내 지도에 장소를 저장했어요.';
+      return alreadySaved ? '이미 내 지도에 저장한 장소예요.' : '내 지도에 장소를 저장했어요.';
     } catch (_) {
       return '장소를 저장하지 못했어요. 다시 시도해 주세요.';
     } finally {
@@ -57,7 +56,7 @@ class CommunityPostDetailViewModel extends ChangeNotifier {
   bool isDeleting = false;
   bool _disposed = false;
 
-  bool canDelete(String authorId) => _client.auth.currentUser?.id == authorId;
+  bool canDelete(String authorId) => _service.currentUserId == authorId;
 
   @override
   void notifyListeners() {
@@ -77,13 +76,9 @@ class CommunityPostDetailViewModel extends ChangeNotifier {
     errorMessage = null;
     notifyListeners();
     try {
-      final deleted = await _client
-          .from('travel_posts')
-          .delete()
-          .eq('id', postId)
-          .eq('author_id', _client.auth.currentUser!.id)
-          .select('id');
-      if (deleted.isEmpty) throw StateError('Post was not deleted');
+      final deleted =
+          await _service.deleteOwnPost(postId, _service.currentUserId!);
+      if (!deleted) throw StateError('게시글이 삭제되지 않았어요.');
       return true;
     } catch (_) {
       errorMessage = '게시글을 삭제하지 못했어요. 다시 시도해 주세요.';
@@ -107,27 +102,13 @@ class CommunityPostDetailViewModel extends ChangeNotifier {
     errorMessage = null;
     notifyListeners();
     try {
-      var query = _client
-          .from('travel_post_comments')
-          .select('id, content, author_id, created_at, profiles(nickname)')
-          .eq('post_id', postId);
-      if (append && _cursor != null) {
-        final op = newestFirst ? 'lt' : 'gt';
-        query = query.or(
-            'created_at.$op.${_cursor!['created_at']},and(created_at.eq.${_cursor!['created_at']},id.$op.${_cursor!['id']})');
-      }
-      final rows = await query
-          .order('created_at', ascending: !newestFirst)
-          .order('id', ascending: !newestFirst)
-          .limit(30);
-      final stats = append
-          ? null
-          : await _client
-              .rpc('community_post_stats', params: {'p_post_id': postId});
+      final rows = await _service.fetchComments(postId,
+          newestFirst: newestFirst, after: append ? _cursor : null);
+      final stats = append ? null : await _service.fetchPostStats(postId);
       if (_disposed || revision != _revision) return;
       if (!append) {
         _comments.clear();
-        likeCount = (stats['likes'] as num).toInt();
+        likeCount = (stats!['likes'] as num).toInt();
         commentCount = (stats['comments'] as num).toInt();
         if (!isLiking) isLiked = stats['liked'] == true;
       }
@@ -135,7 +116,7 @@ class CommunityPostDetailViewModel extends ChangeNotifier {
       _comments.addAll(
           rows.map(CommunityComment.fromMap).where((c) => ids.add(c.id)));
       _cursor = rows.isEmpty ? null : rows.last;
-      hasMoreComments = rows.length == 30;
+      hasMoreComments = rows.length == CommunityService.commentPageSize;
     } catch (_) {
       if (!_disposed && revision == _revision) {
         errorMessage = '댓글을 불러오지 못했어요. 다시 시도해 주세요.';
@@ -151,8 +132,8 @@ class CommunityPostDetailViewModel extends ChangeNotifier {
 
   Future<void> toggleLike() async {
     if (isLiking || isLoading || _disposed) return;
-    final user = _client.auth.currentUser;
-    if (user == null) {
+    final userId = _service.currentUserId;
+    if (userId == null) {
       errorMessage = '로그인하면 좋아요를 누를 수 있어요.';
       notifyListeners();
       return;
@@ -167,53 +148,79 @@ class CommunityPostDetailViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      if (wasLiked) {
-        await _client
-            .from('travel_post_likes')
-            .delete()
-            .eq('post_id', postId)
-            .eq('user_id', user.id);
-      } else {
-        await _client.from('travel_post_likes').insert({
-          'post_id': postId,
-          'user_id': user.id,
-        });
-      }
+      await _service.setLiked(postId, userId, liked: !wasLiked);
     } catch (_) {
       isLiked = wasLiked;
       likeCount += wasLiked ? 1 : -1;
       failure = '좋아요를 반영하지 못했어요. 다시 시도해 주세요.';
     } finally {
       isLiking = false;
-      if (!_disposed) {
-        await load();
-        if (failure != null) errorMessage = failure;
-      }
+      // 좋아요는 숫자만 맞추면 돼요. 댓글까지 다시 받으면 읽던 위치가 사라집니다.
+      if (!_disposed) await _refreshStats();
+      if (failure != null) errorMessage = failure;
       notifyListeners();
+    }
+  }
+
+  /// 좋아요 수, 댓글 수, 내가 좋아요했는지만 다시 받습니다. 실패하면 지금 값을 그대로 둡니다.
+  Future<void> _refreshStats() async {
+    try {
+      final stats = await _service.fetchPostStats(postId);
+      if (_disposed) return;
+      likeCount = (stats['likes'] as num).toInt();
+      commentCount = (stats['comments'] as num).toInt();
+      if (!isLiking) isLiked = stats['liked'] == true;
+    } catch (e) {
+      debugPrint('게시물 통계 갱신 실패: $e');
+    }
+  }
+
+  /// 댓글을 단 뒤, 이미 불러온 댓글은 두고 새 댓글만 목록에 더합니다.
+  /// 최신순이면 맨 위에, 오래된순이면 끝까지 불러온 경우에만 맨 아래에 붙여요.
+  Future<void> _showNewComments() async {
+    final revision = _revision;
+    try {
+      final rows = newestFirst
+          ? await _service.fetchComments(postId, newestFirst: true)
+          : hasMoreComments
+              ? const <Map<String, dynamic>>[]
+              : await _service.fetchComments(postId,
+                  newestFirst: false, after: _cursor);
+      await _refreshStats();
+      if (_disposed || revision != _revision) return;
+      final ids = _comments.map((c) => c.id).toSet();
+      final fresh = rows
+          .map(CommunityComment.fromMap)
+          .where((c) => ids.add(c.id))
+          .toList();
+      if (newestFirst) {
+        _comments.insertAll(0, fresh);
+      } else {
+        _comments.addAll(fresh);
+        if (rows.isNotEmpty) _cursor = rows.last;
+      }
+    } catch (e) {
+      debugPrint('새 댓글 반영 실패: $e');
     }
   }
 
   final Map<String, String> _pendingComments = {};
   Future<bool> addComment(String content) async {
-    final user = _client.auth.currentUser;
+    final userId = _service.currentUserId;
     if (isSubmittingComment || _disposed) return false;
     final trimmed = content.trim();
-    if (user == null || trimmed.isEmpty) return false;
+    if (userId == null || trimmed.isEmpty) return false;
 
-    final operationKey = '${user.id}:$trimmed';
+    final operationKey = '$userId:$trimmed';
     final commentId =
         _pendingComments.putIfAbsent(operationKey, () => const Uuid().v4());
     isSubmittingComment = true;
     notifyListeners();
     try {
-      await _client.from('travel_post_comments').upsert({
-        'id': commentId,
-        'post_id': postId,
-        'author_id': user.id,
-        'content': trimmed,
-      }, onConflict: 'id', ignoreDuplicates: true);
+      await _service.addComment(
+          id: commentId, postId: postId, authorId: userId, content: trimmed);
       _pendingComments.remove(operationKey);
-      await load();
+      await _showNewComments();
       return true;
     } catch (_) {
       errorMessage = '댓글을 등록하지 못했어요.';
