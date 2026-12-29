@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../design/app_design.dart';
+import '../../design/tripnest_tokens.dart';
 import '../places/address_photo_preview.dart';
 
 /// 크기는 너비 390px의 기준 화면에 맞춘 논리 픽셀 단위입니다.
@@ -158,18 +159,41 @@ class ReferencePeople extends StatelessWidget {
 }
 
 class ReferenceLogo extends StatelessWidget {
-  const ReferenceLogo({super.key});
+  const ReferenceLogo({super.key, this.color = const Color(0xFF1F1F20)});
+
+  /// 어두운 배경에서는 헤더 글자색과 같은 색을 넘겨 로고가 묻히지 않게 합니다.
+  final Color color;
   @override
-  Widget build(BuildContext context) => const SizedBox(
-      width: 25, height: 25, child: CustomPaint(painter: _LogoPainter()));
+  Widget build(BuildContext context) => SizedBox(
+      width: 25, height: 25, child: CustomPaint(painter: _LogoPainter(color)));
+}
+
+/// 스플래시 화면과 홈 헤더가 함께 쓰는 TripNest 앱 로고입니다.
+/// 틸 배경의 둥근 사각형 안에 여행 아이콘을 둡니다.
+class TripNestAppMark extends StatelessWidget {
+  const TripNestAppMark({super.key, this.size = 64});
+  final double size;
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+              color: TN.primary,
+              borderRadius: BorderRadius.circular(size * 20 / 64)),
+          child: Icon(Icons.travel_explore_rounded,
+              size: size / 2, color: TN.onPrimary),
+        ),
+      );
 }
 
 class _LogoPainter extends CustomPainter {
-  const _LogoPainter();
+  const _LogoPainter(this.color);
+  final Color color;
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 25, size.height / 25);
-    final paint = Paint()..color = const Color(0xFF1F1F20);
+    final paint = Paint()..color = color;
     canvas.drawPath(
         Path()
           ..moveTo(10, 3)
@@ -194,7 +218,8 @@ class _LogoPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _LogoPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class ReferenceCalendar extends StatelessWidget {
@@ -206,15 +231,19 @@ class ReferenceCalendar extends StatelessWidget {
   final Set<DateTime>? eventDates;
   final ValueChanged<DateTime> onSelected;
   final ValueChanged<DateTime> onMonthChanged;
+
+  /// 선택한 날짜 원의 색입니다. 일정 탭은 Clean Minimal 틸을 씁니다.
+  final Color activeColor;
   const ReferenceCalendar(
       {super.key,
+      this.activeColor = const Color(0xFF222222),
       this.weekOnly = false,
       this.eventDates,
       this.firstDate,
       this.lastDate,
       required this.month,
       required this.selected,
-      required this.eventDays,
+      this.eventDays = const {},
       required this.onSelected,
       required this.onMonthChanged});
   @override
@@ -309,7 +338,7 @@ class ReferenceCalendar extends StatelessWidget {
                                 height: 34,
                                 decoration: BoxDecoration(
                                     color: active
-                                        ? const Color(0xFF222222)
+                                        ? activeColor
                                         : Colors.transparent,
                                     shape: BoxShape.circle),
                                 child: Stack(
