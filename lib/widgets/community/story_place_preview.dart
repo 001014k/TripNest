@@ -8,6 +8,7 @@ import '../../services/places/geocoding_service.dart';
 import '../../services/map/marker_icon_service.dart';
 import '../../views/map/mapsample_view.dart';
 import '../../navigation/app_page_route.dart';
+import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class StoryPlacePreview extends StatefulWidget {
   const StoryPlacePreview({super.key, required this.post});
@@ -56,8 +57,8 @@ class _StoryPlacePreviewState extends State<StoryPlacePreview> {
 
   Future<void> _openMap() async {
     if (_point == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('장소 위치를 찾지 못했어요. 잠시 후 다시 눌러 주세요.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appSnackBar('장소 위치를 찾지 못했어요. 잠시 후 다시 눌러 주세요.'));
       setState(() => _loading = true);
       await _resolve();
       return;
@@ -87,7 +88,7 @@ class _StoryPlacePreviewState extends State<StoryPlacePreview> {
       showOnArrival: true,
       onTry: _openMap,
       description:
-          '이 주소 카드를 누르면 앱의 지도에서 장소를 확인할 수 있어요. 미저장 장소는 하단창을 닫으면 사라지며, 저장한 장소는 유지돼요.',
+          '이 주소 카드를 누르면 앱의 지도에서 장소를 확인할 수 있어요. 저장하지 않은 장소는 장소 카드를 닫으면 사라지고, 저장한 장소는 그대로 남아요.',
       child: Semantics(
           button: true,
           label: '${widget.post.placeTitle ?? widget.post.title} 지도에서 보기',
