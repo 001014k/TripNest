@@ -16,15 +16,16 @@ typedef PlaceRating = ({double score, int? count});
 
 class SharedLinkDetailViewModel extends ChangeNotifier {
   SharedLinkDetailViewModel(this.link,
-      {Future<Map<String, dynamic>?> Function(String)? ratingLoader})
-      : _ratingLoader = ratingLoader ??
+      {Future<Map<String, dynamic>?> Function(String)? ratingLoader,
+      SharedPlaceLookupService placeLookup = const SharedPlaceLookupService()})
+      : _placeLookup = placeLookup,
+        _ratingLoader = ratingLoader ??
             ((query) => PlaceLookupRepository.shared
                 .lookup(query, 'id,photos,rating,userRatingCount'));
   final Future<Map<String, dynamic>?> Function(String) _ratingLoader;
 
   final SharedLinkModel link;
-  final SharedPlaceLookupService _placeLookup =
-      const SharedPlaceLookupService();
+  final SharedPlaceLookupService _placeLookup;
   final GeocodingService _geocoding = const GeocodingService();
   bool _disposed = false;
 
