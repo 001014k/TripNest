@@ -1,8 +1,10 @@
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/auth/auth_service.dart';
 
+/// 로그인 및 보안 화면에 보여 줄 계정 정보입니다.
+/// 화면이 만들어질 때 한 번만 만들고, 다시 그릴 때는 재사용합니다.
 class SecuritySettingsViewModel {
-  SecuritySettingsViewModel() {
-    final user = Supabase.instance.client.auth.currentUser;
+  SecuritySettingsViewModel({AuthService? authService}) {
+    final user = (authService ?? AuthService()).currentUser;
     email = user?.email;
     final connected = <String>{};
     for (final identity in user?.identities ?? const []) {
