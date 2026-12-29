@@ -1,13 +1,15 @@
 import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show PostgrestException, SupabaseClient;
 
 import '../../models/community/community_post_model.dart';
+import '../../services/community/community_service.dart';
 
 class CommunityBoardViewModel extends ChangeNotifier {
-  CommunityBoardViewModel({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+  CommunityBoardViewModel({SupabaseClient? client, CommunityService? service})
+      : _service = service ?? CommunityService(client: client);
 
-  final SupabaseClient _client;
+  final CommunityService _service;
   final List<CommunityPost> _posts = [];
   final List<CommunityMarker> _myMarkers = [];
 
@@ -18,6 +20,13 @@ class CommunityBoardViewModel extends ChangeNotifier {
   final Map<String, int> commentCounts = {};
   final Set<String> likedPosts = {};
   final Set<String> pendingLikes = {};
+
+  /// 저장 중인 좋아요의 목표 상태입니다.
+  final Map<String, bool> _likeTargets = {};
+
+  /// 저장이 끝난 좋아요와, 끝난 시점의 피드 요청 번호입니다.
+  /// 그 요청이 아직 진행 중이었다면 저장 전의 값을 받아 올 수 있어요.
+  final Map<String, ({bool liked, int request})> _savedLikes = {};
 
   @override
   void notifyListeners() {
@@ -30,37 +39,57 @@ class CommunityBoardViewModel extends ChangeNotifier {
     super.dispose();
   }
 
+  /// 하트와 숫자를 먼저 바꾸고 저장합니다. 실패하면 원래대로 되돌려요.
+  /// 피드를 다시 불러오지 않아, 읽던 위치와 더 불러온 게시물이 그대로 남습니다.
   Future<String?> toggleLike(String postId) async {
-    final user = _client.auth.currentUser;
-    if (user == null) return '로그인하면 좋아요를 누를 수 있어요.';
+    final userId = _service.currentUserId;
+    if (userId == null) return '로그인하면 좋아요를 누를 수 있어요.';
     if (!pendingLikes.add(postId)) return null;
-    notifyListeners();
     final wasLiked = likedPosts.contains(postId);
-    try {
-      if (wasLiked) {
-        await _client
-            .from('travel_post_likes')
-            .delete()
-            .eq('post_id', postId)
-            .eq('user_id', user.id);
+    void apply(bool liked) {
+      final count = likeCounts[postId] ?? 0;
+      if (liked) {
+        likedPosts.add(postId);
+        likeCounts[postId] = count + 1;
       } else {
-        await _client
-            .from('travel_post_likes')
-            .insert({'post_id': postId, 'user_id': user.id});
+        likedPosts.remove(postId);
+        likeCounts[postId] = count > 0 ? count - 1 : 0;
       }
-      await loadPosts();
+    }
+
+    _likeTargets[postId] = !wasLiked;
+    apply(!wasLiked);
+    notifyListeners();
+    try {
+      await _service.setLiked(postId, userId, liked: !wasLiked);
+      _savedLikes[postId] = (liked: !wasLiked, request: _postsRequest);
       return null;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('좋아요 저장 실패: $e');
+      apply(wasLiked);
       return '좋아요를 반영하지 못했어요. 다시 시도해 주세요.';
     } finally {
       pendingLikes.remove(postId);
+      _likeTargets.remove(postId);
       notifyListeners();
     }
   }
 
+  /// 피드를 처음부터 불러오는 중입니다. 이때만 화면에 스켈레톤을 보여 줘요.
   bool isLoading = false;
+
+  /// '이전 이야기 더 보기'로 다음 페이지를 불러오는 중입니다.
+  bool isLoadingMore = false;
   bool isLoadingMarkers = false;
+
+  /// 피드를 불러오지 못했을 때의 안내입니다. 피드 자리에 오류 화면을 보여 줘요.
   String? errorMessage;
+
+  /// 글 등록이 실패했을 때의 안내입니다. 피드는 그대로 두고 스낵바로만 알려요.
+  String? actionError;
+
+  /// 공유할 내 장소를 불러오지 못했을 때의 안내입니다.
+  String? markersError;
 
   String sort = 'recent', topic = '전체';
   double? latitude, longitude;
@@ -81,69 +110,42 @@ class CommunityBoardViewModel extends ChangeNotifier {
   Future<void> loadMorePosts() => loadPosts(append: true);
 
   Future<void> loadPosts({bool append = false}) async {
-    if (append && (isLoading || !hasMorePosts)) return;
+    if (append && (isLoading || isLoadingMore || !hasMorePosts)) return;
     final request = ++_postsRequest;
-    isLoading = true;
-    errorMessage = null;
+    if (append) {
+      isLoadingMore = true;
+    } else {
+      isLoading = true;
+      errorMessage = null;
+    }
     notifyListeners();
 
     try {
-      var query = _client.from('travel_posts').select('''
-          id, 
-          title, 
-          content, 
-          destination, 
-          author_id, 
-          created_at, 
-          marker_id, 
-          place_title, 
-          place_address, 
-          place_category, 
-          place_lat, 
-          place_lng, 
-          place_image_path,
-          profiles!travel_posts_author_id_fkey(nickname),
-          travel_post_likes(count),
-          travel_post_comments(count)
-          ''');
-      if (append && _postCursor != null) {
-        final date = _postCursor!['created_at'];
-        query = query.or(
-            'created_at.lt.$date,and(created_at.eq.$date,id.lt.${_postCursor!['id']})');
-      }
       final usesSnapshot = sort != 'recent' || topic != '전체';
       Map<String, dynamic>? feedPage;
       final List<Map<String, dynamic>> response;
       if (usesSnapshot) {
-        feedPage = Map<String, dynamic>.from(
-            await _client.rpc('community_feed_page', params: {
-          'p_sort': sort,
-          'p_topic': topic,
-          'p_lat': latitude,
-          'p_lng': longitude,
-          'p_snapshot': append ? _feedSnapshot : null,
-          'p_after': append ? _feedAfter : 0,
-        }));
+        feedPage = await _service.fetchFeedPage(
+            sort: sort,
+            topic: topic,
+            latitude: latitude,
+            longitude: longitude,
+            snapshot: append ? _feedSnapshot : null,
+            after: append ? _feedAfter : 0);
         response = List<Map<String, dynamic>>.from(feedPage['items']);
       } else {
-        response = await query
-            .order('created_at', ascending: false)
-            .order('id', ascending: false)
-            .limit(40);
+        response =
+            await _service.fetchRecentPosts(after: append ? _postCursor : null);
       }
 
       int count(dynamic value) => value is List && value.isNotEmpty
           ? ((value.first as Map)['count'] as num?)?.toInt() ?? 0
           : 0;
       final nextLikes = <String>{};
-      final user = _client.auth.currentUser;
-      if (user != null && response.isNotEmpty) {
-        final ownLikes = await _client
-            .from('travel_post_likes')
-            .select('post_id')
-            .eq('user_id', user.id)
-            .inFilter('post_id', response.map((row) => row['id']).toList());
-        nextLikes.addAll(ownLikes.map((row) => row['post_id'].toString()));
+      final userId = _service.currentUserId;
+      if (userId != null && response.isNotEmpty) {
+        nextLikes.addAll(await _service.fetchLikedPostIds(
+            userId, response.map((row) => row['id']).toList()));
       }
       if (_disposed || request != _postsRequest) return;
       if (!append) {
@@ -155,13 +157,30 @@ class CommunityBoardViewModel extends ChangeNotifier {
       _feedSnapshot = feedPage?['snapshot'] as String?;
       _feedAfter = (feedPage?['next'] as num?)?.toInt() ?? 0;
       if (response.isNotEmpty) _postCursor = response.last;
-      hasMorePosts = feedPage?['has_more'] as bool? ?? response.length == 40;
+      hasMorePosts = feedPage?['has_more'] as bool? ??
+          response.length == CommunityService.postPageSize;
       for (final row in response) {
         likeCounts[row['id'].toString()] = count(row['travel_post_likes']);
         commentCounts[row['id'].toString()] =
             count(row['travel_post_comments']);
       }
       likedPosts.addAll(nextLikes);
+      // 불러오는 사이에 누른 좋아요는 서버 응답에 없을 수 있어 다시 맞춥니다.
+      for (final row in response) {
+        final id = row['id'].toString();
+        final saved = _savedLikes[id];
+        final liked = _likeTargets[id] ??
+            (saved != null && saved.request == request ? saved.liked : null);
+        if (liked == null || liked == nextLikes.contains(id)) continue;
+        final serverCount = likeCounts[id] ?? 0;
+        if (liked) {
+          likedPosts.add(id);
+          likeCounts[id] = serverCount + 1;
+        } else {
+          likedPosts.remove(id);
+          likeCounts[id] = serverCount > 0 ? serverCount - 1 : 0;
+        }
+      }
       final ids = _posts.map((post) => post.id).toSet();
       _posts.addAll(response
           .map(CommunityPost.fromMap)
@@ -169,39 +188,43 @@ class CommunityBoardViewModel extends ChangeNotifier {
     } catch (e) {
       if (_disposed || request != _postsRequest) return;
       debugPrint('❌ loadPosts 에러: $e');
-      errorMessage =
+      final message =
           e is PostgrestException && e.message.contains('FEED_SNAPSHOT_EXPIRED')
               ? '조회 시간이 만료됐어요. 새로고침하면 최신 게시물을 볼 수 있어요.'
               : '게시물을 불러오지 못했어요.';
+      // 다음 페이지만 실패했다면 이미 보던 피드는 그대로 두고 스낵바로 알려요.
+      if (append && _posts.isNotEmpty) {
+        actionError = message;
+      } else {
+        errorMessage = message;
+      }
     } finally {
       if (!_disposed && request == _postsRequest) {
         isLoading = false;
+        isLoadingMore = false;
         notifyListeners();
       }
     }
   }
 
+  /// 스낵바로 보여 준 작업 실패 안내를 지웁니다.
+  void clearActionError() => actionError = null;
+
   Future<void> loadMyMarkers() async {
-    final user = _client.auth.currentUser;
-    if (user == null) return;
+    final userId = _service.currentUserId;
+    if (userId == null) return;
 
     isLoadingMarkers = true;
+    markersError = null;
     notifyListeners();
     try {
-      final response = await _client
-          .from('user_markers')
-          .select('id, title, address, keyword, lat, lng, marker_image_path')
-          .eq('user_id', user.id)
-          .order('created_at', ascending: false);
+      final response = await _service.fetchMyMarkers(userId);
       _myMarkers
         ..clear()
-        ..addAll(
-          (response as List).map(
-            (data) => CommunityMarker.fromMap(data as Map<String, dynamic>),
-          ),
-        );
-    } catch (_) {
-      errorMessage = '저장한 장소를 불러오지 못했어요.';
+        ..addAll(response.map(CommunityMarker.fromMap));
+    } catch (e) {
+      debugPrint('공유할 내 장소 조회 실패: $e');
+      markersError = '저장한 장소를 불러오지 못했어요. 다시 시도해 주세요.';
     } finally {
       isLoadingMarkers = false;
       notifyListeners();
@@ -213,16 +236,16 @@ class CommunityBoardViewModel extends ChangeNotifier {
     required String content,
     String? destination,
   }) async {
-    final user = _client.auth.currentUser;
-    if (user == null) {
-      errorMessage = '로그인하면 여행 이야기를 쓸 수 있어요.';
+    final userId = _service.currentUserId;
+    if (userId == null) {
+      actionError = '로그인하면 여행 이야기를 쓸 수 있어요.';
       notifyListeners();
       return false;
     }
 
     try {
-      await _client.from('travel_posts').insert({
-        'author_id': user.id,
+      await _service.createPost({
+        'author_id': userId,
         'title': title.trim(),
         'content': content.trim(),
         'destination':
@@ -230,8 +253,9 @@ class CommunityBoardViewModel extends ChangeNotifier {
       });
       await loadPosts();
       return true;
-    } catch (_) {
-      errorMessage = '게시물을 등록하지 못했어요.';
+    } catch (e) {
+      debugPrint('게시물 등록 실패: $e');
+      actionError = '게시물을 등록하지 못했어요.';
       notifyListeners();
       return false;
     }
@@ -241,17 +265,17 @@ class CommunityBoardViewModel extends ChangeNotifier {
     required CommunityMarker marker,
     String? content,
   }) async {
-    final user = _client.auth.currentUser;
-    if (user == null) {
-      errorMessage = '로그인하면 장소를 공유할 수 있어요.';
+    final userId = _service.currentUserId;
+    if (userId == null) {
+      actionError = '로그인하면 장소를 공유할 수 있어요.';
       notifyListeners();
       return false;
     }
 
     try {
       final message = content?.trim();
-      await _client.from('travel_posts').insert({
-        'author_id': user.id,
+      await _service.createPost({
+        'author_id': userId,
         'title': marker.title,
         'content': message == null || message.isEmpty
             ? '${marker.title}을(를) 추천해요.'
@@ -267,8 +291,9 @@ class CommunityBoardViewModel extends ChangeNotifier {
       });
       await loadPosts();
       return true;
-    } catch (_) {
-      errorMessage = '장소를 이야기에 올리지 못했어요.';
+    } catch (e) {
+      debugPrint('장소 공유 글 등록 실패: $e');
+      actionError = '장소를 이야기에 올리지 못했어요.';
       notifyListeners();
       return false;
     }
