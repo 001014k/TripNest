@@ -1,9 +1,11 @@
-import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/markers/marker_model.dart';
 
+/// 내가 볼 수 있는 장소(내 장소 + 참여 중인 리스트 장소)를 지도용으로 불러옵니다.
+/// [client]를 비우면 앱 기본 클라이언트를 씁니다.
 class MapMarkerRepository {
-  MapMarkerRepository(this._client);
+  MapMarkerRepository(SupabaseClient? client)
+      : _client = client ?? Supabase.instance.client;
   final SupabaseClient _client;
   Future<List<MarkerModel>> loadAccessible() async {
     final currentUserId = _client.auth.currentUser?.id;
@@ -58,44 +60,31 @@ class MapMarkerRepository {
         .isFilter('deleted_at', null);
   }
 
+  /// 내가 만들었거나 참여 중인 리스트입니다. 조회에 실패하면 예외를 그대로 던집니다.
   Future<List<Map<String, dynamic>>> getUserLists() async {
     final user = _client.auth.currentUser;
     if (user == null) return [];
 
-    try {
-      // 1️⃣ 내가 생성한 리스트
-      final List<dynamic> myLists = await _client
-          .from('lists')
-          .select('*, list_bookmarks(title), list_members(user_id)')
-          .eq('user_id', user.id);
+    // 1️⃣ 내가 생성한 리스트
+    final List<dynamic> myLists = await _client
+        .from('lists')
+        .select('*, list_bookmarks(title), list_members(user_id)')
+        .eq('user_id', user.id);
 
-      // 2️⃣ 내가 멤버로 속한 리스트
-      final List<dynamic> invitedLists = await _client
-          .from('list_members')
-          .select(
-              'lists(*, list_bookmarks(title), list_members(user_id))') // list_members에 연결된 리스트를 가져오기
-          .eq('user_id', user.id);
+    // 2️⃣ 내가 멤버로 속한 리스트
+    final List<dynamic> invitedLists = await _client
+        .from('list_members')
+        .select(
+            'lists(*, list_bookmarks(title), list_members(user_id))') // list_members에 연결된 리스트를 가져오기
+        .eq('user_id', user.id);
 
-      // invitedLists에서 lists 필드만 추출
-      final List<Map<String, dynamic>> invitedListsData = invitedLists
-          .map<Map<String, dynamic>>(
-              (item) => item['lists'] as Map<String, dynamic>)
-          .toList();
-
-      // 3️⃣ 합치고 중복 제거
-      final Map<String, Map<String, dynamic>> tempLists = {};
-
-      for (var list in myLists.cast<Map<String, dynamic>>()) {
-        tempLists[list['id']] = list;
-      }
-      for (var list in invitedListsData) {
-        tempLists[list['id']] = list;
-      }
-
-      return tempLists.values.toList();
-    } catch (e) {
-      debugPrint('Error fetching user lists: $e');
-      return [];
-    }
+    // 3️⃣ 합치고 중복 제거
+    final Map<String, Map<String, dynamic>> lists = {
+      for (final list in myLists.cast<Map<String, dynamic>>()) list['id']: list,
+      for (final item in invitedLists)
+        if (item['lists'] case final Map<String, dynamic> list)
+          list['id']: list,
+    };
+    return lists.values.toList();
   }
 }
