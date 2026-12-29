@@ -7,7 +7,10 @@ import '../../models/planner/trip_history_controller.dart';
 export '../../models/planner/trip_history_controller.dart';
 
 import '../../design/app_design.dart';
+import '../../design/app_springs.dart';
+import '../common/press_scale.dart';
 import '../navigation/tripnest_navigation.dart' show TripNestHeader;
+import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class RecentTripSection extends StatefulWidget {
   const RecentTripSection(
@@ -36,8 +39,8 @@ class _RecentTripSectionState extends State<RecentTripSection> {
       if (mounted) widget.onSelect(record);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('기록을 열지 못했어요. 다시 시도해 주세요.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appSnackBar('기록을 열지 못했어요. 다시 시도해 주세요.'));
       }
     } finally {
       if (mounted) setState(() => _opening = false);
@@ -83,45 +86,47 @@ class _TripRecordCard extends StatelessWidget {
     final title = _TripHistoryEntry(record).title;
     final date =
         DateTime.tryParse(record['created_at']?.toString() ?? '')?.toLocal();
-    return Card(
-      color: AppDesign.cardBg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppDesign.radiusMedium),
-        side: const BorderSide(color: AppDesign.borderColor),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(AppDesign.spacing16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppDesign.bodyMedium
-                      .copyWith(fontWeight: FontWeight.w600)),
-              const SizedBox(height: AppDesign.spacing8),
-              Row(children: [
-                Expanded(
-                  child: Text(
-                    date == null
-                        ? '저장된 추천'
-                        : '${date.year}.${date.month.toString().padLeft(2, '0')}.${date.day.toString().padLeft(2, '0')} 저장',
-                    style: AppDesign.caption,
+    return InkPressScale(
+        builder: (context, onHighlight) => Card(
+              color: AppDesign.cardBg,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppDesign.radiusMedium),
+                side: const BorderSide(color: AppDesign.borderColor),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onHighlightChanged: onHighlight,
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppDesign.spacing16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppDesign.bodyMedium
+                              .copyWith(fontWeight: FontWeight.w600)),
+                      const SizedBox(height: AppDesign.spacing8),
+                      Row(children: [
+                        Expanded(
+                          child: Text(
+                            date == null
+                                ? '저장된 추천'
+                                : '${date.year}.${date.month.toString().padLeft(2, '0')}.${date.day.toString().padLeft(2, '0')} 저장',
+                            style: AppDesign.caption,
+                          ),
+                        ),
+                        const Text('이어보기', style: AppDesign.bodyMedium),
+                        const SizedBox(width: AppDesign.spacing4),
+                        const Icon(Icons.arrow_forward_rounded,
+                            size: 18, color: AppDesign.primary),
+                      ]),
+                    ],
                   ),
                 ),
-                const Text('이어보기', style: AppDesign.bodyMedium),
-                const SizedBox(width: AppDesign.spacing4),
-                const Icon(Icons.arrow_forward_rounded,
-                    size: 18, color: AppDesign.primary),
-              ]),
-            ],
-          ),
-        ),
-      ),
-    );
+              ),
+            ));
   }
 }
 
@@ -206,8 +211,8 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
       if (mounted) Navigator.of(context).pop(detail);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('기록을 열지 못했어요. 다시 시도해 주세요.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appSnackBar('기록을 열지 못했어요. 다시 시도해 주세요.'));
       }
     } finally {
       if (mounted) setState(() => _opening = false);
@@ -238,8 +243,8 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
       await history.remove(id);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('삭제하지 못했어요. 다시 시도해 주세요.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appSnackBar('삭제하지 못했어요. 다시 시도해 주세요.'));
       }
     } finally {
       if (mounted) setState(() => _deleting.remove(id));
@@ -432,12 +437,13 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
   void _showRetentionPolicy() {
     showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: AppSpring.sheetStyle(context),
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       builder: (sheetContext) => SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -498,7 +504,6 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
               selected: selected,
               firstDate: DateTime(2000),
               lastDate: today,
-              eventDays: const {},
               onSelected: (date) => setSheetState(() {
                 selected = date;
                 month = DateTime(date.year, date.month);
@@ -558,96 +563,105 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
   Widget _historyCard(TripRecord record, {bool featured = false}) {
     final entry = _TripHistoryEntry(record);
     final busy = _opening || _deleting.contains(record['id']);
-    return Container(
-      decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppDesign.borderColor),
-          boxShadow: AppDesign.softShadow),
-      child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: busy ? null : () => _select(record),
-            child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: IntrinsicHeight(
-                    child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                      ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: SizedBox(
-                              width: featured ? 104 : 62,
-                              height: featured ? 140 : 68,
-                              child: _HistoryPhoto(
-                                  key: ValueKey(record['id']),
-                                  record: record,
-                                  scroll: _scroll,
-                                  height: featured ? 140 : 68))),
-                      const SizedBox(width: 12),
-                      Expanded(
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                            Row(children: [
-                              if (featured)
-                                const Expanded(
-                                    child: Text('◷ 최근 여행 계획',
-                                        style: AppDesign.caption))
-                              else
-                                Expanded(
-                                    child: Text(entry.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppDesign.bodyMedium.copyWith(
-                                            fontWeight: FontWeight.w600))),
-                              SizedBox(
-                                  width: 48,
-                                  height: 48,
-                                  child: PopupMenuButton<String>(
-                                      tooltip: '기록 관리',
-                                      enabled: !busy,
-                                      padding: EdgeInsets.zero,
-                                      icon: const Icon(Icons.more_horiz,
-                                          size: 20),
-                                      onSelected: (_) => _delete(record),
-                                      itemBuilder: (_) => const [
-                                            PopupMenuItem(
-                                                value: 'delete',
-                                                child: Text('기록 삭제'))
-                                          ])),
-                            ]),
-                            if (featured)
-                              Text(entry.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppDesign.bodyMedium
-                                      .copyWith(fontWeight: FontWeight.w700)),
-                            const SizedBox(height: 4),
-                            Text(entry.metadata,
-                                style: _TripHistoryEntry.metadataStyle),
-                            const SizedBox(height: 8),
-                            if (featured) const Spacer(),
-                            if (featured)
-                              FilledButton(
-                                  onPressed:
-                                      busy ? null : () => _select(record),
-                                  style: FilledButton.styleFrom(
-                                      backgroundColor: AppDesign.primary,
-                                      foregroundColor: Colors.white,
-                                      minimumSize: const Size(0, 36)),
-                                  child: const Text('이어보기  →'))
-                            else
-                              Row(children: [
-                                Icon(entry.icon, size: 14),
-                                const SizedBox(width: 4),
-                                Text(entry.category, style: AppDesign.caption)
-                              ]),
-                          ])),
-                    ]))),
-          )),
-    );
+    return InkPressScale(
+        builder: (context, onHighlight) => Container(
+              decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppDesign.borderColor),
+                  boxShadow: AppDesign.softShadow),
+              child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onHighlightChanged: onHighlight,
+                    onTap: busy ? null : () => _select(record),
+                    child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: IntrinsicHeight(
+                            child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                              ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: SizedBox(
+                                      width: featured ? 104 : 62,
+                                      height: featured ? 140 : 68,
+                                      child: _HistoryPhoto(
+                                          key: ValueKey(record['id']),
+                                          record: record,
+                                          scroll: _scroll,
+                                          height: featured ? 140 : 68))),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                  child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                    Row(children: [
+                                      if (featured)
+                                        const Expanded(
+                                            child: Text('◷ 최근 여행 계획',
+                                                style: AppDesign.caption))
+                                      else
+                                        Expanded(
+                                            child: Text(entry.title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: AppDesign.bodyMedium
+                                                    .copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w600))),
+                                      SizedBox(
+                                          width: 48,
+                                          height: 48,
+                                          child: PopupMenuButton<String>(
+                                              tooltip: '기록 관리',
+                                              enabled: !busy,
+                                              padding: EdgeInsets.zero,
+                                              icon: const Icon(Icons.more_horiz,
+                                                  size: 20),
+                                              onSelected: (_) =>
+                                                  _delete(record),
+                                              itemBuilder: (_) => const [
+                                                    PopupMenuItem(
+                                                        value: 'delete',
+                                                        child: Text('기록 삭제'))
+                                                  ])),
+                                    ]),
+                                    if (featured)
+                                      Text(entry.title,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppDesign.bodyMedium.copyWith(
+                                              fontWeight: FontWeight.w700)),
+                                    const SizedBox(height: 4),
+                                    Text(entry.metadata,
+                                        style: _TripHistoryEntry.metadataStyle),
+                                    const SizedBox(height: 8),
+                                    if (featured) const Spacer(),
+                                    if (featured)
+                                      FilledButton(
+                                          onPressed: busy
+                                              ? null
+                                              : () => _select(record),
+                                          style: FilledButton.styleFrom(
+                                              backgroundColor:
+                                                  AppDesign.primary,
+                                              foregroundColor: Colors.white,
+                                              minimumSize: const Size(0, 36)),
+                                          child: const Text('이어보기  →'))
+                                    else
+                                      Row(children: [
+                                        Icon(entry.icon, size: 14),
+                                        const SizedBox(width: 4),
+                                        Text(entry.category,
+                                            style: AppDesign.caption)
+                                      ]),
+                                  ])),
+                            ]))),
+                  )),
+            ));
   }
 
   Widget _buildFooter() {
