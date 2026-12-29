@@ -1,18 +1,25 @@
+import '../../services/lists/collaborator_service.dart';
 import '../../services/lists/list_access_service.dart';
-import '../../services/notifications/notification_service.dart';
-import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../models/lists/list_model.dart';
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import '../../models/lists/collaborator_model.dart';
 
 class CollaboratorViewModel extends ChangeNotifier {
+  CollaboratorViewModel(
+      {CollaboratorService? service, ListAccessService? access})
+      : _injected = service,
+        _access = access ?? ListAccessService();
+  final ListAccessService _access;
+
   bool _accountDisposed = false;
   @override
   void notifyListeners() {
     if (!_accountDisposed) super.notifyListeners();
   }
 
-  final SupabaseClient supabase = Supabase.instance.client;
+  final CollaboratorService? _injected;
+  // 앱 시작 때 Provider로 만들어지므로, 서비스는 처음 쓸 때 준비합니다.
+  late final CollaboratorService _service = _injected ?? CollaboratorService();
 
   List<Collaborator> _collaborators = [];
   List<Collaborator> get collaborators => _collaborators;
@@ -39,7 +46,7 @@ class CollaboratorViewModel extends ChangeNotifier {
   String? _errorMessage;
   String? get errorMessage => _errorMessage;
 
-  String? get currentUserId => supabase.auth.currentUser?.id;
+  String? get currentUserId => _service.currentUserId;
 
   String? _listOwnerId;
   String? _listOwnerNickname;
@@ -51,17 +58,11 @@ class CollaboratorViewModel extends ChangeNotifier {
 
   Future<void> loadListOwner(String listId) async {
     try {
-      final res = await supabase
-          .from('lists')
-          .select('user_id, profiles!lists_user_id_fkey(nickname)')
-          .eq('id', listId)
-          .single();
+      final owner = await _service.fetchListOwner(listId);
+      _listOwnerId = owner.ownerId;
+      _listOwnerNickname = owner.nickname;
 
-      _listOwnerId = res['user_id'] as String?;
-      final profile = res['profiles'] as Map?;
-      _listOwnerNickname = profile?['nickname'] as String?;
-
-      final currentUid = supabase.auth.currentUser?.id;
+      final currentUid = currentUserId;
       _isCurrentUserOwner = currentUid != null && currentUid == _listOwnerId;
 
       notifyListeners();
@@ -70,31 +71,14 @@ class CollaboratorViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchCollaboratorCounts(List<ListModel> lists) async {
-    for (var list in lists) {
-      try {
-        final rawResponse = await supabase
-            .from('list_members')
-            .select('id')
-            .eq('list_id', list.id);
-
-        final List data = rawResponse as List? ?? [];
-        list.collaboratorCount = data.length;
-      } catch (e) {
-        list.collaboratorCount = 0;
-      }
-    }
-    notifyListeners();
-  }
-
   /// 협업자 닉네임으로 추가 (친구 목록에서 초대 시 사용)
   Future<bool> addCollaborator(String listId, String nickname,
       {String role = 'guest'}) async {
     _setLoading(true);
     _setError(null);
 
-    final currentUser = supabase.auth.currentUser;
-    if (currentUser == null) {
+    final currentUid = currentUserId;
+    if (currentUid == null) {
       _setError('로그인이 필요해요.');
       _setLoading(false);
       return false;
@@ -102,52 +86,42 @@ class CollaboratorViewModel extends ChangeNotifier {
 
     try {
       if (!['guest', 'editor'].contains(role) ||
-          await ListAccessService.role(listId) != 'owner') {
+          !await _access.isOwner(listId)) {
         throw StateError('리스트 주인만 초대할 수 있어요.');
       }
-      final profileResponse = await supabase
-          .from('profiles')
-          .select('id')
-          .eq('nickname', nickname)
-          .maybeSingle();
-
-      if (profileResponse == null || profileResponse['id'] == null) {
+      final collaboratorId = await _service.findUserIdByNickname(nickname);
+      if (collaboratorId == null) {
         _setError('없는 닉네임이에요.');
         _setLoading(false);
         return false;
       }
 
-      final collaboratorId = profileResponse['id'] as String;
-
-      final exists = await supabase
-          .from('list_members')
-          .select('id')
-          .eq('list_id', listId)
-          .eq('user_id', collaboratorId)
-          .limit(1);
-
-      if (exists.isNotEmpty) {
+      if (await _service.isMember(listId, collaboratorId)) {
         _setError('이미 함께 편집하고 있는 친구예요.');
         _setLoading(false);
         return false;
       }
 
-      await supabase.from('list_members').insert({
-        'list_id': listId,
-        'user_id': collaboratorId,
-        'invited_by': currentUser.id,
-        'role': role,
-      });
-
-      await NotificationService(supabase: supabase)
-          .notifyListUpdated(listId, 'members');
+      await _service.addMember(
+        listId: listId,
+        userId: collaboratorId,
+        invitedBy: currentUid,
+        role: role,
+      );
       await getCollaborators(listId);
       await getFriends(listId);
 
       _setLoading(false);
       return true;
+    } on PostgrestException catch (e) {
+      // 동시에 두 번 초대하면 DB 유니크 제약(23505)에 걸릴 수 있습니다.
+      _setError(e.code == '23505'
+          ? '이미 함께 편집하고 있는 친구예요.'
+          : '친구를 초대하지 못했어요. 다시 시도해 주세요.');
+      _setLoading(false);
+      return false;
     } catch (e) {
-      _setError('협업자 추가 실패: $e');
+      _setError(e is StateError ? e.message : '친구를 초대하지 못했어요. 다시 시도해 주세요.');
       _setLoading(false);
       return false;
     }
@@ -159,30 +133,11 @@ class CollaboratorViewModel extends ChangeNotifier {
     _setError(null);
 
     try {
-      final response = await supabase
-          .from('list_members')
-          .select('''
-          user_id,
-          role,
-          profiles!list_members_user_id_fkey (nickname)
-        ''')
-          .eq('list_id', listId)
-          .order('created_at', ascending: true); // 초대 순서대로 정렬 (선택)
-
-      final List data = response;
-
-      _collaborators = data.map((row) {
-        final profile = row['profiles'] as Map?;
-        return Collaborator(
-          userId: row['user_id'] as String,
-          nickname: profile?['nickname'] as String? ?? '알 수 없음',
-          role: row['role'] as String? ?? 'guest',
-        );
-      }).toList();
-
+      _collaborators = await _service.fetchCollaborators(listId);
       _setLoading(false);
     } catch (e) {
-      _setError('협업자 목록 조회 실패: $e');
+      debugPrint('협업자 목록 조회 실패: $e');
+      _setError('함께하는 친구 목록을 불러오지 못했어요. 다시 시도해 주세요.');
       _collaborators = [];
       _setLoading(false);
     }
@@ -201,64 +156,12 @@ class CollaboratorViewModel extends ChangeNotifier {
     }
 
     try {
-      // 1. 내 친구 전체 ID + 닉네임 가져오기
-      final friends1 = await supabase
-          .from('friends')
-          .select('user2_id, profiles!friends_user2_id_fkey(id, nickname)')
-          .eq('user1_id', currentUserId);
-
-      final friends2 = await supabase
-          .from('friends')
-          .select('user1_id, profiles!friends_user1_id_fkey(id, nickname)')
-          .eq('user2_id', currentUserId);
-
-      final allFriendMap = <String, String>{}; // 사용자 ID를 닉네임으로 변환
-
-      for (var f in friends1) {
-        final id = f['user2_id'] as String;
-        final nickname = (f['profiles'] as Map)['nickname'] as String?;
-        if (nickname != null) allFriendMap[id] = nickname;
-      }
-
-      for (var f in friends2) {
-        final id = f['user1_id'] as String;
-        final nickname = (f['profiles'] as Map)['nickname'] as String?;
-        if (nickname != null) allFriendMap[id] = nickname;
-      }
-
-      // 2. 이미 이 리스트에 속한 멤버 ID들
-      final membersRes = await supabase
-          .from('list_members')
-          .select('user_id')
-          .eq('list_id', listId);
-
-      final memberIds = membersRes.map((e) => e['user_id'] as String).toSet();
-
-      // 3. 리스트 owner ID
-      final listRes = await supabase
-          .from('lists')
-          .select('user_id')
-          .eq('id', listId)
-          .single();
-
-      final ownerId = listRes['user_id'] as String;
-
-      // 4. 제외 대상 집합
-      final excludeIds = <String>{...memberIds, ownerId, currentUserId};
-
-      // 5. 최종 초대 가능 친구만 필터링
-      final available = <Map<String, String>>[];
-
-      allFriendMap.forEach((id, nickname) {
-        if (!excludeIds.contains(id)) {
-          available.add({'id': id, 'nickname': nickname});
-        }
-      });
-
-      _friends = available;
+      _friends = await _service.fetchInvitableFriends(listId, currentUserId);
       _setLoading(false);
     } catch (e) {
-      _setError('친구 목록 조회 실패: $e');
+      // 원본 에러(테이블·정책 이름 등)는 로그에만 남기고, 화면에는 안내 문구만 보여 줍니다.
+      debugPrint('초대 가능한 친구 조회 실패: $e');
+      _setError('친구 목록을 불러오지 못했어요. 다시 시도해 주세요.');
       _friends = [];
       _setLoading(false);
     }
@@ -267,14 +170,8 @@ class CollaboratorViewModel extends ChangeNotifier {
   Future<bool> changeRole(String listId, String userId, String role) async {
     if (!['guest', 'editor'].contains(role)) return false;
     try {
-      if (await ListAccessService.role(listId) != 'owner') return false;
-      final changed = await supabase
-          .from('list_members')
-          .update({'role': role})
-          .eq('list_id', listId)
-          .eq('user_id', userId)
-          .select('user_id');
-      if (changed.isEmpty) return false;
+      if (!await _access.isOwner(listId)) return false;
+      if (!await _service.changeRole(listId, userId, role)) return false;
       await getCollaborators(listId);
       return true;
     } catch (_) {
@@ -285,15 +182,8 @@ class CollaboratorViewModel extends ChangeNotifier {
 
   Future<bool> removeCollaborator(String listId, String userId) async {
     try {
-      if (await ListAccessService.role(listId) != 'owner') return false;
-      await supabase
-          .from('list_members')
-          .delete()
-          .eq('list_id', listId)
-          .eq('user_id', userId);
-
-      await NotificationService(supabase: supabase)
-          .notifyListUpdated(listId, 'members');
+      if (!await _access.isOwner(listId)) return false;
+      await _service.removeMember(listId, userId);
       await getCollaborators(listId);
       await getFriends(listId);
 
