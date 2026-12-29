@@ -3,25 +3,10 @@ import '../../services/community/story_saved_places.dart';
 import 'package:flutter/material.dart';
 import '../places/place_keyword_icon.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../models/community/community_post_model.dart';
 import 'story_marker_flow.dart';
-
-String storyPreferenceKey(String kind) =>
-    'stories_${Supabase.instance.client.auth.currentUser?.id ?? 'guest'}_$kind';
-Future<Set<String>> followedStoryAuthors() async =>
-    (await SharedPreferences.getInstance())
-        .getStringList(storyPreferenceKey('following'))
-        ?.toSet() ??
-    {};
-Future<void> setStoryFollowing(String author, bool follow) async {
-  final authors = await followedStoryAuthors();
-  follow ? authors.add(author) : authors.remove(author);
-  await (await SharedPreferences.getInstance())
-      .setStringList(storyPreferenceKey('following'), authors.toList());
-}
+import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 Uri storyMapUri(CommunityPost post) =>
     Uri.https('www.google.com', '/maps/search/', {
@@ -38,8 +23,8 @@ Future<void> openStoryMap(BuildContext context, CommunityPost post) async {
     }
   } catch (_) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('지도를 열지 못했어요. 잠시 후 다시 시도해 주세요.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appSnackBar('지도를 열지 못했어요. 잠시 후 다시 시도해 주세요.'));
     }
   }
 }
@@ -54,8 +39,8 @@ Future<void> shareStory(BuildContext context, CommunityPost post) async {
             box == null ? null : box.localToGlobal(Offset.zero) & box.size));
   } catch (_) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('공유를 시작하지 못했어요. 다시 시도해 주세요.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appSnackBar('공유를 시작하지 못했어요. 다시 시도해 주세요.'));
     }
   }
 }
