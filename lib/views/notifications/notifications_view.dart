@@ -1,116 +1,54 @@
 import '../../design/app_design.dart';
-import '../../services/markers/marker_service.dart';
+import '../../services/notifications/notification_inbox_service.dart';
+import '../../viewmodels/notifications/notifications_viewmodel.dart';
 import '../../widgets/places/address_photo_preview.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../widgets/navigation/tripnest_navigation.dart';
 import '../../navigation/app_page_route.dart';
 import 'notification_detail_view.dart';
+import 'package:fluttertrip/widgets/common/app_snack.dart';
 
-class NotificationsView extends StatefulWidget {
+class NotificationsView extends StatelessWidget {
   const NotificationsView({super.key, this.client});
   final SupabaseClient? client;
+
+  // 화면이 ViewModel을 만들고, 화면이 사라지면 Provider가 정리합니다.
   @override
-  State<NotificationsView> createState() => _NotificationsViewState();
+  Widget build(BuildContext context) => ChangeNotifierProvider(
+        create: (_) => NotificationsViewModel(client: client)..load(),
+        child: const _NotificationsBody(),
+      );
 }
 
-class _NotificationsViewState extends State<NotificationsView> {
-  late final _client = widget.client ?? Supabase.instance.client;
-  final List<Map<String, dynamic>> _items = [];
-  bool _loading = true, _marking = false;
-  String? _error;
-  int _filter = 0;
+class _NotificationsBody extends StatefulWidget {
+  const _NotificationsBody();
   @override
-  void initState() {
-    super.initState();
-    _load();
-  }
+  State<_NotificationsBody> createState() => _NotificationsViewState();
+}
 
-  bool _hasMore = true, _loadingMore = false;
-  int _loadRevision = 0;
-  Future<void> _load({bool more = false}) async {
-    if (more && (_loading || _loadingMore || !_hasMore)) return;
-    final revision = ++_loadRevision;
-    setState(() {
-      if (more) {
-        _loadingMore = true;
-      } else {
-        _loading = true;
-      }
-    });
-    try {
-      final user = _client.auth.currentUser;
-      if (user == null) throw StateError('로그인 후 알림을 확인해 주세요.');
-      var query = _client.from('notifications').select().eq('user_id', user.id);
-      if (_filter == 1) query = query.eq('type', 'list_marker_added');
-      if (_filter == 2) query = query.eq('type', 'list_update');
-      if (_filter == 3) query = query.like('type', 'friend%');
-      if (more && _items.isNotEmpty) {
-        final last = _items.last;
-        query = query.or(
-            'created_at.lt.${last['created_at']},and(created_at.eq.${last['created_at']},id.lt.${last['id']})');
-      }
-      final data = await query
-          .order('created_at', ascending: false)
-          .order('id', ascending: false)
-          .limit(30);
-      if (!mounted ||
-          revision != _loadRevision ||
-          _client.auth.currentUser?.id != user.id) {
-        return;
-      }
-      if (mounted) {
-        setState(() {
-          if (!more) _items.clear();
-          final ids = _items.map((n) => n['id']).toSet();
-          _items.addAll(data.where((n) => ids.add(n['id'])));
-          _hasMore = data.length == 30;
-          _error = null;
-        });
-      }
-    } catch (_) {
-      if (mounted && revision == _loadRevision) {
-        setState(() => _error = _client.auth.currentUser == null
-            ? '로그인 후 알림을 확인해 주세요.'
-            : '알림을 불러오지 못했어요. 다시 시도해 주세요.');
-      }
-    } finally {
-      if (mounted && revision == _loadRevision) {
-        setState(() {
-          _loading = false;
-          _loadingMore = false;
-        });
-      }
-    }
-  }
+class _NotificationsViewState extends State<_NotificationsBody> {
+  NotificationsViewModel get _vm => context.read<NotificationsViewModel>();
+
+  // 화면에서는 목록 상태를 읽기만 하고, 조회·저장은 ViewModel에 맡깁니다.
+  List<Map<String, dynamic>> get _items => _vm.items;
+  bool get _loading => _vm.loading;
+  bool get _loadingMore => _vm.loadingMore;
+  bool get _marking => _vm.marking;
+  bool get _hasMore => _vm.hasMore;
+  String? get _error => _vm.error;
+  int get _filter => _vm.filter.index;
+
+  Future<void> _load({bool more = false}) => _vm.load(more: more);
 
   Future<void> _read(List<Map<String, dynamic>> items,
       {bool all = false}) async {
-    final user = _client.auth.currentUser;
-    if (user == null || (!all && items.isEmpty) || _marking) return;
-    setState(() => _marking = true);
-    final ids = items.map((n) => n['id'].toString()).toList();
-    try {
-      var query = _client
-          .from('notifications')
-          .update({'is_read': true}).eq('user_id', user.id);
-      if (!all) query = query.inFilter('id', ids);
-      await query;
-      if (mounted) {
-        setState(() {
-          for (final n in _items) {
-            if (all || ids.contains(n['id'])) n['is_read'] = true;
-          }
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('읽음 상태를 저장하지 못했어요.')));
-      }
-    } finally {
-      if (mounted) setState(() => _marking = false);
+    final saved = await _vm.markRead(items, all: all);
+    if (!saved && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appSnackBar('읽음 상태를 저장하지 못했어요.'));
     }
   }
 
@@ -160,14 +98,18 @@ class _NotificationsViewState extends State<NotificationsView> {
 
   @override
   Widget build(BuildContext context) {
+    // 목록 상태가 바뀌면 다시 그립니다.
+    context.watch<NotificationsViewModel>();
     final visible =
         _items.where((n) => _filter == 0 || _kind(n) == _filter).toList();
     return Scaffold(
-        backgroundColor: const Color(0xfffafafa),
+        backgroundColor: AppDesign.primaryBg,
         appBar: AppBar(
             automaticallyImplyLeading: false,
-            backgroundColor: const Color(0xfffafafa),
+            backgroundColor: AppDesign.primaryBg,
             surfaceTintColor: Colors.transparent,
+            // 뒤로가기 위치를 다른 하위 화면과 같은 왼쪽 8에 둡니다.
+            titleSpacing: 8,
             title: TripNestHeader(
                 onBack: () => Navigator.pop(context),
                 trailing: IconButton(
@@ -223,24 +165,12 @@ class _NotificationsViewState extends State<NotificationsView> {
                                         child: ChoiceChip(
                                             label: SizedBox(
                                                 width: double.infinity,
-                                                child: Text(
-                                                    [
-                                                      '전체',
-                                                      '장소',
-                                                      '리스트',
-                                                      '친구'
-                                                    ][i],
+                                                child: Text(['전체', '장소', '리스트', '친구'][i],
                                                     textAlign:
                                                         TextAlign.center)),
                                             selected: _filter == i,
-                                            onSelected: (_) {
-                                              setState(() {
-                                                _filter = i;
-                                                _items.clear();
-                                                _hasMore = true;
-                                              });
-                                              _load();
-                                            },
+                                            onSelected: (_) => _vm.setFilter(
+                                                NotificationFilter.values[i]),
                                             showCheckmark: false,
                                             selectedColor:
                                                 const Color(0xff222222),
@@ -252,8 +182,7 @@ class _NotificationsViewState extends State<NotificationsView> {
                                                 fontSize: 13,
                                                 color: _filter == i
                                                     ? Colors.white
-                                                    : const Color(
-                                                        0xff77777d)))))))
+                                                    : const Color(0xff77777d)))))))
                       ])),
               Expanded(
                   child: RefreshIndicator(
@@ -402,10 +331,11 @@ class _NotificationsViewState extends State<NotificationsView> {
                                                               const SizedBox(
                                                                   width: 5),
                                                               _NotificationThumbnail(
-                                                                  key: ValueKey(
-                                                                      item[
-                                                                          'id']),
-                                                                  item: item),
+                                                                  place: _vm
+                                                                          .places[
+                                                                      NotificationsViewModel
+                                                                          .markerIdOf(
+                                                                              item)]),
                                                               const Icon(
                                                                   Icons
                                                                       .chevron_right,
@@ -419,46 +349,25 @@ class _NotificationsViewState extends State<NotificationsView> {
   }
 }
 
-class _NotificationThumbnail extends StatefulWidget {
-  const _NotificationThumbnail({super.key, required this.item});
-  final Map<String, dynamic> item;
-  @override
-  State<_NotificationThumbnail> createState() => _NotificationThumbnailState();
-}
+/// ViewModel이 미리 불러온 장소로 썸네일을 그립니다. 장소가 없으면 자리를 비웁니다.
+class _NotificationThumbnail extends StatelessWidget {
+  const _NotificationThumbnail({required this.place});
+  final Map<String, dynamic>? place;
 
-class _NotificationThumbnailState extends State<_NotificationThumbnail> {
-  late final Future<Map<String, dynamic>?> _place;
   @override
-  void initState() {
-    super.initState();
-    final data = widget.item['data'];
-    final id =
-        widget.item['marker_id'] ?? (data is Map ? data['marker_id'] : null);
-    _place = id == null
-        ? Future.value(null)
-        : MarkerService()
-            .loadMarkerDetail(id.toString())
-            .then<Map<String, dynamic>?>((value) =>
-                value == null ? null : Map<String, dynamic>.from(value))
-            .catchError((_) => null);
+  Widget build(BuildContext context) {
+    final place = this.place;
+    if (place == null) return const SizedBox.shrink();
+    return Padding(
+        padding: const EdgeInsets.only(left: 8, right: 5),
+        child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+                width: 44,
+                height: 48,
+                child: AddressPhotoPreview(
+                    address: place['address']?.toString() ?? '',
+                    title: place['title']?.toString(),
+                    size: 48))));
   }
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>?>(
-      future: _place,
-      builder: (context, snapshot) {
-        final place = snapshot.data;
-        if (place == null) return const SizedBox.shrink();
-        return Padding(
-            padding: const EdgeInsets.only(left: 8, right: 5),
-            child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
-                    width: 44,
-                    height: 48,
-                    child: AddressPhotoPreview(
-                        address: place['address']?.toString() ?? '',
-                        title: place['title']?.toString(),
-                        size: 48))));
-      });
 }
