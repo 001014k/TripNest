@@ -33,9 +33,10 @@ class ScheduleModel {
         startTime: DateTime.parse(j['start_time']),
         endTime: DateTime.parse(j['end_time']),
         placeId: j['place_id'],
-        latitude: j['latitude'],
-        longitude: j['longitude'],
-        colorValue: j['color_value'],
+        // JSON에서 정수 좌표(예: 37)는 int로 오므로 num으로 받아 변환합니다.
+        latitude: (j['latitude'] as num?)?.toDouble(),
+        longitude: (j['longitude'] as num?)?.toDouble(),
+        colorValue: (j['color_value'] as num).toInt(),
         collaboratorIds:
             (j['collaborator_ids'] as List?)?.map((e) => e as String).toList(),
       );
@@ -53,3 +54,19 @@ class ScheduleModel {
         'collaborator_ids': collaboratorIds,
       };
 }
+
+/// 시작·종료 시간만 바꾼 일정을 만듭니다. 나머지 값과 revision은 그대로 둡니다.
+ScheduleModel scheduleWithTimes(
+        ScheduleModel item, DateTime start, DateTime end) =>
+    ScheduleModel(
+        id: item.id,
+        userId: item.userId,
+        title: item.title,
+        startTime: start,
+        endTime: end,
+        revision: item.revision,
+        placeId: item.placeId,
+        latitude: item.latitude,
+        longitude: item.longitude,
+        colorValue: item.colorValue,
+        collaboratorIds: item.collaboratorIds);
