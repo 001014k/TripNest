@@ -11,7 +11,9 @@ class TravelShimmer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 동작 줄이기 설정에서는 반복해서 흐르는 빛을 멈추고 고정된 스켈레톤만 보여 줍니다.
     return Shimmer.fromColors(
+      enabled: !MediaQuery.disableAnimationsOf(context),
       baseColor: AppDesign.lightGray,
       highlightColor: AppDesign.cardBg,
       period: const Duration(milliseconds: 1300),
