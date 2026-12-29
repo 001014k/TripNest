@@ -3,6 +3,7 @@ import '../../services/places/address_photo_preview_service.dart';
 import 'package:flutter/material.dart';
 import 'attributed_place_photo.dart';
 import '../../design/app_design.dart';
+import '../../design/app_springs.dart';
 import '../../viewmodels/places/address_photo_preview_viewmodel.dart';
 
 class AddressPhotoPreview extends StatefulWidget {
@@ -109,6 +110,8 @@ class _AddressPhotoPreviewState extends State<AddressPhotoPreview>
                           ? null
                           : () => showModalBottomSheet<void>(
                                 context: context,
+                                sheetAnimationStyle:
+                                    AppSpring.sheetStyle(context),
                                 isScrollControlled: true,
                                 useSafeArea: true,
                                 builder: (sheet) => SafeArea(
