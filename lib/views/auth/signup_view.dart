@@ -1,392 +1,210 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/auth/signup_viewmodel.dart';
-import '../../design/app_design.dart'; // 디자인 시스템 import
+import '../../design/tripnest_tokens.dart';
+import '../../widgets/auth/auth_ui.dart';
+import 'package:fluttertrip/widgets/common/app_snack.dart';
 
-class SignupPage extends StatelessWidget {
-  final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _passwordController = TextEditingController();
-  final TextEditingController _confirmPasswordController =
-      TextEditingController();
-  final FocusNode _emailFocusNode = FocusNode();
-  final FocusNode _passwordFocusNode = FocusNode();
-  final FocusNode _confirmPasswordFocusNode = FocusNode();
+class SignupPage extends StatefulWidget {
+  const SignupPage({super.key});
 
-  SignupPage({super.key});
+  @override
+  State<SignupPage> createState() => _SignupPageState();
+}
+
+class _SignupPageState extends State<SignupPage> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
+  final _passwordFocusNode = FocusNode();
+  final _confirmPasswordFocusNode = FocusNode();
+  bool _hidePassword = true;
+  bool _hideConfirm = true;
+
+  static final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    _confirmPasswordController.dispose();
+    _passwordFocusNode.dispose();
+    _confirmPasswordFocusNode.dispose();
+    super.dispose();
+  }
+
+  /// 0: 비어 있음, 1: 10자 미만, 2: 보통, 3: 강함
+  int _strength(String value) {
+    if (value.isEmpty) return 0;
+    if (value.length < 10) return 1;
+    final kinds = [
+      RegExp(r'[A-Za-z]'),
+      RegExp(r'[0-9]'),
+      RegExp(r'[^A-Za-z0-9]'),
+    ].where((pattern) => pattern.hasMatch(value)).length;
+    return kinds >= 3 || value.length >= 14 ? 3 : 2;
+  }
+
+  Future<void> _submit(SignupViewModel viewModel) async {
+    if (viewModel.isLoading) return;
+    FocusScope.of(context).unfocus();
+    final errorMessage = await viewModel.signUp(_emailController.text.trim(),
+        _passwordController.text, _confirmPasswordController.text);
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (errorMessage == null) {
+      messenger.showSnackBar(
+          appSnackBar('가입을 마쳤어요. 로그인 화면으로 이동할게요.', kind: AppSnackKind.success));
+      Navigator.pushReplacementNamed(context, '/login');
+    } else {
+      messenger.showSnackBar(appSnackBar(errorMessage));
+    }
+  }
+
+  Widget _visibilityToggle(bool hidden, VoidCallback onPressed) => IconButton(
+        tooltip: hidden ? '비밀번호 표시' : '비밀번호 숨기기',
+        onPressed: onPressed,
+        icon: Icon(
+            hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+            size: 20),
+      );
+
+  Widget _strengthMeter() => ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _passwordController,
+        builder: (context, value, _) {
+          final level = _strength(value.text);
+          const labels = ['', '조금 더 길게', '보통', '강함'];
+          return Semantics(
+            label: level == 0 ? null : '비밀번호 안전도 ${labels[level]}',
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    child: Row(
+                      children: List.generate(
+                        3,
+                        (index) => Expanded(
+                          child: AnimatedContainer(
+                            duration: TN.stateChange,
+                            height: 4,
+                            margin: EdgeInsets.only(right: index < 2 ? 4 : 0),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(2),
+                              color: index < level
+                                  ? (level == 1 ? TN.error : TN.primary)
+                                  : const Color(0xFFE8E8E9),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  ExcludeSemantics(
+                    child: Text(
+                      level == 0
+                          ? '10자 이상 입력해 주세요'
+                          : '10자 이상 입력해 주세요 · ${labels[level]}',
+                      style: TN.bodySm.copyWith(
+                          color: level == 1 ? TN.error : TN.onSurfaceVariant),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (context) => SignupViewModel(),
       child: Consumer<SignupViewModel>(
-        builder: (context, viewModel, child) {
-          return Scaffold(
-            backgroundColor: AppDesign.primaryBg,
-            body: Container(
-              decoration: const BoxDecoration(
-                gradient: AppDesign.backgroundGradient,
-              ),
-              child: SafeArea(
-                child: Column(
-                  children: [
-                    // 커스텀 앱바
-                    _buildCustomAppBar(context),
-
-                    // 스크롤 가능한 메인 컨텐츠
-                    Expanded(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(AppDesign.spacing24),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SizedBox(height: AppDesign.spacing20),
-
-                            // 헤더 섹션
-                            _buildHeader(),
-
-                            const SizedBox(height: AppDesign.spacing40),
-
-                            // 회원가입 폼 카드
-                            _buildSignupForm(context, viewModel),
-
-                            const SizedBox(height: AppDesign.spacing24),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+        builder: (context, viewModel, child) => AuthScaffold(
+          title: '회원가입',
+          bottom: AuthPrimaryButton(
+            label: '회원가입',
+            loading: viewModel.isLoading,
+            onPressed: () => _submit(viewModel),
+          ),
+          children: [
+            const AuthHeading(
+              title: '만나서 반가워요',
+              subtitle: '새로운 여행을 시작하기 위해\n계정을 만들어주세요',
             ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildCustomAppBar(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDesign.spacing16,
-        vertical: AppDesign.spacing12,
-      ),
-      child: Row(
-        children: [
-          Container(
-            decoration: BoxDecoration(
-              color: AppDesign.cardBg,
-              borderRadius: BorderRadius.circular(AppDesign.radiusSmall),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.06),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: IconButton(
-              onPressed: () => Navigator.pop(context),
-              icon: const Icon(
-                Icons.arrow_back_ios_new,
-                color: AppDesign.primaryText,
-                size: 20,
-              ),
-            ),
-          ),
-          const SizedBox(width: AppDesign.spacing16),
-          Text(
-            '회원가입',
-            style: AppDesign.headingMedium.copyWith(
-              color: AppDesign.primaryText,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '만나서 반가워요',
-          style: AppDesign.headingLarge.copyWith(
-            color: AppDesign.primaryText,
-          ),
-        ),
-        const SizedBox(height: AppDesign.spacing8),
-        Text(
-          '새로운 여행을 시작하기 위해\n계정을 만들어주세요',
-          style: AppDesign.bodyLarge.copyWith(
-            color: AppDesign.secondaryText,
-            height: 1.5,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSignupForm(BuildContext context, SignupViewModel viewModel) {
-    return Container(
-      padding: const EdgeInsets.all(AppDesign.spacing32),
-      decoration: BoxDecoration(
-        color: AppDesign.cardBg,
-        borderRadius: BorderRadius.circular(AppDesign.radiusXL),
-        boxShadow: AppDesign.softShadow,
-      ),
-      child: Column(
-        children: [
-          // 이메일 입력 필드
-          _buildTextField(
-            controller: _emailController,
-            focusNode: _emailFocusNode,
-            label: '이메일 주소',
-            hint: 'example@email.com',
-            prefixIcon: Icons.email_outlined,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.next,
-            onSubmitted: (_) {
-              FocusScope.of(context).requestFocus(_passwordFocusNode);
-            },
-          ),
-
-          const SizedBox(height: AppDesign.spacing24),
-
-          // 비밀번호 입력 필드
-          _buildTextField(
-            controller: _passwordController,
-            focusNode: _passwordFocusNode,
-            label: '비밀번호',
-            hint: '10자 이상 입력해 주세요',
-            prefixIcon: Icons.lock_outline_rounded,
-            obscureText: true,
-            textInputAction: TextInputAction.next,
-            onSubmitted: (_) {
-              FocusScope.of(context).requestFocus(_confirmPasswordFocusNode);
-            },
-          ),
-
-          const SizedBox(height: AppDesign.spacing24),
-
-          // 비밀번호 확인 입력 필드
-          _buildTextField(
-            controller: _confirmPasswordController,
-            focusNode: _confirmPasswordFocusNode,
-            label: '비밀번호 확인',
-            hint: '비밀번호를 다시 입력해 주세요',
-            prefixIcon: Icons.lock_outline_rounded,
-            obscureText: true,
-            textInputAction: TextInputAction.done,
-          ),
-
-          const SizedBox(height: AppDesign.spacing32),
-
-          // 회원가입 버튼
-          _buildSignupButton(context, viewModel),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTextField({
-    required TextEditingController controller,
-    required FocusNode focusNode,
-    required String label,
-    required String hint,
-    required IconData prefixIcon,
-    bool obscureText = false,
-    TextInputType? keyboardType,
-    TextInputAction? textInputAction,
-    Function(String)? onSubmitted,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: AppDesign.bodyMedium.copyWith(
-            color: AppDesign.primaryText,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: AppDesign.spacing8),
-        Container(
-          decoration: BoxDecoration(
-            color: AppDesign.lightGray,
-            borderRadius: BorderRadius.circular(AppDesign.radiusMedium),
-            border: Border.all(
-              color: focusNode.hasFocus
-                  ? AppDesign.travelBlue
-                  : AppDesign.borderColor,
-              width: focusNode.hasFocus ? 2 : 1,
-            ),
-          ),
-          child: TextField(
-            controller: controller,
-            focusNode: focusNode,
-            obscureText: obscureText,
-            keyboardType: keyboardType,
-            textInputAction: textInputAction,
-            onSubmitted: onSubmitted,
-            style: AppDesign.bodyMedium.copyWith(
-              color: AppDesign.primaryText,
-            ),
-            decoration: InputDecoration(
-              hintText: hint,
-              hintStyle: AppDesign.bodyMedium.copyWith(
-                color: AppDesign.subtleText,
-              ),
-              prefixIcon: Container(
-                margin: const EdgeInsets.all(AppDesign.spacing12),
-                decoration: BoxDecoration(
-                  color: AppDesign.travelGreen.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(AppDesign.spacing8),
-                ),
-                child: Icon(
-                  prefixIcon,
-                  color: AppDesign.travelGreen,
-                  size: 20,
-                ),
-              ),
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: AppDesign.spacing16,
-                vertical: AppDesign.spacing16,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSignupButton(BuildContext context, SignupViewModel viewModel) {
-    return Container(
-      width: double.infinity,
-      height: 56,
-      decoration: BoxDecoration(
-        gradient: AppDesign.greenGradient,
-        borderRadius: BorderRadius.circular(AppDesign.radiusMedium),
-        boxShadow: [
-          BoxShadow(
-            color: AppDesign.travelGreen.withValues(alpha: 0.15),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-            spreadRadius: -8,
-          ),
-        ],
-      ),
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.transparent,
-          shadowColor: Colors.transparent,
-          foregroundColor: AppDesign.whiteText,
-          padding: const EdgeInsets.symmetric(vertical: AppDesign.spacing16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppDesign.radiusMedium),
-          ),
-        ),
-        onPressed: viewModel.isLoading
-            ? null
-            : () async {
-                String email = _emailController.text.trim();
-                String password = _passwordController.text;
-                String confirmPassword = _confirmPasswordController.text;
-
-                String? errorMessage =
-                    await viewModel.signUp(email, password, confirmPassword);
-
-                if (errorMessage == null) {
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Row(
-                        children: [
-                          const Icon(
-                            Icons.check_circle_outline,
-                            color: AppDesign.whiteText,
-                            size: 20,
-                          ),
-                          const SizedBox(width: AppDesign.spacing8),
-                          Expanded(
-                            child: Text(
-                              '가입을 마쳤어요. 로그인 화면으로 이동할게요.',
-                              style: AppDesign.bodyMedium.copyWith(
-                                color: AppDesign.whiteText,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      backgroundColor: AppDesign.travelGreen,
-                      behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(AppDesign.radiusSmall),
-                      ),
-                      margin: const EdgeInsets.all(AppDesign.spacing16),
-                    ),
-                  );
-                  if (!context.mounted) return;
-                  Navigator.pushReplacementNamed(context, '/login');
-                } else {
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Row(
-                        children: [
-                          const Icon(
-                            Icons.error_outline,
-                            color: AppDesign.whiteText,
-                            size: 20,
-                          ),
-                          const SizedBox(width: AppDesign.spacing8),
-                          Expanded(
-                            child: Text(
-                              errorMessage,
-                              style: AppDesign.bodyMedium.copyWith(
-                                color: AppDesign.whiteText,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      backgroundColor: AppDesign.sunsetGradientStart,
-                      behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(AppDesign.radiusSmall),
-                      ),
-                      margin: const EdgeInsets.all(AppDesign.spacing16),
-                    ),
-                  );
-                }
-              },
-        child: viewModel.isLoading
-            ? const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
-                  valueColor:
-                      AlwaysStoppedAnimation<Color>(AppDesign.whiteText),
-                ),
-              )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+            const SizedBox(height: TN.sectionGap),
+            AutofillGroup(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(Icons.person_add_outlined, size: 20),
-                  const SizedBox(width: AppDesign.spacing8),
-                  Text(
-                    '회원가입',
-                    style: AppDesign.bodyMedium.copyWith(
-                      color: AppDesign.whiteText,
-                      fontWeight: FontWeight.w600,
+                  const AuthFieldLabel('이메일 주소'),
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _emailController,
+                    builder: (context, value, _) => TextField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      autocorrect: false,
+                      autofillHints: const [AutofillHints.email],
+                      style: TN.bodyLg,
+                      onSubmitted: (_) => _passwordFocusNode.requestFocus(),
+                      decoration: authInputDecoration(
+                        hint: 'example@email.com',
+                        suffixIcon: _emailPattern.hasMatch(value.text.trim())
+                            ? const Icon(Icons.check_circle_outline_rounded,
+                                size: 20,
+                                color: TN.primary,
+                                semanticLabel: '올바른 이메일 형식')
+                            : null,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  const AuthFieldLabel('비밀번호'),
+                  TextField(
+                    controller: _passwordController,
+                    focusNode: _passwordFocusNode,
+                    obscureText: _hidePassword,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    autofillHints: const [AutofillHints.newPassword],
+                    textInputAction: TextInputAction.next,
+                    style: TN.bodyLg,
+                    onSubmitted: (_) =>
+                        _confirmPasswordFocusNode.requestFocus(),
+                    decoration: authInputDecoration(
+                      hint: '10자 이상 입력해 주세요',
+                      suffixIcon: _visibilityToggle(_hidePassword,
+                          () => setState(() => _hidePassword = !_hidePassword)),
+                    ),
+                  ),
+                  _strengthMeter(),
+                  const SizedBox(height: 20),
+                  const AuthFieldLabel('비밀번호 확인'),
+                  TextField(
+                    controller: _confirmPasswordController,
+                    focusNode: _confirmPasswordFocusNode,
+                    obscureText: _hideConfirm,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    autofillHints: const [AutofillHints.newPassword],
+                    textInputAction: TextInputAction.done,
+                    style: TN.bodyLg,
+                    onSubmitted: (_) => _submit(viewModel),
+                    decoration: authInputDecoration(
+                      hint: '비밀번호를 다시 입력해 주세요',
+                      suffixIcon: _visibilityToggle(_hideConfirm,
+                          () => setState(() => _hideConfirm = !_hideConfirm)),
                     ),
                   ),
                 ],
               ),
+            ),
+          ],
+        ),
       ),
     );
   }
