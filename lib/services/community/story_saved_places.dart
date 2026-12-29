@@ -8,7 +8,8 @@ class StorySavedPlaces {
   static String? _userId;
   static Future<void>? _pending;
 
-  static Future<void> refresh() => _pending ??= _load().whenComplete(() => _pending = null);
+  static Future<void> refresh() =>
+      _pending ??= _load().whenComplete(() => _pending = null);
 
   static Future<void> _load() async {
     final client = Supabase.instance.client;
@@ -18,8 +19,12 @@ class StorySavedPlaces {
       _userId = user;
     }
     try {
-      final rows = user == null ? <Map<String, dynamic>>[] :
-          await client.from('user_markers').select('id,title,address,lat,lng').eq('user_id', user);
+      final rows = user == null
+          ? <Map<String, dynamic>>[]
+          : await client
+              .from('user_markers')
+              .select('id,title,address,lat,lng')
+              .eq('user_id', user);
       if (client.auth.currentUser?.id != user) return;
       _markers = rows;
     } catch (_) {
@@ -33,15 +38,22 @@ class StorySavedPlaces {
 
   static bool matches(CommunityPost post, Map<String, dynamic> marker) {
     if (post.markerId != null && post.markerId == marker['id']) return true;
-    if (_normalize(post.placeTitle ?? post.title) != _normalize(marker['title']?.toString())) return false;
+    if (_normalize(post.placeTitle ?? post.title) !=
+        _normalize(marker['title']?.toString())) {
+      return false;
+    }
     final lat = (marker['lat'] as num?)?.toDouble();
     final lng = (marker['lng'] as num?)?.toDouble();
-    if (post.placeLatitude != null && post.placeLongitude != null && lat != null && lng != null) {
+    if (post.placeLatitude != null &&
+        post.placeLongitude != null &&
+        lat != null &&
+        lng != null) {
       return (lat - post.placeLatitude!).abs() <= .00001 &&
           (lng - post.placeLongitude!).abs() <= .00001;
     }
     final address = _normalize(post.placeAddress);
-    return address.isNotEmpty && address == _normalize(marker['address']?.toString());
+    return address.isNotEmpty &&
+        address == _normalize(marker['address']?.toString());
   }
 
   static bool contains(CommunityPost post) =>
