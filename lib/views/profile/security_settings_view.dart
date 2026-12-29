@@ -3,12 +3,19 @@ import 'package:flutter/material.dart';
 import '../../viewmodels/profile/security_settings_viewmodel.dart';
 import '../../widgets/navigation/tripnest_navigation.dart';
 
-class SecuritySettingsView extends StatelessWidget {
+class SecuritySettingsView extends StatefulWidget {
   const SecuritySettingsView({super.key});
 
   @override
+  State<SecuritySettingsView> createState() => _SecuritySettingsViewState();
+}
+
+class _SecuritySettingsViewState extends State<SecuritySettingsView> {
+  // build()마다 새로 만들지 않도록 화면 수명 동안 한 번만 만듭니다.
+  final SecuritySettingsViewModel vm = SecuritySettingsViewModel();
+
+  @override
   Widget build(BuildContext context) {
-    final vm = SecuritySettingsViewModel();
     return Scaffold(
       backgroundColor: const Color(0xFFFCFCFD),
       body: SafeArea(
