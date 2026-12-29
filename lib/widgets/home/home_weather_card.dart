@@ -3,13 +3,18 @@ import '../common/app_overlays.dart';
 import '../weather/weather_forecast_sheet.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../design/app_springs.dart';
+import '../../design/tripnest_tokens.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/home/home_weather_viewmodel.dart';
 import '../../services/weather/weather_service.dart';
 
 class HomeWeatherCard extends StatefulWidget {
-  const HomeWeatherCard({super.key, this.compact = false});
+  const HomeWeatherCard({super.key, this.compact = false, this.pill = false});
   final bool compact;
+
+  /// Clean Minimal 홈 제목 옆에 놓는 밝은 알약형 날씨입니다.
+  final bool pill;
   @override
   State<HomeWeatherCard> createState() => _HomeWeatherCardState();
 }
@@ -90,6 +95,7 @@ class _HomeWeatherCardState extends State<HomeWeatherCard>
   void _openForecast() {
     showModalBottomSheet<void>(
         context: context,
+        sheetAnimationStyle: AppSpring.sheetStyle(context),
         isScrollControlled: true,
         showDragHandle: true,
         backgroundColor: Colors.white,
@@ -101,9 +107,9 @@ class _HomeWeatherCardState extends State<HomeWeatherCard>
   Widget build(BuildContext context) => ListenableBuilder(
       listenable: _model,
       builder: (context, _) => GestureDetector(
-          onTap: widget.compact ? null : _openForecast,
-          child: widget.compact
-              ? CompactWeatherContent(
+          onTap: widget.compact || widget.pill ? null : _openForecast,
+          child: widget.pill
+              ? WeatherPill(
                   region: _model.region,
                   weather: _model.weather,
                   loading: _model.loading,
@@ -112,14 +118,145 @@ class _HomeWeatherCardState extends State<HomeWeatherCard>
                   onForecast: _openForecast,
                   onRetry: () => _model.reload(force: true),
                 )
-              : WeatherCardContent(
-                  region: _model.region,
-                  weather: _model.weather,
-                  loading: _model.loading,
-                  error: _model.error,
-                  onRegion: _pickRegion,
-                  onForecast: _openForecast,
-                  onRetry: () => _model.reload(force: true))));
+              : widget.compact
+                  ? CompactWeatherContent(
+                      region: _model.region,
+                      weather: _model.weather,
+                      loading: _model.loading,
+                      error: _model.error,
+                      onRegion: _pickRegion,
+                      onForecast: _openForecast,
+                      onRetry: () => _model.reload(force: true),
+                    )
+                  : WeatherCardContent(
+                      region: _model.region,
+                      weather: _model.weather,
+                      loading: _model.loading,
+                      error: _model.error,
+                      onRegion: _pickRegion,
+                      onForecast: _openForecast,
+                      onRetry: () => _model.reload(force: true))));
+}
+
+IconData _weatherIcon(WeatherData? data,
+        {required bool loading, required bool failed}) =>
+    loading
+        ? Icons.cloud_outlined
+        : failed
+            ? Icons.cloud_off_outlined
+            : data == null
+                ? Icons.cloud_outlined
+                : data.precipitation == 3 || data.precipitation == 7
+                    ? Icons.ac_unit
+                    : data.precipitation != 0
+                        ? Icons.umbrella_outlined
+                        : data.sky == 1
+                            ? Icons.wb_sunny_rounded
+                            : Icons.cloud_rounded;
+
+/// 밝은 화면용 날씨 알약입니다. 지역을 누르면 지역을 바꾸고,
+/// 날씨를 누르면 주간 예보(실패 시 다시 시도)를 엽니다.
+class WeatherPill extends StatelessWidget {
+  const WeatherPill(
+      {super.key,
+      required this.region,
+      required this.weather,
+      required this.loading,
+      required this.error,
+      required this.onRegion,
+      required this.onForecast,
+      required this.onRetry});
+  final String region;
+  final WeatherData? weather;
+  final bool loading;
+  final String? error;
+  final VoidCallback onRegion, onForecast, onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = error != null && !loading;
+    final data = weather;
+    final status = loading
+        ? '확인 중'
+        : failed
+            ? '다시 시도'
+            : data == null
+                ? '날씨 보기'
+                : '${data.condition} ${data.temperature.round()}°';
+    final icon = _weatherIcon(data, loading: loading, failed: failed);
+    final sunny = icon == Icons.wb_sunny_rounded;
+    const shape = StadiumBorder();
+    return Material(
+      color: TN.surface,
+      shape: const StadiumBorder(side: TN.hairline),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: IntrinsicHeight(
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(
+              child: Tooltip(
+                message: '날씨 지역 선택',
+                child: InkWell(
+                  key: const ValueKey('home-weather-region'),
+                  customBorder: shape,
+                  onTap: onRegion,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 6, 0),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(icon,
+                          size: 17,
+                          color: sunny ? TN.starGold : TN.onSurfaceVariant),
+                      const SizedBox(width: 6),
+                      Flexible(
+                          child: Text(region == '위치 확인 중' ? '지역 선택' : region,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TN.labelLg.copyWith(fontSize: 13))),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+            const VerticalDivider(
+                width: 1, indent: 13, endIndent: 13, color: TN.outlineVariant),
+            Tooltip(
+              message: error ?? (data == null ? '날씨 지역 선택' : '주간 예보 보기'),
+              child: InkWell(
+                customBorder: shape,
+                onTap: loading
+                    ? null
+                    : failed
+                        ? onRetry
+                        : data == null
+                            ? onRegion
+                            : onForecast,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 12, 0),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (failed) ...[
+                      const Icon(Icons.refresh_rounded,
+                          size: 15, color: TN.onSurfaceVariant),
+                      const SizedBox(width: 3),
+                    ],
+                    Text(status,
+                        style: TN.labelLg.copyWith(
+                            fontSize: 13,
+                            color: failed || loading
+                                ? TN.onSurfaceVariant
+                                : TN.onSurface,
+                            fontFeatures: const [
+                              FontFeature.tabularFigures()
+                            ])),
+                  ]),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 
 class CompactWeatherContent extends StatelessWidget {
