@@ -1,7 +1,9 @@
 import '../../models/places/place_photo.dart';
 import 'package:flutter/material.dart';
+import '../../design/app_springs.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../models/community/community_post_model.dart';
+import '../../models/markers/place_keywords.dart';
 import '../places/address_photo_preview.dart';
 import '../places/place_keyword_icon.dart';
 import '../map/map_keyword_sheet.dart';
@@ -38,16 +40,9 @@ class _CommunityMarkerPickerState extends State<CommunityMarkerPicker> {
     _selected = widget.selected;
   }
 
-  String _group(String? category) {
-    final text = (category ?? '').trim();
-    if (text == '관광지') return '관광명소';
-    if (text.contains('카페')) return '카페';
-    if (text.contains('맛집') || text.contains('음식') || text.contains('식당')) {
-      return '음식점';
-    }
-    if (text.contains('호텔') || text.contains('숙소')) return '호텔';
-    return text;
-  }
+  // 카테고리 별칭은 앱 전체가 같은 규칙(canonicalPlaceKeyword)으로 묶습니다.
+  String _group(String? category) =>
+      canonicalPlaceKeyword(category) ?? (category ?? '').trim();
 
   Future<void> _pickKeywords() async {
     FocusScope.of(context).unfocus();
@@ -59,6 +54,7 @@ class _CommunityMarkerPickerState extends State<CommunityMarkerPicker> {
     };
     final selected = await showModalBottomSheet<Set<String>>(
       context: context,
+      sheetAnimationStyle: AppSpring.sheetStyle(context),
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.white,
