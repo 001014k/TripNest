@@ -1,30 +1,38 @@
 import 'package:flutter/material.dart';
+import '../../models/markers/place_keywords.dart';
 
-IconData placeKeywordIcon(String keyword) {
-  switch (keyword.trim()) {
-    case '카페':
-      return Icons.coffee_outlined;
-    case '음식점':
-    case '맛집':
-      return Icons.restaurant_outlined;
-    case '호텔':
-    case '숙소':
-      return Icons.bed_outlined;
-    case '사진':
-      return Icons.camera_alt_outlined;
-    case '전시회':
-      return Icons.image_outlined;
-    case '관광명소':
-    case '관광지':
-      return Icons.account_balance_outlined;
-    case '자연':
-    case '공원':
-      return Icons.park_outlined;
-    case '쇼핑':
-      return Icons.shopping_bag_outlined;
-    case '체험':
-      return Icons.local_activity_outlined;
-    default:
-      return Icons.place_outlined;
-  }
-}
+/// 지도 키워드 칩과 키워드 시트에서 쓰는 아이콘입니다. 순서는 [placeKeywords]와 같아요.
+/// 지도 핀(`MarkerIconService`)에 그려지는 아이콘과 같은 모양을 씁니다.
+final Map<String, IconData> mapKeywordIcons = {
+  for (final keyword in placeKeywords) keyword: _mapIcon(keyword),
+};
+
+IconData _mapIcon(String keyword) => switch (keyword) {
+      '카페' => Icons.local_cafe,
+      '호텔' => Icons.hotel,
+      '사진' => Icons.camera_alt,
+      '음식점' => Icons.restaurant,
+      // 지도 핀과 같은 그림을 써서 칩과 핀이 서로 다르게 보이지 않게 합니다.
+      '전시회' => Icons.image_outlined,
+      '자연' => Icons.park_outlined,
+      '관광명소' => Icons.account_balance_outlined,
+      '쇼핑' => Icons.shopping_bag_outlined,
+      '체험' => Icons.local_activity_outlined,
+      _ => Icons.place_outlined,
+    };
+
+/// 목록·카드·상세 화면에서 쓰는 외곽선 아이콘입니다.
+/// '맛집', '숙소', '관광지'처럼 별칭이나 포함 단어도 [canonicalPlaceKeyword]로 맞춰 같은 아이콘을 보여 줘요.
+IconData placeKeywordIcon(String? keyword) =>
+    switch (canonicalPlaceKeyword(keyword)) {
+      '카페' => Icons.coffee_outlined,
+      '음식점' => Icons.restaurant_outlined,
+      '호텔' => Icons.bed_outlined,
+      '사진' => Icons.camera_alt_outlined,
+      '전시회' => Icons.image_outlined,
+      '관광명소' => Icons.account_balance_outlined,
+      '자연' => Icons.park_outlined,
+      '쇼핑' => Icons.shopping_bag_outlined,
+      '체험' => Icons.local_activity_outlined,
+      _ => Icons.place_outlined,
+    };
