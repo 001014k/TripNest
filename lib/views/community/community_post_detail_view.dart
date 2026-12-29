@@ -3,6 +3,7 @@ import '../../widgets/community/story_marker_flow.dart';
 import '../../widgets/community/story_place_preview.dart';
 import '../../widgets/community/post_delete_dialog.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -11,6 +12,7 @@ import '../../models/community/community_post_model.dart';
 import '../../viewmodels/community/community_post_detail_viewmodel.dart';
 import '../../widgets/community/community_post_gallery.dart';
 import '../../widgets/community/story_actions.dart';
+import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class CommunityPostDetailView extends StatelessWidget {
   const CommunityPostDetailView({required this.post, super.key});
@@ -68,6 +70,7 @@ class _CommunityPostDetailBodyState extends State<_CommunityPostDetailBody> {
     setState(() => _savingMarker = true);
     try {
       final saved = await createMarkerFromStory(context, widget.post);
+      if (saved) HapticFeedback.lightImpact();
       if (mounted) setState(() => _markerSaved = saved);
     } finally {
       if (mounted) setState(() => _savingMarker = false);
@@ -93,9 +96,8 @@ class _CommunityPostDetailBodyState extends State<_CommunityPostDetailBody> {
     if (deleted) {
       Navigator.pop(context, true);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(viewModel.errorMessage ?? '내가 쓴 글만 삭제할 수 있어요.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+          appSnackBar(viewModel.errorMessage ?? '내가 쓴 글만 삭제할 수 있어요.'));
     }
   }
 
@@ -110,7 +112,7 @@ class _CommunityPostDetailBodyState extends State<_CommunityPostDetailBody> {
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(viewModel.errorMessage ?? '댓글을 입력해 주세요')),
+      appSnackBar(viewModel.errorMessage ?? '댓글을 입력해 주세요'),
     );
   }
 
@@ -274,14 +276,16 @@ class _CommunityPostDetailBodyState extends State<_CommunityPostDetailBody> {
                                                 viewModel.isLoading
                                             ? null
                                             : () async {
+                                                // 누른 순간 바로 손끝으로 알려 줍니다.
+                                                HapticFeedback.lightImpact();
                                                 await viewModel.toggleLike();
                                                 if (context.mounted &&
                                                     viewModel.errorMessage !=
                                                         null) {
                                                   ScaffoldMessenger.of(context)
-                                                      .showSnackBar(SnackBar(
-                                                          content: Text(viewModel
-                                                              .errorMessage!)));
+                                                      .showSnackBar(appSnackBar(
+                                                          viewModel
+                                                              .errorMessage!));
                                                 }
                                               })),
                                 const SizedBox(width: 7),
@@ -289,7 +293,8 @@ class _CommunityPostDetailBodyState extends State<_CommunityPostDetailBody> {
                                     flex: 3,
                                     child: StoryActionButton(
                                         icon: Icons.chat_bubble_outline,
-                                        label: '${viewModel.comments.length}',
+                                        // 불러온 댓글 수가 아니라 전체 댓글 수를 보여 줘요.
+                                        label: '${viewModel.commentCount}',
                                         onPressed: _openComment)),
                                 const SizedBox(width: 8),
                                 Container(
