@@ -1,6 +1,6 @@
-import '../../services/infrastructure/paged_rows.dart';
-import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/markers/marker_service.dart';
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
 
 class MarkerListViewModel extends ChangeNotifier {
   bool _accountDisposed = false;
@@ -9,14 +9,17 @@ class MarkerListViewModel extends ChangeNotifier {
     if (!_accountDisposed) super.notifyListeners();
   }
 
-  final SupabaseClient supabase;
+  final SupabaseClient _client;
+  late final MarkerService _service = MarkerService(client: _client);
   bool isLoading = false;
   String? errorMessage;
   int _revision = 0;
   final Set<String> _deleted = {}, _deleting = {};
   List<Map<String, dynamic>> markers = [];
 
-  MarkerListViewModel(this.supabase);
+  MarkerListViewModel(SupabaseClient client) : _client = client;
+
+  String? get _currentUserId => _service.currentUserId;
 
   Future<void> fetchMarkers() async {
     final revision = ++_revision;
@@ -25,23 +28,17 @@ class MarkerListViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final user = supabase.auth.currentUser;
-      if (user == null) {
+      final userId = _currentUserId;
+      if (userId == null) {
         markers = [];
         return;
       }
 
-      final data = await loadRowsById(
-          () => supabase
-              .from('user_markers')
-              .select(
-                  'id, title, address, keyword, created_at, lat, lng, marker_image_path')
-              .eq('user_id', user.id)
-              .isFilter('deleted_at', null),
+      final data = await _service.fetchOwnMarkers(userId,
           isCancelled: () => _accountDisposed || revision != _revision);
       if (_accountDisposed ||
           revision != _revision ||
-          supabase.auth.currentUser?.id != user.id) {
+          _currentUserId != userId) {
         return;
       }
       errorMessage = null;
@@ -68,16 +65,12 @@ class MarkerListViewModel extends ChangeNotifier {
     ++_revision;
     isLoading = false;
     try {
-      final user = supabase.auth.currentUser;
-      if (user == null) return false;
+      final userId = _currentUserId;
+      if (userId == null) return false;
 
-      final deleted = await supabase
-          .from('user_markers')
-          .delete()
-          .eq('id', markerId)
-          .eq('user_id', user.id)
-          .select('id');
-      if (deleted.isEmpty) throw StateError('삭제하지 못했어요.');
+      if (!await _service.deleteOwnMarker(userId, markerId)) {
+        throw StateError('삭제하지 못했어요.');
+      }
       ++_revision;
       isLoading = false;
       _deleted.add(markerId);
@@ -98,20 +91,16 @@ class MarkerListViewModel extends ChangeNotifier {
   }
 
   Future<bool> renameMarker(String id, String title) async {
-    final owner = supabase.auth.currentUser?.id;
+    final owner = _currentUserId;
     if (owner == null || title.trim().isEmpty) return false;
     try {
-      final rows = await supabase
-          .from('user_markers')
-          .update({'title': title.trim()})
-          .eq('id', id)
-          .eq('user_id', owner)
-          .isFilter('deleted_at', null)
-          .select('id');
-      if (_accountDisposed || supabase.auth.currentUser?.id != owner) {
+      final renamed = await _service.renameOwnMarker(owner, id, title.trim());
+      if (_accountDisposed || _currentUserId != owner) {
         return false;
       }
-      if (rows.isEmpty) return false;
+      if (!renamed) return false;
+      // 리스트의 제목 복사본(list_bookmarks)은 DB 트리거
+      // sync_list_bookmark_copies가 모든 리스트에 맞춰 줍니다.
       ++_revision;
       isLoading = false;
       for (final marker in markers) {
