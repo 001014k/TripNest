@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthChangeEvent, OAuthProvider, SupabaseClient;
 import '../../services/auth/auth_service.dart';
 import '../../services/auth/auth_error_message.dart';
 import '../../services/notifications/notification_service.dart';
@@ -12,11 +13,9 @@ class LoginViewModel extends ChangeNotifier {
   }
 
   LoginViewModel({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client,
-        _authService = AuthService(client: client),
+      : _authService = AuthService(client: client),
         _notificationService = NotificationService(supabase: client);
 
-  final SupabaseClient _client;
   final AuthService _authService;
   final NotificationService _notificationService;
 
@@ -24,6 +23,16 @@ class LoginViewModel extends ChangeNotifier {
   bool _rememberMe = false;
   String _email = '';
   String _password = '';
+
+  /// 이메일·소셜 로그인이 끝나 세션이 생긴 사용자 ID를 알려 줍니다.
+  /// 화면은 이 스트림만 보고 다음 화면으로 이동합니다.
+  Stream<String> get signedInUserIds => _authService.authStateChanges
+      .where((data) =>
+          data.event == AuthChangeEvent.signedIn && data.session != null)
+      .map((data) => data.session!.user.id);
+
+  /// 닉네임이 없으면 약관 동의부터 진행해야 합니다.
+  Future<bool> hasNickname(String userId) => _authService.hasNickname(userId);
 
   bool get isLoading => _isLoading;
   bool get rememberMe => _rememberMe;
@@ -61,12 +70,9 @@ class LoginViewModel extends ChangeNotifier {
     _notify();
 
     try {
-      final res = await _client.auth.signInWithPassword(
-        email: email,
-        password: password,
-      );
+      final user = await _authService.signInWithPassword(email, password);
 
-      if (res.user != null) {
+      if (user != null) {
         await _authService.saveUserCredentials(email, password, remember);
         await _notificationService.refreshPushTokenOnLogin();
         _password = '';
@@ -82,7 +88,7 @@ class LoginViewModel extends ChangeNotifier {
     }
   }
 
-  /// 저장된 로그인 정보 불러오기 (이 메서드가 없어서 에러 발생)
+  /// 저장된 로그인 정보 불러오기
   Future<void> loadUserPreferences() async {
     final data = await _authService.loadUserCredentials();
     _rememberMe = data['rememberMe'] ?? false;
@@ -98,37 +104,21 @@ class LoginViewModel extends ChangeNotifier {
   }
 
   /// 구글 로그인
-  Future<void> signInWithGoogle() async {
-    try {
-      final success = await _client.auth.signInWithOAuth(
-        OAuthProvider.google,
-        redirectTo: 'io.supabase.flutter://login-callback',
-        authScreenLaunchMode: LaunchMode.externalApplication,
-      );
-
-      if (success) {
-        await _notificationService.refreshPushTokenOnLogin();
-      }
-    } catch (e) {
-      debugPrint('구글 로그인 실패: $e');
-      rethrow;
-    }
-  }
+  Future<void> signInWithGoogle() =>
+      _signInWithOAuth(OAuthProvider.google, '구글');
 
   /// 카카오 로그인
-  Future<void> signInWithKakao() async {
-    try {
-      final success = await _client.auth.signInWithOAuth(
-        OAuthProvider.kakao,
-        redirectTo: 'io.supabase.flutter://login-callback',
-        authScreenLaunchMode: LaunchMode.externalApplication,
-      );
+  Future<void> signInWithKakao() =>
+      _signInWithOAuth(OAuthProvider.kakao, '카카오');
 
+  Future<void> _signInWithOAuth(OAuthProvider provider, String name) async {
+    try {
+      final success = await _authService.signInWithOAuth(provider);
       if (success) {
         await _notificationService.refreshPushTokenOnLogin();
       }
     } catch (e) {
-      debugPrint('카카오 로그인 실패: $e');
+      debugPrint('$name 로그인 실패: $e');
       rethrow;
     }
   }
