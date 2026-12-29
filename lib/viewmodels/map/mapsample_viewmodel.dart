@@ -5,8 +5,9 @@ import '../../design/map_style.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:collection/collection.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/material.dart';
+import '../../models/markers/place_keywords.dart';
+import '../../services/lists/list_bookmark_service.dart';
 import 'package:uuid/uuid.dart';
 import 'package:location/location.dart' as location;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -16,19 +17,24 @@ import '../../models/markers/marker_model.dart';
 import '../../models/places/place_model.dart';
 import '../../services/map/marker_icon_service.dart';
 import '../../services/markers/marker_service.dart';
-import '../lists/add_markers_to_list_viewmodel.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class MapSampleViewModel extends ChangeNotifier {
   final MarkerIconService _markerIconService = MarkerIconService();
   MapSampleViewModel(
       {MarkerService? markerService,
       MapSearchService? searchService,
-      MapMarkerRepository? markerRepository})
+      MapMarkerRepository? markerRepository,
+      ListBookmarkService? bookmarkService})
       : _markerService = markerService ?? MarkerService(),
         _searchService = searchService ?? MapSearchService(),
-        _markerRepository =
-            markerRepository ?? MapMarkerRepository(Supabase.instance.client);
+        _markerRepository = markerRepository ?? MapMarkerRepository(null),
+        _injectedBookmarks = bookmarkService;
+  final ListBookmarkService? _injectedBookmarks;
+  late final ListBookmarkService _bookmarks =
+      _injectedBookmarks ?? ListBookmarkService();
+  String? get _currentUserId => _markerService.currentUserId;
   final MarkerService _markerService;
   final MapSearchService _searchService;
   final MapMarkerRepository _markerRepository;
@@ -116,9 +122,9 @@ class MapSampleViewModel extends ChangeNotifier {
   final Map<String, Set<String>> _placeListIds = {};
   bool _sharedList(String id) => _userLists.any((list) =>
       list['id'] == id &&
-      ((list['list_members'] as List? ?? []).any((member) =>
-              member['user_id'] != _supabase.auth.currentUser?.id) ||
-          list['user_id'] != _supabase.auth.currentUser?.id));
+      ((list['list_members'] as List? ?? [])
+              .any((member) => member['user_id'] != _currentUserId) ||
+          list['user_id'] != _currentUserId));
   bool isSharedPlace(String id) =>
       (_placeListIds[id] ?? {}).any(_sharedList) ||
       (_selectedListId != null && _sharedList(_selectedListId!));
@@ -158,42 +164,115 @@ class MapSampleViewModel extends ChangeNotifier {
   String get mapStyle => tripNestMapStyle;
   double currentZoom = 15.0; // GoogleMap의 initialCameraPosition과 일치
   Set<String> activeKeywords = {}; //활성화 된 키워드 저장
+
+  // ── 지도 레이어: 리스트별로 지도에 보일지 고릅니다 ──────────────
+  /// 리스트에 담기지 않은 장소를 가리키는 레이어 id 입니다.
+  static const unlistedLayerId = '__unlisted__';
+  static const _hiddenLayersKey = 'map_hidden_layers';
+
+  /// 같은 기기를 쓰는 다른 계정에 설정이 넘어가지 않도록 계정별로 저장합니다.
+  static String _hiddenLayersKeyFor(String userId) =>
+      '${_hiddenLayersKey}_$userId';
+  final Set<String> _hiddenLayers = {};
+  Set<String> get hiddenLayers => Set.unmodifiable(_hiddenLayers);
+  bool get hasHiddenLayers => _hiddenLayers.isNotEmpty;
+
+  bool _layerVisible(Marker marker) {
+    if (_hiddenLayers.isEmpty) return true;
+    final lists = _placeListIds[marker.markerId.value] ?? const <String>{};
+    if (lists.isEmpty) return !_hiddenLayers.contains(unlistedLayerId);
+    return lists.any((id) => !_hiddenLayers.contains(id));
+  }
+
+  /// 레이어와 키워드 필터를 함께 적용한 기본 표시 마커입니다.
+  Set<Marker> _visibleBase() => _allMarkers.where((marker) {
+        if (!_layerVisible(marker)) return false;
+        if (activeKeywords.isEmpty) return true;
+        final keyword = _markerKeywords[marker.markerId]?.toLowerCase() ?? '';
+        return activeKeywords.contains(keyword);
+      }).toSet();
+
+  /// 레이어(리스트 id 또는 [unlistedLayerId])에 속한 장소 수입니다.
+  int layerPlaceCount(String layerId) => _allMarkers.where((marker) {
+        final lists = _placeListIds[marker.markerId.value] ?? const <String>{};
+        return layerId == unlistedLayerId
+            ? lists.isEmpty
+            : lists.contains(layerId);
+      }).length;
+
+  Future<void> loadHiddenLayers() async {
+    final userId = _currentUserId;
+    _hiddenLayers.clear();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      // 계정 구분 없이 저장하던 예전 값은 누구의 설정인지 알 수 없어 지웁니다.
+      await prefs.remove(_hiddenLayersKey);
+      if (userId == null || userId != _currentUserId) return;
+      _hiddenLayers
+          .addAll(prefs.getStringList(_hiddenLayersKeyFor(userId)) ?? const []);
+    } catch (error) {
+      debugPrint('지도 레이어 설정을 불러오지 못했어요: $error');
+    }
+  }
+
+  Future<void> setHiddenLayers(Set<String> hidden) async {
+    _hiddenLayers
+      ..clear()
+      ..addAll(hidden);
+    await applyKeywords(activeKeywords);
+    await _saveHiddenLayers();
+  }
+
+  Future<void> _saveHiddenLayers() async {
+    final userId = _currentUserId;
+    if (userId == null) return;
+    final hidden = _hiddenLayers.toList();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_hiddenLayersKeyFor(userId), hidden);
+    } catch (error) {
+      debugPrint('지도 레이어 설정을 저장하지 못했어요: $error');
+    }
+  }
+
+  /// 삭제됐거나 더는 볼 수 없는 리스트를 숨김 설정에서 뺍니다.
+  void _pruneHiddenLayers() {
+    final valid = {
+      unlistedLayerId,
+      for (final list in _userLists) list['id'].toString(),
+    };
+    if (_hiddenLayers.every(valid.contains)) return;
+    _hiddenLayers.retainAll(valid);
+    unawaited(_saveHiddenLayers());
+    notifyListeners();
+  }
+
+  /// 방금 저장한 장소가 숨긴 레이어나 키워드 필터에 가려지지 않게 합니다.
+  void _revealSavedPlace(Marker marker, String keyword, String? listId) {
+    if (!_layerVisible(marker)) {
+      _hiddenLayers.remove(listId ?? unlistedLayerId);
+      unawaited(_saveHiddenLayers());
+    }
+    if (activeKeywords.isNotEmpty &&
+        !activeKeywords.contains(keyword.toLowerCase())) {
+      // 필터에서 고를 수 없는 키워드라면 필터를 풀어야 핀이 보여요.
+      activeKeywords =
+          keywords.contains(keyword) ? {...activeKeywords, keyword} : {};
+    }
+  }
+
   final location.Location _location = location.Location();
   late Set<Marker> _markers = {};
   GoogleMapController? controller;
 
   List<Marker> bookmarkedMarkers = [];
-  final supabase = Supabase.instance.client;
-  final SupabaseClient _supabase = Supabase.instance.client;
   final List<Map<String, dynamic>> _userLists = [];
 
   List<Map<String, dynamic>> get userLists => _userLists;
-  final Map<String, String> keywordMarkerImages = {
-    '카페': 'assets/cafe_marker.png',
-    '호텔': 'assets/hotel_marker.png',
-    '사진': 'assets/photo_marker.png',
-    '음식점': 'assets/restaurant_marker.png',
-    '전시회': 'assets/exhibition_marker.png',
-    '자연': 'nature',
-    '관광명소': 'landmark',
-    '쇼핑': 'shopping',
-    '체험': 'activity',
-  };
   static const LatLng _seoulCityHall = LatLng(37.5665, 126.9780);
 
-  Map<String, IconData> get keywordIcons => _keywordIcons;
-
-  final Map<String, IconData> _keywordIcons = {
-    '카페': Icons.local_cafe,
-    '호텔': Icons.hotel,
-    '사진': Icons.camera_alt,
-    '음식점': Icons.restaurant,
-    '전시회': Icons.art_track,
-    '자연': Icons.park_outlined,
-    '관광명소': Icons.account_balance_outlined,
-    '쇼핑': Icons.shopping_bag_outlined,
-    '체험': Icons.local_activity_outlined,
-  };
+  /// 지도에서 거를 수 있는 키워드입니다. 아이콘은 화면에서 `mapKeywordIcons`로 정합니다.
+  List<String> get keywords => placeKeywords;
 
   bool _isDisposed = false;
 
@@ -231,20 +310,20 @@ class MapSampleViewModel extends ChangeNotifier {
     final Map<MarkerId, String> newKeywords = {};
 
     for (final model in markerModels) {
-      if (model.ownerId == _supabase.auth.currentUser?.id) {
+      if (model.ownerId == _currentUserId) {
         _ownPlaceIds.add(model.id);
       } else {
         _ownPlaceIds.remove(model.id);
       }
       _placeListIds[model.id] = model.listIds;
       final String keyword = model.keyword;
-      final String? markerImagePath = keywordMarkerImages[keyword];
+      // 별칭(맛집·숙소 등)도 같은 핀 그림으로 맞춥니다.
+      final markerImagePath = placeMarkerAsset(keyword);
 
       final markerIcon = await _markerIconService.createCustomMarkerImage(
-          markerImagePath ?? 'place', 128, 128,
+          markerImagePath, 128, 128,
           saved: _ownPlaceIds.contains(model.id),
-          shared: model.ownerId != null &&
-                  model.ownerId != _supabase.auth.currentUser?.id ||
+          shared: model.ownerId != null && model.ownerId != _currentUserId ||
               isSharedPlace(model.id));
 
       final markerId = MarkerId(model.id);
@@ -261,8 +340,8 @@ class MapSampleViewModel extends ChangeNotifier {
     }
 
     _allMarkers = uniqueMarkersMap.values.toSet();
-    _filteredMarkers = _allMarkers.toSet();
     _markerKeywords.addAll(newKeywords); // 기존 키워드도 유지하면서 추가
+    _filteredMarkers = _visibleBase();
 
     // 클러스터용 Place 업데이트
     _filteredPlaces = _filteredMarkers.map((marker) {
@@ -376,22 +455,11 @@ class MapSampleViewModel extends ChangeNotifier {
 
   Future<void> applyKeywords(Set<String> keywords) async {
     activeKeywords = Set<String>.of(keywords);
-    if (activeKeywords.isEmpty) {
-      _filteredMarkers = _allMarkers.toSet();
-    } else {
-      _filteredMarkers = _allMarkers.where((marker) {
-        final markerKeyword =
-            _markerKeywords[marker.markerId]?.toLowerCase() ?? '';
-        return activeKeywords.contains(markerKeyword);
-      }).toSet();
-
-      // 중복 마커 제거
-      final uniqueMarkerMap = <MarkerId, Marker>{};
-      for (var marker in filteredMarkers) {
-        uniqueMarkerMap[marker.markerId] = marker;
-      }
-      _filteredMarkers = uniqueMarkerMap.values.toSet();
-    }
+    // 레이어(리스트별 표시)와 키워드를 함께 적용하고 중복 마커를 없앱니다.
+    final uniqueMarkerMap = <MarkerId, Marker>{
+      for (final marker in _visibleBase()) marker.markerId: marker,
+    };
+    _filteredMarkers = uniqueMarkerMap.values.toSet();
 
     // 키워드에 맞게 클러스터링에 있는 마커 갯수 표현
     _filteredPlaces = _filteredMarkers.map((marker) {
@@ -426,17 +494,10 @@ class MapSampleViewModel extends ChangeNotifier {
   }
 
   Future<String?> findSavedPlace(Marker place) async {
-    final client = Supabase.instance.client;
-    final user = client.auth.currentUser;
-    if (user == null) throw StateError('로그인이 필요해요.');
-    final rows = await client
-        .from('user_markers')
-        .select('id, title')
-        .eq('user_id', user.id)
-        .gte('lat', place.position.latitude - .00001)
-        .lte('lat', place.position.latitude + .00001)
-        .gte('lng', place.position.longitude - .00001)
-        .lte('lng', place.position.longitude + .00001);
+    final userId = _currentUserId;
+    if (userId == null) throw StateError('로그인이 필요해요.');
+    final rows = await _markerService.findOwnMarkersAt(
+        userId, place.position.latitude, place.position.longitude);
     final title = (place.infoWindow.title ?? '').trim().toLowerCase();
     for (final row in rows) {
       if ((row['title']?.toString() ?? '').trim().toLowerCase() == title) {
@@ -458,10 +519,9 @@ class MapSampleViewModel extends ChangeNotifier {
     final uuid = const Uuid().v4(); // ✅ UUID 생성
     final markerId = MarkerId(uuid);
 
-    final markerImagePath =
-        keywordMarkerImages[keyword] ?? 'assets/default_marker.png';
-    final markerIcon = await _markerIconService.createCustomMarkerImage(
-        markerImagePath, 128, 128, saved: true);
+    final markerImagePath = placeMarkerAsset(keyword);
+    final markerIcon = await _markerIconService
+        .createCustomMarkerImage(markerImagePath, 128, 128, saved: true);
 
     final marker = Marker(
       markerId: markerId,
@@ -494,8 +554,10 @@ class MapSampleViewModel extends ChangeNotifier {
     if (_isDisposed) return true;
     _markers.add(marker);
     _allMarkers.add(marker);
-    _filteredMarkers = _allMarkers.toSet();
     _markerKeywords[marker.markerId] = keyword;
+    _placeListIds[markerId.value] = {if (listId != null) listId};
+    _revealSavedPlace(marker, keyword, listId);
+    _filteredMarkers = _visibleBase();
 
     _filteredPlaces = _filteredMarkers.map((marker) {
       return Place(
@@ -525,10 +587,11 @@ class MapSampleViewModel extends ChangeNotifier {
 
     for (var data in response) {
       final String keyword = data['keyword'] ?? 'default';
-      final String? markerImagePath = keywordMarkerImages[keyword];
+      // 별칭(맛집·숙소 등)도 같은 핀 그림으로 맞춥니다.
+      final markerImagePath = placeMarkerAsset(keyword);
 
       final markerIcon = await _markerIconService.createCustomMarkerImage(
-          markerImagePath ?? 'place', 128, 128,
+          markerImagePath, 128, 128,
           saved: true, shared: isSharedPlace(data['id'].toString()));
 
       final lat = (data['lat'] as num).toDouble();
@@ -551,7 +614,7 @@ class MapSampleViewModel extends ChangeNotifier {
 
     _markers = uniqueMarkersMap.values.toSet();
     _allMarkers = uniqueMarkersMap.values.toSet();
-    _filteredMarkers = _allMarkers.toSet();
+    _filteredMarkers = _visibleBase();
 
     _filteredPlaces = _filteredMarkers.map((marker) {
       return Place(
@@ -568,11 +631,16 @@ class MapSampleViewModel extends ChangeNotifier {
   }
 
   Future<void> initializeMapMarkers(GoogleMapController controller) async {
+    await loadHiddenLayers();
     await loadMarkers();
     try {
       await fetchAllAccessibleMarkers();
     } catch (error) {
       debugPrint('공유 마커 조회 실패: $error');
+    }
+    // 숨긴 리스트가 그사이 삭제됐는지 확인합니다. 지도 표시는 기다리지 않아요.
+    if (_hiddenLayers.any((id) => id != unlistedLayerId)) {
+      unawaited(getUserLists());
     }
     await applyMarkersToCluster(controller);
   }
@@ -593,7 +661,7 @@ class MapSampleViewModel extends ChangeNotifier {
   /// 여행 리스트로 좁혀진 지도 표시를 사용자의 전체 마커로 되돌립니다.
   /// 경로 데이터와 마커 데이터는 서로 독립적으로 유지합니다.
   void showAllMarkers() {
-    setFilteredMarkers(_allMarkers.toList());
+    setFilteredMarkers(_visibleBase().toList());
     clusterManager?.updateMap();
   }
 
@@ -601,7 +669,6 @@ class MapSampleViewModel extends ChangeNotifier {
     int oldIndex,
     int newIndex,
     String listId,
-    AddMarkersToListViewModel addMarkersVM,
   ) async {
     final previous = List<Marker>.of(_orderedMarkers);
     final marker = _orderedMarkers.removeAt(oldIndex);
@@ -630,17 +697,9 @@ class MapSampleViewModel extends ChangeNotifier {
   int _listLoadRevision = 0;
   Future<void> loadMarkersForList(String listId) async {
     final revision = ++_listLoadRevision;
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user == null) return;
+    if (_currentUserId == null) return;
 
-    final response = await Supabase.instance.client
-        .from('list_bookmarks')
-        .select(
-            'id, marker_id, title, snippet, lat, lng, keyword, sort_order') // sort_order도 같이 받아서 출력해보기
-        .eq('list_id', listId)
-        .isFilter('deleted_at', null)
-        .order('sort_order', ascending: true)
-        .withConverter<List<Map<String, dynamic>>>((data) => data);
+    final response = await _bookmarks.fetchListPlaces(listId);
 
     debugPrint('DB에서 불러온 마커 ID 및 순서:');
     for (final item in response) {
@@ -657,16 +716,18 @@ class MapSampleViewModel extends ChangeNotifier {
         rowIds[markerIdStr] = rowId;
       }
       final String keyword = doc['keyword']?.toString() ?? 'default';
-      final String? markerImagePath = keywordMarkerImages[keyword];
+      // 별칭(맛집·숙소 등)도 같은 핀 그림으로 맞춥니다.
+      final markerImagePath = placeMarkerAsset(keyword);
 
       final markerIcon = await _markerIconService.createCustomMarkerImage(
-          markerImagePath ?? 'place', 128, 128,
+          markerImagePath, 128, 128,
           saved: _ownPlaceIds.contains(markerIdStr),
           shared: _sharedList(listId));
 
       return Marker(
         markerId: MarkerId(doc['marker_id']),
-        position: LatLng(doc['lat'], doc['lng']),
+        position: LatLng(
+            (doc['lat'] as num).toDouble(), (doc['lng'] as num).toDouble()),
         infoWindow: InfoWindow(
           title: doc['title'] ?? '제목 없음',
           snippet: doc['snippet'] ?? '설명 없음',
@@ -714,9 +775,9 @@ class MapSampleViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> updateMarkerOrdersForList(String listId) => MapRouteRepository(
-          _supabase, _orderedMarkers, _listBookmarkRowIdByMarkerId)
-      .updateMarkerOrdersForList(listId);
+  Future<void> updateMarkerOrdersForList(String listId) =>
+      MapRouteRepository(null, _orderedMarkers, _listBookmarkRowIdByMarkerId)
+          .updateMarkerOrdersForList(listId);
 
   Future<Marker> Function(cluster_manager.Cluster<Place>) get _markerBuilder =>
       (cluster) async {
@@ -768,8 +829,7 @@ class MapSampleViewModel extends ChangeNotifier {
 
         // 혹시 없을 경우 대비 (fallback)
         final keyword = _markerKeywords[markerId] ?? 'default';
-        final markerImagePath =
-            keywordMarkerImages[keyword] ?? 'assets/default_marker.png';
+        final markerImagePath = placeMarkerAsset(keyword);
         final icon = await createCustomMarkerImage(markerImagePath, 128, 128);
 
         return Marker(
@@ -860,29 +920,6 @@ class MapSampleViewModel extends ChangeNotifier {
     clusterManager?.updateMap();
   }
 
-  void onEdit(Marker updatedMarker) async {
-    final keyword = _markerKeywords[updatedMarker.markerId] ?? 'default';
-    final markerImagePath = keywordMarkerImages[keyword];
-
-    if (markerImagePath != null) {
-      final customMarker =
-          await _markerIconService.createCustomMarkerImage(markerImagePath, 48, 52,
-              saved: _ownPlaceIds.contains(updatedMarker.markerId.value),
-              shared: isSharedPlace(updatedMarker.markerId.value));
-
-      final newMarker = updatedMarker.copyWith(iconParam: customMarker);
-
-      _markers.removeWhere((m) => m.markerId == updatedMarker.markerId);
-      _markers.add(newMarker);
-      _allMarkers.removeWhere((m) => m.markerId == updatedMarker.markerId);
-      _allMarkers.add(newMarker);
-
-      notifyListeners(); // 상태 변경 알림
-
-      updateMarker(newMarker, keyword, markerImagePath);
-    }
-  }
-
   Future<BitmapDescriptor> createCustomMarkerImage(
       String imagePath, int width, int height) async {
     return _markerIconService.createCustomMarkerImage(
@@ -890,27 +927,6 @@ class MapSampleViewModel extends ChangeNotifier {
       width,
       height,
     );
-  }
-
-  void updateMarker(
-      Marker marker, String keyword, String markerImagePath) async {
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user != null) {
-      final response = await Supabase.instance.client
-          .from('user_markers')
-          .update({
-            'title': marker.infoWindow.title,
-            'snippet': marker.infoWindow.snippet,
-            'keyword': keyword,
-            'marker_image_path': markerImagePath,
-          })
-          .eq('user_id', user.id)
-          .eq('id', marker.markerId.value);
-
-      if (response.error != null) {
-        debugPrint('Error updating marker: ${response.error!.message}');
-      }
-    }
   }
 
   void getLocation() async {
@@ -961,10 +977,20 @@ class MapSampleViewModel extends ChangeNotifier {
   }
 
   Future<List<Map<String, dynamic>>> getUserLists() async {
-    final lists = await _markerRepository.getUserLists();
+    final userId = _currentUserId;
+    final List<Map<String, dynamic>> lists;
+    try {
+      lists = await _markerRepository.getUserLists();
+    } catch (error) {
+      // 조회 실패를 '리스트 없음'으로 보면 숨김 설정까지 지워지므로 그대로 둡니다.
+      debugPrint('리스트 조회 실패: $error');
+      return [];
+    }
+    if (_isDisposed || userId != _currentUserId) return lists;
     _userLists
       ..clear()
       ..addAll(lists);
+    if (userId != null) _pruneHiddenLayers();
     return lists;
   }
 
@@ -1037,8 +1063,8 @@ class MapSampleViewModel extends ChangeNotifier {
   }
 
   Future<Map<String, String>> fetchMarkerDetail(String markerId) async {
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user == null) {
+    final userId = _currentUserId;
+    if (userId == null) {
       return {
         'title': '제목 없음',
         'address': '주소 없음',
@@ -1047,14 +1073,10 @@ class MapSampleViewModel extends ChangeNotifier {
     }
 
     try {
-      final data = await Supabase.instance.client
-          .from('user_markers')
-          .select('title, address, keyword, user_id')
-          .eq('id', markerId)
-          .maybeSingle();
+      final data = await _markerService.loadMarkerWithOwner(markerId);
 
       return {
-        'is_owner': data?['user_id'] == user.id ? 'true' : 'false',
+        'is_owner': data?['user_id'] == userId ? 'true' : 'false',
         'title': data?['title'] ?? '제목 없음',
         'address': data?['address'] ?? '주소 없음',
         'keyword': data?['keyword'] ?? '키워드 없음',
