@@ -1,4 +1,3 @@
-import 'ai_usage_view.dart';
 import '../../widgets/planner/planner_session_navigator.dart';
 import '../../widgets/planner/ai_answer_text.dart';
 import '../../models/planner/place_answer_section.dart';
@@ -11,11 +10,13 @@ import 'package:provider/provider.dart';
 import '../../widgets/planner/planner_place_card.dart';
 import '../../viewmodels/planner/chat_recommendation_viewmodel.dart';
 import '../../design/app_design.dart';
+import '../../design/app_springs.dart';
 import '../../widgets/planner/theme_trip_sheet.dart';
 import '../../widgets/planner/trip_options_sheet.dart';
 import '../../widgets/planner/recent_trip_section.dart';
 import '../../viewmodels/map/mapsample_viewmodel.dart';
 import '../markers/markercreationscreen_view.dart';
+import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class ChatRecommendationScreen extends StatefulWidget {
   const ChatRecommendationScreen({super.key});
@@ -88,8 +89,20 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
                         home: _buildModeSelectionScreen(context, vm),
                         chat: vm.messages.isEmpty
                             ? null
-                            : _buildChatScreen(context, vm),
-                        onLeaveChat: vm.resetChat,
+                            // 답변을 기다리는 동안에는 시스템 뒤로가기·스와이프도
+                            // 확인을 거치게 해 질문이 모르게 취소되지 않게 합니다.
+                            : PopScope(
+                                canPop: !vm.isLoading,
+                                onPopInvokedWithResult: (didPop, _) async {
+                                  if (didPop) return;
+                                  if (await _confirmLeaveWhileLoading(
+                                          context) &&
+                                      mounted) {
+                                    _plannerNavigatorKey.currentState?.pop();
+                                  }
+                                },
+                                child: _buildChatScreen(context, vm)),
+                        onLeaveChat: () => _leaveChat(context, vm),
                       ),
                     ),
                   ],
@@ -106,25 +119,19 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 10, 16, 14),
       child: TripNestHeader(
-        onBack: () {
+        // 대화 화면이면 플래너 첫 화면으로, 첫 화면이면 이전 화면으로 나갑니다.
+        onBack: () async {
           final navigator = _plannerNavigatorKey.currentState;
           if (navigator != null && navigator.canPop()) {
+            if (vm.isLoading && !await _confirmLeaveWhileLoading(context)) {
+              return;
+            }
             navigator.pop();
             return;
           }
-          if (vm.messages.isNotEmpty) {
-            vm.resetChat();
-          } else {
-            Navigator.pop(context);
-          }
+          if (context.mounted) Navigator.pop(context);
         },
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(
-            tooltip: 'AI 사용량',
-            icon: const Icon(Icons.bar_chart_rounded),
-            onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const AiUsageScreen())),
-          ),
           if (vm.messages.isNotEmpty)
             IconButton(
               tooltip: '대화 초기화',
@@ -134,6 +141,28 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
         ]),
       ),
     );
+  }
+
+  Future<bool> _confirmLeaveWhileLoading(BuildContext context) async =>
+      await showDialog<bool>(
+          context: context,
+          builder: (_) => const AppConfirmDialog(
+              title: '답변을 기다리는 중이에요',
+              message: '지금 나가면 이 질문은 취소되고 기록에 남지 않아요.',
+              confirmLabel: '나가기',
+              icon: Icons.hourglass_top_rounded)) ==
+      true;
+
+  /// 대화 화면을 떠날 때 대화가 사라진 게 아니라 기록에 있다는 것을 알려 줍니다.
+  void _leaveChat(BuildContext context, ChatRecommendationViewModel vm) {
+    final saved = vm.messages.length > 1 &&
+        !vm.isLoading &&
+        !vm.saving &&
+        vm.recoveryError == null;
+    vm.resetChat();
+    if (!saved || !context.mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(appSnackBar('대화는 최근 추천 기록에 저장돼 있어요. 언제든 다시 열 수 있어요.'));
   }
 
   void _showResetDialog(
@@ -192,6 +221,7 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
                   onThemeSelect: () async {
                     final request = await showModalBottomSheet<String>(
                       context: context,
+                      sheetAnimationStyle: AppSpring.sheetStyle(context),
                       isScrollControlled: true,
                       useSafeArea: true,
                       showDragHandle: true,
@@ -216,6 +246,7 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
                             : TripOptionsMode.companion;
                     final request = await showModalBottomSheet<String>(
                       context: context,
+                      sheetAnimationStyle: AppSpring.sheetStyle(context),
                       isScrollControlled: true,
                       useSafeArea: true,
                       showDragHandle: true,
@@ -458,136 +489,6 @@ class _QuickStartGrid extends StatelessWidget {
 }
 
 // ================================
-// 프리미엄 모드 카드
-// ================================
-class _PremiumModeCard extends StatefulWidget {
-  final Gradient gradient;
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final Color accentColor;
-  final VoidCallback onTap;
-
-  const _PremiumModeCard({
-    required this.gradient,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.accentColor,
-    required this.onTap,
-  });
-
-  @override
-  State<_PremiumModeCard> createState() => _PremiumModeCardState();
-}
-
-class _PremiumModeCardState extends State<_PremiumModeCard>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 200),
-      vsync: this,
-    );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.97).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (_) => _controller.forward(),
-      onTapUp: (_) {
-        _controller.reverse();
-        widget.onTap();
-      },
-      onTapCancel: () => _controller.reverse(),
-      child: AnimatedBuilder(
-        animation: _scaleAnimation,
-        builder: (context, child) => Transform.scale(
-          scale: _scaleAnimation.value,
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: AppDesign.cardBg,
-              borderRadius: BorderRadius.circular(AppDesign.radiusLarge),
-              boxShadow: AppDesign.elevatedShadow,
-              border: Border.all(
-                color: widget.accentColor.withValues(alpha: 0.1),
-                width: 1,
-              ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    gradient: widget.gradient,
-                    borderRadius: BorderRadius.circular(AppDesign.radiusMedium),
-                    boxShadow: [
-                      BoxShadow(
-                        color: widget.accentColor.withValues(alpha: 0.3),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Icon(
-                    widget.icon,
-                    color: Colors.white,
-                    size: 32,
-                  ),
-                ),
-                const SizedBox(width: 20),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(widget.title, style: AppDesign.headingSmall),
-                      const SizedBox(height: 6),
-                      Text(
-                        widget.subtitle,
-                        style: AppDesign.bodyMedium.copyWith(
-                          color: AppDesign.secondaryText,
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AppDesign.lightGray,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    Icons.arrow_forward_ios,
-                    color: AppDesign.subtleText,
-                    size: 16,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ================================
 // 채팅 메시지 버블
 // ================================
 class _ChatMessageBubble extends StatelessWidget {
@@ -633,15 +534,14 @@ class _ChatMessageBubble extends StatelessWidget {
       if (!context.mounted) return;
       if (saved) vm.markPlaceSaved(place);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(saved
-                ? "${result['title']}을(를) 지도에 저장했어요."
-                : '장소를 저장하지 못했어요. 다시 시도해 주세요.')),
+        appSnackBar(saved
+            ? "${result['title']}을(를) 지도에 저장했어요."
+            : '장소를 저장하지 못했어요. 다시 시도해 주세요.'),
       );
     } catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('장소를 저장하지 못했어요. 다시 시도해 주세요.')),
+        appSnackBar('장소를 저장하지 못했어요. 다시 시도해 주세요.'),
       );
     }
   }
