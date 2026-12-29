@@ -3,18 +3,17 @@ import 'dart:async';
 import '../../services/places/place_lookup_repository.dart';
 import '../../services/places/place_hours.dart';
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/infrastructure/external_link_service.dart';
 import '../../services/markers/marker_service.dart';
 import '../../services/places/places_service.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 class MarkerDetailViewModel extends ChangeNotifier {
-  final SupabaseClient supabase = Supabase.instance.client;
   final MarkerService _markerService = MarkerService();
   final PlacesService _placesService = PlacesService();
+  final ExternalLinkService _links = const ExternalLinkService();
 
   final Marker _marker;
   String? _title;
@@ -99,7 +98,6 @@ class MarkerDetailViewModel extends ChangeNotifier {
 
   List<String> get weeklyHours => _weeklyHours;
 
-  late TextEditingController _titleController;
   bool isLoadingImages = false;
   bool isBookmarked = false;
   List<Marker> bookmarkedMarkers = [];
@@ -122,15 +120,13 @@ class MarkerDetailViewModel extends ChangeNotifier {
     return [
       {
         'platform': '네이버',
-        'url': //'https://pcmap.place.naver.com/search/all/$encoded/review/visitor',  // 후기 탭 우선
-            // 또는 더 일반적으로:
+        'url':
             'https://search.naver.com/search.naver?query=$encoded&where=pcmap&sm=tab_hty'
       },
       {
         'platform': '구글',
-        'url': 'https://www.google.com/search?q=$encoded+리뷰', // "장소이름 리뷰"로 검색
-        // 또는
-        // 'https://www.google.com/maps/search/?api=1&query=$encoded'
+        // "장소이름 리뷰"로 검색합니다.
+        'url': 'https://www.google.com/search?q=$encoded+리뷰',
       },
       {
         'platform': '인스타그램',
@@ -158,33 +154,21 @@ class MarkerDetailViewModel extends ChangeNotifier {
       debugPrint('저장된 장소 정보 조회 실패');
     }
     notifyListeners();
-    // 관련 정보 조회가 GPS나 소속 리스트 조회를 기다리지 않도록 합니다.
-    await _fetchGooglePlaceDetails(_address ?? '', title);
-    if (_disposed) return;
-    await _loadSavedLists(markerId);
-    if (_disposed) return;
-    await _calculateDistanceAndWalkTime();
-    notifyListeners();
+    // 장소 정보, 소속 리스트, 현재 위치(거리)는 서로 관계가 없어 동시에 불러옵니다.
+    // 각자 끝나는 대로 화면에 반영돼요.
+    await Future.wait([
+      _fetchGooglePlaceDetails(_address ?? '', title),
+      _loadSavedLists(markerId),
+      _calculateDistanceAndWalkTime().then((_) => notifyListeners()),
+    ]);
   }
 
   Future<void> _loadSavedLists(String markerId) async {
     try {
-      final rows = await supabase
-          .from('list_bookmarks')
-          .select('list_id, lists(id, name)')
-          .eq('marker_id', markerId);
-      final unique = <String, Map<String, String>>{};
-      for (final row in rows) {
-        final list = row['lists'];
-        if (list is Map && list['id'] != null && list['name'] != null) {
-          final id = list['id'].toString();
-          unique[id] = {'id': id, 'name': list['name'].toString()};
-        }
-      }
-      savedLists = unique.values.toList();
+      savedLists = await _markerService.fetchListsContaining(markerId);
       notifyListeners();
     } catch (error) {
-      debugPrint('Saved lists could not be loaded: $error');
+      debugPrint('소속 리스트를 불러오지 못했어요: $error');
     }
   }
 
@@ -317,11 +301,6 @@ class MarkerDetailViewModel extends ChangeNotifier {
     }
   }
 
-  void saveMarker() {
-    _title = _titleController.text;
-    notifyListeners();
-  }
-
   // 클래스 하단에 추가 (openReviewPage 메서드)
   Future<String?> openGoogleReview() async {
     final title = _title ?? _marker.infoWindow.title ?? '';
@@ -335,8 +314,8 @@ class MarkerDetailViewModel extends ChangeNotifier {
 
     final uri = Uri.parse(_googleMapsUri ?? googleReviewUrl);
 
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (await _links.canOpen(uri)) {
+      await _links.open(uri);
     } else {
       return '링크를 열 수 없어요';
     }
@@ -346,33 +325,38 @@ class MarkerDetailViewModel extends ChangeNotifier {
 // ==================== 길찾기 메서드 개선 버전 ====================
 
 // Google Maps (웹 URL이므로 기존 코드 유지 + 에러 처리 강화)
+  /// 길찾기 출발지로 쓸 현재 위치입니다.
+  /// 위치 서비스가 꺼져 있거나 권한이 없으면, 앱을 열지 못한 이유를 [error]로 알려 줘요.
+  Future<({Position? position, String? error})> _routeStart() async {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      return (position: null, error: '길찾기를 하려면 위치 서비스를 켜 주세요.');
+    }
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      return (position: null, error: '길찾기를 하려면 위치 권한이 필요해요. 설정에서 허용해 주세요.');
+    }
+    final position = await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+    );
+    return (position: position, error: null);
+  }
+
   Future<String?> openGoogleMaps() async {
     try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        return '위치 서비스를 켜주세요';
-      }
-
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        return '위치 권한이 필요합니다';
-      }
-
-      Position currentPosition = await Geolocator.getCurrentPosition(
-        locationSettings:
-            const LocationSettings(accuracy: LocationAccuracy.high),
-      );
+      final start = await _routeStart();
+      if (start.error != null) return start.error;
+      final currentPosition = start.position!;
 
       final Uri googleMapsUrl = Uri.parse(
         'https://www.google.com/maps/dir/?api=1&origin=${currentPosition.latitude},${currentPosition.longitude}&destination=${_marker.position.latitude},${_marker.position.longitude}',
       );
 
-      if (await canLaunchUrl(googleMapsUrl)) {
-        await launchUrl(googleMapsUrl, mode: LaunchMode.externalApplication);
+      if (await _links.canOpen(googleMapsUrl)) {
+        await _links.open(googleMapsUrl);
       } else {
         return 'Google 지도를 열 수 없어요';
       }
@@ -386,27 +370,22 @@ class MarkerDetailViewModel extends ChangeNotifier {
 // 카카오맵
   Future<String?> openKakaoMap() async {
     try {
-      Position position = await Geolocator.getCurrentPosition(
-          locationSettings:
-              const LocationSettings(accuracy: LocationAccuracy.high));
+      final start = await _routeStart();
+      if (start.error != null) return start.error;
+      final position = start.position!;
 
       final String kakaoMapUrl =
           'kakaomap://route?sp=${position.latitude},${position.longitude}&ep=${_marker.position.latitude},${_marker.position.longitude}&by=CAR';
 
       final Uri uri = Uri.parse(kakaoMapUrl);
 
-      // canLaunchUrl 대신 직접 launchUrl 시도 → 실패하면 설치 페이지
-      final launched =
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
-
-      if (!launched) {
-        final installUrl = Platform.isIOS
-            ? Uri.parse('https://apps.apple.com/kr/app/id304608425')
-            : Uri.parse(
-                'https://play.google.com/store/apps/details?id=net.daum.android.map');
-
-        await launchUrl(installUrl, mode: LaunchMode.externalApplication);
-      }
+      // 설치 여부를 미리 묻지 않고 바로 열어 보고, 실패하면 설치 페이지를 엽니다.
+      await _links.openOrInstall(
+          uri,
+          Platform.isIOS
+              ? Uri.parse('https://apps.apple.com/kr/app/id304608425')
+              : Uri.parse(
+                  'https://play.google.com/store/apps/details?id=net.daum.android.map'));
       return null;
     } catch (e) {
       debugPrint('openKakaoMap error: $e');
@@ -417,26 +396,21 @@ class MarkerDetailViewModel extends ChangeNotifier {
 // 네이버맵
   Future<String?> openNaverMap() async {
     try {
-      Position position = await Geolocator.getCurrentPosition(
-          locationSettings:
-              const LocationSettings(accuracy: LocationAccuracy.high));
+      final start = await _routeStart();
+      if (start.error != null) return start.error;
+      final position = start.position!;
 
       final String naverMapUrl =
           'nmap://route/car?slat=${position.latitude}&slng=${position.longitude}&sname=현재위치&dlat=${_marker.position.latitude}&dlng=${_marker.position.longitude}&dname=목적지';
 
       final Uri uri = Uri.parse(naverMapUrl);
 
-      final launched =
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
-
-      if (!launched) {
-        final installUrl = Platform.isIOS
-            ? Uri.parse('https://apps.apple.com/kr/app/id311867728')
-            : Uri.parse(
-                'https://play.google.com/store/apps/details?id=com.nhn.android.nmap');
-
-        await launchUrl(installUrl, mode: LaunchMode.externalApplication);
-      }
+      await _links.openOrInstall(
+          uri,
+          Platform.isIOS
+              ? Uri.parse('https://apps.apple.com/kr/app/id311867728')
+              : Uri.parse(
+                  'https://play.google.com/store/apps/details?id=com.nhn.android.nmap'));
       return null;
     } catch (e) {
       debugPrint('openNaverMap error: $e');
@@ -447,27 +421,22 @@ class MarkerDetailViewModel extends ChangeNotifier {
 // 티맵
   Future<String?> openTmap() async {
     try {
-      Position position = await Geolocator.getCurrentPosition(
-          locationSettings:
-              const LocationSettings(accuracy: LocationAccuracy.high));
+      final start = await _routeStart();
+      if (start.error != null) return start.error;
+      final position = start.position!;
 
       final String tmapUrl =
           'tmap://route?goalLat=${_marker.position.latitude}&goalLon=${_marker.position.longitude}&startLat=${position.latitude}&startLon=${position.longitude}&goalName=목적지&startName=출발지';
 
       final Uri uri = Uri.parse(tmapUrl);
 
-      final launched =
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
-
-      if (!launched) {
-        final installUrl = Platform.isIOS
-            ? Uri.parse(
-                'https://apps.apple.com/kr/app/t-map-t맵-대중교통-길찾기-지도-내비게이션/id431589174')
-            : Uri.parse(
-                'https://play.google.com/store/apps/details?id=com.skt.tmap.ku');
-
-        await launchUrl(installUrl, mode: LaunchMode.externalApplication);
-      }
+      await _links.openOrInstall(
+          uri,
+          Platform.isIOS
+              ? Uri.parse(
+                  'https://apps.apple.com/kr/app/t-map-t맵-대중교통-길찾기-지도-내비게이션/id431589174')
+              : Uri.parse(
+                  'https://play.google.com/store/apps/details?id=com.skt.tmap.ku'));
       return null;
     } catch (e) {
       debugPrint('openTmap error: $e');
