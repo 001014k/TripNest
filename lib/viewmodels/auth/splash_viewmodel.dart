@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthChangeEvent, AuthState;
+import '../../services/auth/auth_service.dart';
 import 'dart:async';
 
 class SplashViewModel extends ChangeNotifier {
+  SplashViewModel({AuthService? authService}) : _injectedAuth = authService;
+  final AuthService? _injectedAuth;
+  // Supabase가 초기화된 뒤에 만들어지도록 처음 쓸 때 준비합니다.
+  late final AuthService _auth = _injectedAuth ?? AuthService();
   bool _accountDisposed = false;
   @override
   void notifyListeners() {
@@ -18,15 +24,12 @@ class SplashViewModel extends ChangeNotifier {
   Object? get arguments => _arguments;
 
   StreamSubscription<AuthState>? _authSub;
-  StreamSubscription<Uri>? _deepLinkSub;
-  final bool _alreadyNavigated = false;
   Future<void> Function(String userId)? _prepareAuthenticatedUser;
 
   Future<void> startSplash({
     Future<void> Function(String userId)? prepareAuthenticatedUser,
   }) async {
     _prepareAuthenticatedUser = prepareAuthenticatedUser;
-    if (_alreadyNavigated) return;
 
     _isLoading = true;
     _nextRoute = null;
@@ -39,7 +42,7 @@ class SplashViewModel extends ChangeNotifier {
     if (_accountDisposed) return;
 
     // 2. 현재 로그인 상태를 가장 먼저 확인
-    final session = Supabase.instance.client.auth.currentSession;
+    final session = _auth.currentSession;
 
     debugPrint('🔐 [Splash] currentSession: ${session != null}');
 
@@ -70,20 +73,14 @@ class SplashViewModel extends ChangeNotifier {
 
     try {
       // 3. 닉네임 확인
-      final response = await Supabase.instance.client
-          .from('profiles')
-          .select('nickname')
-          .eq('id', userId)
-          .maybeSingle();
+      final hasNickname = await _auth.hasNickname(userId);
 
-      final nickname = response?['nickname'] as String?;
-
-      debugPrint('👤 [Splash] nickname: $nickname');
+      debugPrint('👤 [Splash] hasNickname: $hasNickname');
 
       // ------------------------------------------------------------
       // 닉네임이 없는 경우
       // ------------------------------------------------------------
-      if (nickname == null || nickname.isEmpty) {
+      if (!hasNickname) {
         debugPrint('📝 [Splash] 닉네임 없음 → /nickname_setup');
 
         _nextRoute = '/nickname_setup';
@@ -127,10 +124,8 @@ class SplashViewModel extends ChangeNotifier {
   void _subscribeAuthState() {
     _authSub?.cancel();
 
-    _authSub = Supabase.instance.client.auth.onAuthStateChange.listen(
+    _authSub = _auth.authStateChanges.listen(
       (data) async {
-        if (_alreadyNavigated) return;
-
         final event = data.event;
         final session = data.session;
 
@@ -142,15 +137,7 @@ class SplashViewModel extends ChangeNotifier {
           final userId = session.user.id;
 
           try {
-            final response = await Supabase.instance.client
-                .from('profiles')
-                .select('nickname')
-                .eq('id', userId)
-                .maybeSingle();
-
-            final nickname = response?['nickname'] as String?;
-
-            if (nickname == null || nickname.isEmpty) {
+            if (!await _auth.hasNickname(userId)) {
               _nextRoute = '/nickname_setup';
               _arguments = userId;
             } else {
@@ -184,7 +171,6 @@ class SplashViewModel extends ChangeNotifier {
   void dispose() {
     _accountDisposed = true;
     stopWatchingAuth();
-    _deepLinkSub?.cancel();
     super.dispose();
   }
 }
