@@ -6,14 +6,20 @@ class SharedAppGroupHandler {
   static const MethodChannel _channel =
       MethodChannel('com.fluttertrip.appgroup');
 
-  static Future<SharedAddress?> takeSharedAddress() async {
+  /// 앱을 열기 전에 공유한 링크를 공유한 순서대로 모두 꺼내고 파일을 비웁니다.
+  /// Share Extension은 링크를 한 줄에 하나씩 이어 적습니다.
+  static Future<List<SharedAddress>> takeSharedAddresses() async {
     final sharedText = await _channel.invokeMethod<String>('getSharedAddress');
-    if (sharedText == null || sharedText.isEmpty) return null;
+    if (sharedText == null || sharedText.isEmpty) return const [];
 
-    final match = RegExp(r'https?://[^\s]+').firstMatch(sharedText);
-    final url = match?.group(0)?.replaceFirst(RegExp(r'[)\],.!]+$'), '');
     await _channel.invokeMethod('clearSharedAddress');
-    if (url == null || url.isEmpty) return null;
-    return (url: url, text: sharedText);
+    final addresses = <String, SharedAddress>{};
+    for (final line in sharedText.split('\n')) {
+      for (final match in RegExp(r'https?://[^\s]+').allMatches(line)) {
+        final url = match.group(0)!.replaceFirst(RegExp(r'[)\],.!]+$'), '');
+        addresses.putIfAbsent(url, () => (url: url, text: line.trim()));
+      }
+    }
+    return addresses.values.toList();
   }
 }
