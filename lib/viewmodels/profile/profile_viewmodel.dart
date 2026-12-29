@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/auth/provider_disconnect_service.dart';
 import '../../services/notifications/notification_service.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/auth/auth_service.dart';
 import '../../models/profile/user_model.dart';
 import '../../services/profile/user_service.dart';
 
@@ -14,8 +14,12 @@ class ProfileViewModel extends ChangeNotifier {
 
   final UserService _userService;
 
-  ProfileViewModel({UserService? userService})
-      : _userService = userService ?? UserService();
+  ProfileViewModel({UserService? userService, AuthService? authService})
+      : _userService = userService ?? UserService(),
+        _injectedAuth = authService;
+  final AuthService? _injectedAuth;
+  // 로그아웃·탈퇴를 할 때만 만들어, 통계만 쓰는 테스트에서는 Supabase가 필요 없어요.
+  late final AuthService _auth = _injectedAuth ?? AuthService();
 
   /// 오프라인이어도 로그아웃은 반드시 진행합니다.
   /// 푸시 기기 해제는 최선을 다하고, 실패하면 로그아웃 이벤트에서
@@ -32,15 +36,25 @@ class ProfileViewModel extends ChangeNotifier {
       debugPrint('푸시 기기 해제 보류: $e');
     }
     try {
-      await (signOutUser ?? Supabase.instance.client.auth.signOut)();
+      await (signOutUser ?? _auth.signOut)();
       return true;
     } catch (e) {
       // 세션은 기기에서 먼저 지워지고 서버 통보만 실패한 경우는 성공입니다.
       debugPrint('로그아웃 서버 통보 실패: $e');
-      final sessionLeft = hasSession?.call() ??
-          Supabase.instance.client.auth.currentSession != null;
+      final sessionLeft = hasSession?.call() ?? _auth.currentSession != null;
       return !sessionLeft;
     }
+  }
+
+  /// 내 정보 시트에 보여 줄 로그인 이메일입니다.
+  String? get email => _auth.currentUser?.email;
+
+  /// 소셜 로그인으로 받은 프로필 사진 주소입니다. 올바른 절대 주소가 아니면 null입니다.
+  String? get avatarUrl {
+    final raw = _auth.currentUser?.userMetadata?['avatar_url'];
+    return raw is String && Uri.tryParse(raw)?.hasAbsolutePath == true
+        ? raw
+        : null;
   }
 
   Map<String, int>? _stats;
@@ -114,7 +128,7 @@ class ProfileViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final user = Supabase.instance.client.auth.currentUser;
+      final user = _auth.currentUser;
       if (user == null) {
         _deleteError = "로그인 상태가 아닙니다.";
         _isDeleting = false;
@@ -122,20 +136,12 @@ class ProfileViewModel extends ChangeNotifier {
         return false;
       }
 
-      final session = Supabase.instance.client.auth.currentSession;
-      final providerToken = session?.providerToken;
+      final providerToken = _auth.currentSession?.providerToken;
       final providers =
           (user.identities ?? []).map((identity) => identity.provider).toList();
 
       // Edge Function 호출
-      final response = await Supabase.instance.client.functions.invoke(
-        'delete-account',
-        body: {},
-        headers: {
-          'Authorization':
-              'Bearer ${Supabase.instance.client.auth.currentSession?.accessToken ?? ''}',
-        },
-      );
+      final response = await _auth.requestAccountDeletion();
 
       debugPrint("Edge Function Status: ${response.status}");
       debugPrint("Edge Function Response Data: ${response.data}");
@@ -170,8 +176,7 @@ class ProfileViewModel extends ChangeNotifier {
           disconnect.dispose();
         }
         try {
-          await Supabase.instance.client.auth
-              .signOut(scope: SignOutScope.local);
+          await _auth.signOutLocally();
         } catch (_) {
           // 서버에서 확정된 삭제를 실패로 되돌리지 않습니다.
           deletionNotice ??= '앱 계정을 삭제했어요. 앱을 다시 실행해 주세요.';
