@@ -1,12 +1,11 @@
 import '../notifications/notification_service.dart';
 import 'package:flutter/foundation.dart';
 import '../infrastructure/database_helper.dart';
-import '../infrastructure/connectivity_service.dart';
+import '../infrastructure/paged_rows.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class MarkerService {
   final DatabaseHelper _dbHelper;
-  final ConnectivityService _connectivityService = ConnectivityService();
   MarkerService(
       {SupabaseClient? client,
       DatabaseHelper? database,
@@ -18,6 +17,90 @@ class MarkerService {
   final SupabaseClient supabase;
   final Future<void> Function(String, String, String)? _notifyAdded;
 
+  String? get currentUserId => supabase.auth.currentUser?.id;
+
+  /// 내 저장 장소를 모두 가져옵니다. 리스트에 담을 장소를 고를 때 씁니다.
+  Future<List<Map<String, dynamic>>> fetchOwnMarkersForPicker(String userId,
+          {bool Function()? isCancelled}) =>
+      loadRowsById(
+          () => supabase
+              .from('user_markers')
+              .select('id,title,address,keyword,lat,lng')
+              .eq('user_id', userId),
+          isCancelled: isCancelled);
+
+  /// 같은 좌표(약 1m 이내)에 있는 내 저장 장소입니다. (id, title)
+  Future<List<Map<String, dynamic>>> findOwnMarkersAt(
+          String userId, double lat, double lng) =>
+      supabase
+          .from('user_markers')
+          .select('id, title')
+          .eq('user_id', userId)
+          .gte('lat', lat - .00001)
+          .lte('lat', lat + .00001)
+          .gte('lng', lng - .00001)
+          .lte('lng', lng + .00001);
+
+  /// 지도 시트에 보여 줄 장소 정보와 주인 ID입니다.
+  Future<Map<String, dynamic>?> loadMarkerWithOwner(String markerId) => supabase
+      .from('user_markers')
+      .select('title, address, keyword, user_id')
+      .eq('id', markerId)
+      .maybeSingle();
+
+  /// 저장한 장소 화면에 보여 줄 내 장소(삭제되지 않은 것)입니다.
+  Future<List<Map<String, dynamic>>> fetchOwnMarkers(String userId,
+          {bool Function()? isCancelled}) =>
+      loadRowsById(
+          () => supabase
+              .from('user_markers')
+              .select(
+                  'id, title, address, keyword, created_at, lat, lng, marker_image_path')
+              .eq('user_id', userId)
+              .isFilter('deleted_at', null),
+          isCancelled: isCancelled);
+
+  /// 내 장소를 지우고, 실제로 지워진 행이 있으면 true를 돌려줍니다.
+  Future<bool> deleteOwnMarker(String userId, String markerId) async {
+    final deleted = await supabase
+        .from('user_markers')
+        .delete()
+        .eq('id', markerId)
+        .eq('user_id', userId)
+        .select('id');
+    return deleted.isNotEmpty;
+  }
+
+  /// 내 장소 이름을 바꾸고, 실제로 바뀐 행이 있으면 true를 돌려줍니다.
+  Future<bool> renameOwnMarker(String userId, String id, String title) async {
+    final rows = await supabase
+        .from('user_markers')
+        .update({'title': title})
+        .eq('id', id)
+        .eq('user_id', userId)
+        .isFilter('deleted_at', null)
+        .select('id');
+    return rows.isNotEmpty;
+  }
+
+  /// 이 장소가 담긴 리스트 목록(id, name)입니다.
+  Future<List<Map<String, String>>> fetchListsContaining(
+      String markerId) async {
+    final rows = await supabase
+        .from('list_bookmarks')
+        .select('list_id, lists(id, name)')
+        .eq('marker_id', markerId);
+    final unique = <String, Map<String, String>>{};
+    for (final row in rows) {
+      final list = row['lists'];
+      if (list is Map && list['id'] != null && list['name'] != null) {
+        final id = list['id'].toString();
+        unique[id] = {'id': id, 'name': list['name'].toString()};
+      }
+    }
+    return unique.values.toList();
+  }
+
   Future<Map<String, dynamic>?> loadMarkerDetail(String markerId) => supabase
       .from('user_markers')
       .select('title, address, keyword, snippet')
@@ -27,11 +110,14 @@ class MarkerService {
   Future<void> deleteUserMarker(String markerId) async {
     final user = supabase.auth.currentUser;
     if (user == null) throw StateError('로그인이 필요해요.');
-    await supabase
+    // 삭제된 행을 돌려받아, 권한 등으로 아무것도 지워지지 않은 경우를 실패로 처리합니다.
+    final deleted = await supabase
         .from('user_markers')
         .delete()
         .eq('user_id', user.id)
-        .eq('id', markerId);
+        .eq('id', markerId)
+        .select('id');
+    if (deleted.isEmpty) throw StateError('장소를 삭제하지 못했어요.');
   }
 
   Future<bool> createUserMarker({
@@ -74,23 +160,8 @@ class MarkerService {
     return true;
   }
 
-  Future<void> saveMarkerOfflineOrOnline(
-      Map<String, dynamic> markerData) async {
-    final userId = supabase.auth.currentUser?.id;
-    if (userId == null) throw StateError('로그인이 필요해요.');
-    final row = <String, dynamic>{
-      'id': markerData['id'],
-      'user_id': userId,
-      'title': markerData['title'],
-      'description': markerData['description'],
-      'latitude': markerData['latitude'],
-      'longitude': markerData['longitude'],
-      'synced': 0,
-    };
-    await _dbHelper.insertMarker(row);
-    if (await _connectivityService.isConnected()) await syncOfflineMarkers();
-  }
-
+  /// 예전 버전 앱이 기기(SQLite)에 남긴 오프라인 장소를 서버로 옮기는 이관 전용 경로입니다.
+  /// 현재 앱은 오프라인 저장을 하지 않으므로 새 행은 생기지 않습니다.
   static final Map<String, Future<void>> _syncing = {};
   Future<void> syncOfflineMarkers() {
     final userId = supabase.auth.currentUser?.id;
