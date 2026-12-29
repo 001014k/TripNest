@@ -8,6 +8,44 @@ class AuthService {
 
   final SupabaseClient _supabase;
   Stream<AuthState> get authStateChanges => _supabase.auth.onAuthStateChange;
+  Session? get currentSession => _supabase.auth.currentSession;
+
+  /// 이메일 로그인입니다. 오류는 그대로 던져 ViewModel이 안내 문구로 바꾸게 합니다.
+  Future<User?> signInWithPassword(String email, String password) async =>
+      (await _supabase.auth
+              .signInWithPassword(email: email, password: password))
+          .user;
+
+  /// 외부 브라우저로 소셜 로그인을 엽니다. 로그인 창을 열었으면 true입니다.
+  Future<bool> signInWithOAuth(OAuthProvider provider) =>
+      _supabase.auth.signInWithOAuth(
+        provider,
+        redirectTo: 'io.supabase.flutter://login-callback',
+        authScreenLaunchMode: LaunchMode.externalApplication,
+      );
+
+  /// 비밀번호 재설정 메일을 보냅니다. 오류는 그대로 던집니다.
+  Future<void> requestPasswordReset(String email) =>
+      _supabase.auth.resetPasswordForEmail(email);
+
+  Future<void> signOut() => _supabase.auth.signOut();
+
+  /// 이 기기의 세션만 지웁니다. 계정을 삭제한 뒤에 씁니다.
+  Future<void> signOutLocally() =>
+      _supabase.auth.signOut(scope: SignOutScope.local);
+
+  User? get currentUser => _supabase.auth.currentUser;
+
+  /// 계정 삭제 Edge Function을 부릅니다. 성공 여부 판단은 호출한 쪽이 합니다.
+  Future<FunctionResponse> requestAccountDeletion() =>
+      _supabase.functions.invoke(
+        'delete-account',
+        body: {},
+        headers: {
+          'Authorization':
+              'Bearer ${_supabase.auth.currentSession?.accessToken ?? ''}',
+        },
+      );
 
   Future<bool> hasNickname(String userId) async {
     final profile = await _supabase
@@ -97,16 +135,8 @@ class AuthService {
           'email': email,
           'created_at': DateTime.now().toIso8601String(),
         });
-
-        // 마커 초기화용 필드 추가 (선택)
-        await _supabase.from('user_markers').insert({
-          'user_id': user.id,
-          'initialized': true,
-          'title': 'init',
-          'lat': 0.0,
-          'lng': 0.0,
-        });
-
+        // 가입 직후 더미 장소(init, 0,0)를 넣지 않습니다. 내 장소 목록에 노출되거나
+        // insert 실패 시 계정은 만들어지고 가입만 실패로 보이는 문제가 있었습니다.
         return null;
       }
 
