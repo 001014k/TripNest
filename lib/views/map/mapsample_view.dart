@@ -1,5 +1,4 @@
 import '../../widgets/map/map_place_info_sheet.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../viewmodels/markers/marker_list_screen_viewmodel.dart';
 import '../../navigation/app_tab_shell.dart';
 import '../../widgets/common/soft_glass_surface.dart';
@@ -7,11 +6,13 @@ import '../../widgets/onboarding/screen_guide_target.dart';
 import '../../widgets/map/map_loading_placeholder.dart';
 import '../../widgets/map/route_order_sheet.dart';
 import '../../widgets/map/selected_location_sheet.dart';
+import '../../widgets/map/picked_location_sheet.dart';
 import '../../widgets/places/address_photo_preview.dart';
 import '../../widgets/places/place_keyword_icon.dart';
 import '../../navigation/app_page_route.dart';
 import '../../widgets/common/app_overlays.dart';
 import '../../widgets/map/map_keyword_sheet.dart';
+import '../../widgets/map/map_layer_sheet.dart';
 import '../../widgets/map/map_trip_list_sheet.dart';
 import '../../widgets/navigation/tripnest_navigation.dart';
 import 'dart:async';
@@ -21,13 +22,16 @@ import 'package:fluttertrip/views/markers/markercreationscreen_view.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
-import '../../viewmodels/lists/add_markers_to_list_viewmodel.dart';
 import '../markers/markerdetail_view.dart';
 import '../../viewmodels/map/mapsample_viewmodel.dart';
 import '../../design/app_design.dart';
+import '../../design/tripnest_tokens.dart';
+import '../../widgets/common/press_scale.dart';
+import '../../design/app_springs.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import '../planner/chat_recommendation_view.dart';
+import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 /// 상세 화면에서 연 장소 중심 지도는 자체 컨트롤러를 사용합니다.
 /// 이 지도를 닫아도 유지 중인 지도 탭의 컨트롤러나 콜백이 해제되지 않습니다.
@@ -69,17 +73,6 @@ class _MapSampleViewState extends State<MapSampleView> {
   bool _isMapInitialized = false;
   bool _hasLoadedMarkers = false;
   bool _filterLoading = false;
-  final Map<String, String> keywordMarkerImages = {
-    '카페': 'assets/cafe_marker.png',
-    '호텔': 'assets/hotel_marker.png',
-    '사진': 'assets/photo_marker.png',
-    '음식점': 'assets/restaurant_marker.png',
-    '전시회': 'assets/exhibition_marker.png',
-    '자연': 'nature',
-    '관광명소': 'landmark',
-    '쇼핑': 'shopping',
-    '체험': 'activity',
-  };
   LatLng? _pendingLatLng;
   bool _initialPlaceSaved = false;
   bool _initialPlaceDismissed = false;
@@ -99,8 +92,8 @@ class _MapSampleViewState extends State<MapSampleView> {
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('저장한 장소를 갱신하지 못했어요. 다시 시도해 주세요.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appSnackBar('저장한 장소를 갱신하지 못했어요. 다시 시도해 주세요.'));
       }
     }
   }
@@ -140,6 +133,7 @@ class _MapSampleViewState extends State<MapSampleView> {
         final lookup = _viewModel.findSavedPlace(marker);
         final proceed = await showModalBottomSheet<bool>(
           context: context,
+          sheetAnimationStyle: AppSpring.sheetStyle(context),
           isScrollControlled: true,
           builder: (sheetContext) => FutureBuilder<String?>(
             future: lookup,
@@ -174,12 +168,13 @@ class _MapSampleViewState extends State<MapSampleView> {
           ? true
           : await showModalBottomSheet<bool>(
               context: context,
+              sheetAnimationStyle: AppSpring.sheetStyle(context),
               isScrollControlled: true,
               showDragHandle: false,
               backgroundColor: Colors.white,
               shape: const RoundedRectangleBorder(
                   borderRadius:
-                      BorderRadius.vertical(top: Radius.circular(24))),
+                      BorderRadius.vertical(top: Radius.circular(28))),
               builder: (sheet) => SelectedLocationSheet(
                 marker: marker,
                 metadata: _viewModel.searchPlaceMetadata[marker.markerId.value],
@@ -223,10 +218,11 @@ class _MapSampleViewState extends State<MapSampleView> {
 
         if (!mounted) return;
         if (!saved) {
-          ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('장소를 저장하지 못했어요. 다시 시도해 주세요.')));
+          ScaffoldMessenger.of(context)
+              .showSnackBar(appSnackBar('장소를 저장하지 못했어요. 다시 시도해 주세요.'));
           return;
         }
+        HapticFeedback.lightImpact();
         if (widget.initialPlace?.markerId == marker.markerId) {
           setState(() => _initialPlaceSaved = true);
         }
@@ -234,14 +230,7 @@ class _MapSampleViewState extends State<MapSampleView> {
 
         if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('장소를 저장했어요'),
-            backgroundColor: AppDesign.travelGreen,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppDesign.radiusSmall),
-            ),
-          ),
+          appSnackBar('장소를 저장했어요'),
         );
       }
     };
@@ -329,6 +318,30 @@ class _MapSampleViewState extends State<MapSampleView> {
     super.dispose();
   }
 
+  /// 저장한 장소를 못 불러오면 빈 지도만 보여 장소가 사라진 것처럼 보이지 않도록
+  /// 실패를 알리고 다시 시도할 수 있게 합니다.
+  void _showPlacesLoadError() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(appSnackBar('저장한 장소를 불러오지 못했어요. 연결을 확인해 주세요.',
+          actionLabel: '다시 시도', onAction: _reloadPlaces));
+  }
+
+  Future<void> _reloadPlaces() async {
+    final viewModel = context.read<MapSampleViewModel>();
+    try {
+      await viewModel.loadMarkers();
+      final controller = _controller;
+      if (controller != null && mounted) {
+        await viewModel.applyMarkersToCluster(controller);
+      }
+    } catch (error) {
+      debugPrint('장소 다시 불러오기 실패: $error');
+      _showPlacesLoadError();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -338,6 +351,7 @@ class _MapSampleViewState extends State<MapSampleView> {
         await viewModel.loadMarkers();
       } catch (error) {
         debugPrint('지도 초기 마커 조회 실패: $error');
+        _showPlacesLoadError();
       }
       if (!mounted) return;
 
@@ -348,6 +362,7 @@ class _MapSampleViewState extends State<MapSampleView> {
 
         await showModalBottomSheet(
           context: context,
+          sheetAnimationStyle: AppSpring.sheetStyle(context),
           backgroundColor: Colors.transparent,
           isScrollControlled: true,
           builder: (_) => Container(
@@ -404,27 +419,25 @@ class _MapSampleViewState extends State<MapSampleView> {
       await _viewModel.loadMarkers();
       if (!mounted) return true;
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('이미 내 지도에 저장된 장소예요.')));
+          .showSnackBar(appSnackBar('이미 내 지도에 저장된 장소예요.'));
       setState(() => _initialPlaceSaved = true);
       await _viewModel.onMarkerTapped(MarkerId(id));
       return true;
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('저장 여부를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appSnackBar('저장 여부를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.'));
       }
       return true;
     }
   }
 
   void _onMapTapped(BuildContext context, LatLng latLng) async {
-    final bool? shouldAddMarker = await showDialog<bool>(
+    // 되돌릴 수 있는 저장이라 확인 다이얼로그 없이 고른 위치 시트를 바로 엽니다.
+    final bool? shouldAddMarker = await showAppSheet<bool>(
         context: context,
-        builder: (_) => const AppConfirmDialog(
-            title: '이 장소를 저장할까요?',
-            message: '선택한 위치에 새 장소를 저장할 수 있어요.',
-            confirmLabel: '장소 저장',
-            icon: Icons.add_location_alt_outlined));
+        showDragHandle: true,
+        builder: (_) => PickedLocationSheet(latLng: latLng));
     if (shouldAddMarker == true) {
       if (!context.mounted) return;
       setState(() {
@@ -469,8 +482,9 @@ class _MapSampleViewState extends State<MapSampleView> {
     final vm = context.read<MapSampleViewModel>();
     final selected = await showAppSheet<Set<String>>(
       context: context,
+      showDragHandle: true,
       builder: (_) => MapKeywordSheet(
-          keywords: vm.keywordIcons, selected: vm.activeKeywords),
+          keywords: mapKeywordIcons, selected: vm.activeKeywords),
     );
     if (selected == null || !mounted) return;
     _searchController.clear();
@@ -478,6 +492,54 @@ class _MapSampleViewState extends State<MapSampleView> {
     vm.clearPolylines();
     vm.setSelectedListId(null);
     await vm.applyKeywords(selected);
+  }
+
+  /// 리스트별로 지도에 보일 장소를 고르는 레이어 시트입니다.
+  Future<void> _showLayers() async {
+    final vm = context.read<MapSampleViewModel>();
+    List<Map<String, dynamic>> lists;
+    try {
+      lists = await vm.getUserLists();
+    } catch (_) {
+      lists = const [];
+    }
+    if (!mounted) return;
+    final layers = <MapLayerItem>[
+      for (final list in lists)
+        if (list['id'] != null)
+          MapLayerItem(
+            id: list['id'].toString(),
+            name: (list['name']?.toString().trim().isNotEmpty ?? false)
+                ? list['name'].toString()
+                : '이름 없는 리스트',
+            count: vm.layerPlaceCount(list['id'].toString()),
+          ),
+    ];
+    final unlisted = vm.layerPlaceCount(MapSampleViewModel.unlistedLayerId);
+    if (unlisted > 0 || layers.isEmpty) {
+      layers.add(MapLayerItem(
+          id: MapSampleViewModel.unlistedLayerId,
+          name: '리스트 없이 저장한 장소',
+          count: unlisted,
+          icon: Icons.place_outlined));
+    }
+    // 특정 리스트만 보던 중이면 전체 보기로 돌아간 뒤 레이어를 적용해요.
+    if (vm.selectedListId != null) {
+      vm.clearPolylines();
+      vm.setSelectedListId(null);
+    }
+    await showAppSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => MapLayerSheet(
+        layers: layers,
+        hidden: vm.hiddenLayers,
+        onChanged: (hidden) async {
+          await vm.setHiddenLayers(hidden);
+          vm.showAllMarkers();
+        },
+      ),
+    );
   }
 
   void showUserLists(BuildContext context, {bool fromGuide = false}) async {
@@ -492,14 +554,7 @@ class _MapSampleViewState extends State<MapSampleView> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('저장한 리스트가 없어요'),
-          backgroundColor: AppDesign.travelOrange,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppDesign.radiusSmall),
-          ),
-        ),
+        appSnackBar('저장한 리스트가 없어요'),
       );
       return;
     }
@@ -507,11 +562,12 @@ class _MapSampleViewState extends State<MapSampleView> {
     final viewModel = context.read<MapSampleViewModel>();
     showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: AppSpring.sheetStyle(context),
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       builder: (sheetContext) => MapTripListSheet(
         lists: userLists,
         selectedListId: viewModel.selectedListId,
@@ -546,22 +602,7 @@ class _MapSampleViewState extends State<MapSampleView> {
 
     if (markers.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              Icon(Icons.info_outline_rounded, color: Colors.white, size: 20),
-              SizedBox(width: AppDesign.spacing8),
-              Text('이 리스트에 담긴 장소가 없어요'),
-            ],
-          ),
-          backgroundColor: AppDesign.travelOrange,
-          behavior: SnackBarBehavior.floating,
-          margin: EdgeInsets.all(AppDesign.spacing16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppDesign.radiusMedium),
-          ),
-          elevation: 6,
-        ),
+        appSnackBar('이 리스트에 담긴 장소가 없어요'),
       );
       return;
     }
@@ -579,6 +620,7 @@ class _MapSampleViewState extends State<MapSampleView> {
     final parentContext = context;
     showModalBottomSheet(
       context: context,
+      sheetAnimationStyle: AppSpring.sheetStyle(context),
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
@@ -602,8 +644,7 @@ class _MapSampleViewState extends State<MapSampleView> {
                   }).toList(),
                   onReorder: (oldIndex, newIndex) async {
                     HapticFeedback.lightImpact();
-                    await viewModel.reorderMarkers(oldIndex, newIndex, listId,
-                        parentContext.read<AddMarkersToListViewModel>());
+                    await viewModel.reorderMarkers(oldIndex, newIndex, listId);
                   },
                   onPlace: (id) {
                     Navigator.pop(sheetContext);
@@ -621,8 +662,8 @@ class _MapSampleViewState extends State<MapSampleView> {
                     Navigator.pop(sheetContext);
                     await viewModel.startOrderedRoute();
                     if (!parentContext.mounted) return;
-                    ScaffoldMessenger.of(parentContext).showSnackBar(
-                        const SnackBar(content: Text('고른 순서대로 경로를 보여 드려요.')));
+                    ScaffoldMessenger.of(parentContext)
+                        .showSnackBar(appSnackBar('고른 순서대로 경로를 보여 드려요.'));
                   },
                 )),
       ),
@@ -631,8 +672,7 @@ class _MapSampleViewState extends State<MapSampleView> {
 
   @override
   Widget build(BuildContext context) {
-    final List<String> keywords =
-        context.read<MapSampleViewModel>().keywordIcons.keys.toList();
+    final List<String> keywords = context.read<MapSampleViewModel>().keywords;
     final searchResults = context.watch<MapSampleViewModel>().searchResults;
     // extendBody인 탭 셸은 겹쳐진 탐색 메뉴 높이를 MediaQuery의
     // bottom padding으로 전달합니다. 내부 Scaffold가 이를 제거하기 전에 보관합니다.
@@ -670,7 +710,12 @@ class _MapSampleViewState extends State<MapSampleView> {
                             _controller = controller;
                           });
                           viewModel.controller = controller; //viewmodel에도 전달
-                          await viewModel.initializeMapMarkers(controller);
+                          try {
+                            await viewModel.initializeMapMarkers(controller);
+                          } catch (error) {
+                            debugPrint('지도 장소 초기화 실패: $error');
+                            _showPlacesLoadError();
+                          }
                           if (mounted) {
                             setState(() => _hasLoadedMarkers = true);
                           }
@@ -822,7 +867,7 @@ class _MapSampleViewState extends State<MapSampleView> {
                           child: Row(children: [
                             IconButton(
                                 tooltip: '장소 검색',
-                                icon: const Icon(Icons.search, size: 27),
+                                icon: const Icon(Icons.search, size: 24),
                                 onPressed: () => _viewModel
                                     .onSearchSubmitted(_searchController.text)),
                             Expanded(
@@ -836,7 +881,7 @@ class _MapSampleViewState extends State<MapSampleView> {
                                   enabledBorder: InputBorder.none,
                                   focusedBorder: InputBorder.none,
                                   hintStyle:
-                                      TextStyle(color: Color(0xFF88898E)),
+                                      TextStyle(color: AppDesign.subtleText),
                                   contentPadding:
                                       EdgeInsets.symmetric(vertical: 16)),
                               onSubmitted: _viewModel.onSearchSubmitted,
@@ -853,7 +898,20 @@ class _MapSampleViewState extends State<MapSampleView> {
                                 onPressed: _openSavedPlaces,
                                 icon: const Icon(
                                     Icons.edit_location_alt_outlined,
-                                    size: 22)),
+                                    size: 24)),
+                            Badge(
+                              isLabelVisible: context
+                                  .watch<MapSampleViewModel>()
+                                  .hasHiddenLayers,
+                              smallSize: 8,
+                              backgroundColor: TN.primary,
+                              offset: const Offset(-8, 8),
+                              child: IconButton(
+                                  tooltip: '지도 레이어',
+                                  onPressed: _showLayers,
+                                  icon: const Icon(Icons.layers_outlined,
+                                      size: 24)),
+                            ),
                             ScreenGuideTarget(
                                 guide: FeatureGuide.keywords,
                                 onTry: _showKeywordFilter,
@@ -861,7 +919,7 @@ class _MapSampleViewState extends State<MapSampleView> {
                                     tooltip: '장소 필터',
                                     onPressed: _showKeywordFilter,
                                     icon: const Icon(Icons.tune_rounded,
-                                        size: 20))),
+                                        size: 24))),
                           ]),
                         ),
                       ]),
@@ -895,7 +953,7 @@ class _MapSampleViewState extends State<MapSampleView> {
                                   style: AppDesign.headingSmall),
                               const SizedBox(height: AppDesign.spacing8),
                               Text(
-                                '검색하거나 다른 필터를 선택해 보세요',
+                                '검색하거나 필터·지도 레이어를 바꿔 보세요',
                                 style: AppDesign.bodyMedium.copyWith(
                                   color: AppDesign.secondaryText,
                                 ),
@@ -946,7 +1004,7 @@ class _MapSampleViewState extends State<MapSampleView> {
                                   shape: const StadiumBorder(),
                                   avatar: index == 0
                                       ? null
-                                      : Icon(vm.keywordIcons[keyword],
+                                      : Icon(mapKeywordIcons[keyword],
                                           size: 18,
                                           color: active
                                               ? Colors.white
@@ -1084,11 +1142,10 @@ class _MapSampleViewState extends State<MapSampleView> {
                                       .searchResults[index];
                                   final keyword =
                                       _markerKeywords[marker.markerId];
-                                  final icon = context
-                                      .read<MapSampleViewModel>()
-                                      .keywordIcons[keyword];
+                                  final icon = mapKeywordIcons[keyword];
 
-                                  return Container(
+                                  return PressScale(
+                                      child: Container(
                                     decoration: BoxDecoration(
                                       color: AppDesign.cardBg,
                                       borderRadius: BorderRadius.circular(
@@ -1240,7 +1297,7 @@ class _MapSampleViewState extends State<MapSampleView> {
                                         ),
                                       ),
                                     ),
-                                  );
+                                  ));
                                 },
                               ),
                               SizedBox(height: AppDesign.spacing16),
@@ -1287,7 +1344,7 @@ class _MapSampleViewState extends State<MapSampleView> {
                           ScreenGuideTarget(
                               guide: FeatureGuide.routeOrder,
                               description:
-                                  '이 버튼에서 여행 리스트를 선택해 보세요. 리스트를 선택하면 방문 순서 하단창에서 장소를 길게 눌러 순서를 바꾸고 번호 마커로 볼 수 있어요.',
+                                  '이 버튼에서 여행 리스트를 선택해 보세요. 리스트를 선택하면 방문 순서 목록에서 장소를 길게 눌러 순서를 바꾸고 번호 핀으로 볼 수 있어요.',
                               onTry: () =>
                                   showUserLists(context, fromGuide: true),
                               child: _MapGlassActionButton(
@@ -1306,9 +1363,7 @@ class _MapSampleViewState extends State<MapSampleView> {
                             tooltip: '현재 위치',
                             onPressed: () {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                    content: Text('현재 위치로 이동합니다'),
-                                    duration: Duration(seconds: 2)),
+                                appSnackBar('현재 위치로 이동합니다'),
                               );
                               _viewModel.moveToCurrentLocation();
                             },
@@ -1421,7 +1476,8 @@ class _MarkerInfoBottomSheetState extends State<MarkerInfoBottomSheet> {
   Future<void> _deleteSavedPlace() async {
     if (!_isOwner || _managing) return;
     setState(() => _managing = true);
-    final manager = MarkerListViewModel(Supabase.instance.client);
+    // 앱 전체에서 같이 쓰는 ViewModel로 지워야 장소 목록에도 바로 반영됩니다.
+    final manager = context.read<MarkerListViewModel>();
     try {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -1436,11 +1492,10 @@ class _MarkerInfoBottomSheetState extends State<MarkerInfoBottomSheet> {
       if (confirmed != true || !mounted) return;
       final success = await manager.deleteMarker(widget.marker.markerId.value);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(success ? '저장한 장소를 삭제했어요.' : '삭제하지 못했어요. 다시 시도해 주세요.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          appSnackBar(success ? '저장한 장소를 삭제했어요.' : '삭제하지 못했어요. 다시 시도해 주세요.'));
       if (success) Navigator.pop(context);
     } finally {
-      manager.dispose();
       if (mounted) setState(() => _managing = false);
     }
   }
@@ -1532,12 +1587,14 @@ class _MarkerInfoBottomSheetState extends State<MarkerInfoBottomSheet> {
                   final details = Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        // 큰 제목은 공통 기준처럼 자간을 약 -2% 좁힙니다.
                         Text(_title,
                             style: const TextStyle(
                                 fontSize: 26,
                                 fontWeight: FontWeight.w800,
                                 height: 1.2,
-                                color: Color(0xFF191919))),
+                                letterSpacing: -0.5,
+                                color: AppDesign.primaryText)),
                         const SizedBox(height: 10),
                         Row(children: [
                           Icon(placeKeywordIcon(_keyword), size: 20),
@@ -1555,16 +1612,23 @@ class _MarkerInfoBottomSheetState extends State<MarkerInfoBottomSheet> {
                               Expanded(
                                   child: Text(
                                       _address.isEmpty ? '주소 확인 중…' : _address,
-                                      style: const TextStyle(
-                                          fontSize: 13,
+                                      style: AppDesign.bodySmall.copyWith(
                                           height: 1.45,
-                                          color: Color(0xFF555555)))),
+                                          color: AppDesign.label2))),
                             ]),
                       ]);
+                  // 사진 위에 'Google Maps' 출처 라벨이 들어갈 폭이 없으면
+                  // AttributedPlacePhoto가 사진 대신 아이콘만 보여 줍니다.
+                  // 100pt에서는 iOS 시스템 글꼴 기준으로 라벨 폭이 모자라
+                  // 사진이 뜨지 않았으므로, 글자 크기에 맞춰 폭을 넓힙니다.
+                  final photoWidth = narrow
+                      ? double.infinity
+                      : (MediaQuery.textScalerOf(context).scale(84) + 28)
+                          .clamp(112.0, 160.0);
                   final photo = ClipRRect(
                       borderRadius: BorderRadius.circular(16),
                       child: SizedBox(
-                        width: 100,
+                        width: photoWidth,
                         height: 108,
                         child: _detailLoaded
                             ? AddressPhotoPreview(
@@ -1610,12 +1674,12 @@ class _MarkerInfoBottomSheetState extends State<MarkerInfoBottomSheet> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                             Text(listName,
-                                style: const TextStyle(
-                                    fontSize: 16, fontWeight: FontWeight.w700)),
+                                style: AppDesign.bodyLarge.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: AppDesign.primaryText)),
                             const SizedBox(height: 4),
                             Text(shared ? '함께 보는 여행 리스트' : '장소가 담긴 여행 리스트',
-                                style: const TextStyle(
-                                    fontSize: 12, color: Color(0xFF777777))),
+                                style: AppDesign.caption),
                           ]))
                     ]),
                   ),
@@ -1623,7 +1687,7 @@ class _MarkerInfoBottomSheetState extends State<MarkerInfoBottomSheet> {
                 if (!_isOwner && _detailLoaded) ...[
                   const SizedBox(height: 12),
                   const Text('원본 수정·삭제는 저장한 사람만 할 수 있어요.',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF777777))),
+                      style: AppDesign.caption),
                 ],
                 const SizedBox(height: 24),
                 SizedBox(
