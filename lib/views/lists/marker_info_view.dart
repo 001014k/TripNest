@@ -1,21 +1,22 @@
-import '../../widgets/markers/marker_delete_dialog.dart';
 import '../../widgets/places/place_keyword_icon.dart';
 import '../../navigation/app_page_route.dart';
 import '../../viewmodels/map/mapsample_viewmodel.dart';
-import '../../viewmodels/lists/add_markers_to_list_viewmodel.dart';
 import '../../widgets/common/reference_design.dart';
+import '../../widgets/common/press_scale.dart';
 import '../map/mapsample_view.dart';
 import '../schedule/schedule_view.dart';
 import '../../widgets/places/address_photo_preview.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../design/app_design.dart';
+import '../../design/tripnest_tokens.dart';
 import '../../models/markers/marker_model.dart';
 import '../../mappers/marker_map_adapter.dart';
 import '../../viewmodels/lists/marker_info_viewmodel.dart';
 import 'add_markers_to_list_view.dart';
 import '../markers/markerdetail_view.dart';
 import 'list_collaboration_view.dart';
+import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class MarkerInfoPage extends StatefulWidget {
   final String listId;
@@ -102,19 +103,15 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
                           onReorderItem: (oldIndex, newIndex) async {
                             if (!vm.isOwner) return;
                             final map = context.read<MapSampleViewModel>();
-                            final add =
-                                context.read<AddMarkersToListViewModel>();
                             try {
                               await map.loadMarkersForList(widget.listId);
                               await map.reorderMarkers(
-                                  oldIndex, newIndex, widget.listId, add);
+                                  oldIndex, newIndex, widget.listId);
                               await vm.loadMarkers();
                             } catch (_) {
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                        content:
-                                            Text('순서를 저장하지 못했어요. 다시 시도해 주세요.')));
+                                    appSnackBar('순서를 저장하지 못했어요. 다시 시도해 주세요.'));
                               }
                             }
                           },
@@ -146,27 +143,66 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
             ),
           ),
         ),
-        floatingActionButton: Consumer<MarkerInfoViewModel>(
-          builder: (_, vm, __) =>
-              vm.canEditPlaces ? _buildPremiumFAB() : const SizedBox.shrink(),
-        ),
-        bottomNavigationBar: SafeArea(
+        bottomNavigationBar: Container(
+          decoration: BoxDecoration(
+              color: TN.canvas.withValues(alpha: .94),
+              border: const Border(top: BorderSide(color: Color(0xFFE8E8E9)))),
+          child: SafeArea(
+            top: false,
             child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: FilledButton.icon(
-                    onPressed: () => Navigator.push(
-                        context,
-                        AppPageRoute(
-                            builder: (_) =>
-                                MapPreviewView(initialListId: widget.listId))),
-                    style: FilledButton.styleFrom(
-                        backgroundColor: AppDesign.primary,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size.fromHeight(48),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16))),
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: const Text('경로 시작')))),
+              padding: const EdgeInsets.fromLTRB(
+                  TN.pageMargin, 12, TN.pageMargin, 12),
+              child: Row(children: [
+                // 편집 권한이 있을 때만 장소를 더할 수 있어요.
+                Consumer<MarkerInfoViewModel>(
+                  builder: (_, vm, __) => vm.canEditPlaces
+                      ? Padding(
+                          padding: const EdgeInsets.only(right: 12),
+                          child: SizedBox(
+                            width: 52,
+                            height: 52,
+                            child: OutlinedButton(
+                              onPressed: navigateToAddMarkersToListPage,
+                              style: OutlinedButton.styleFrom(
+                                  padding: EdgeInsets.zero,
+                                  foregroundColor: TN.onSurface,
+                                  backgroundColor: TN.surface,
+                                  side: TN.hairline,
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius:
+                                          BorderRadius.circular(TN.radiusMd))),
+                              child: const Icon(Icons.add_rounded,
+                                  semanticLabel: '장소 추가'),
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                Expanded(
+                  child: SizedBox(
+                    height: 52,
+                    child: FilledButton.icon(
+                      onPressed: () => Navigator.push(
+                          context,
+                          AppPageRoute(
+                              builder: (_) => MapPreviewView(
+                                  initialListId: widget.listId))),
+                      style: FilledButton.styleFrom(
+                          backgroundColor: TN.primary,
+                          foregroundColor: TN.onPrimary,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(TN.radiusMd)),
+                          textStyle: const TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w600)),
+                      icon: const Icon(Icons.route_rounded, size: 22),
+                      label: const Text('경로 시작'),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -265,37 +301,25 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
                                         ),
                                       )),
                                     )),
-                                    if (viewModel.isOwner &&
-                                        widget.onCollaborate != null)
-                                      FilledButton.icon(
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: Colors.white,
-                                          foregroundColor:
-                                              AppDesign.primaryText,
-                                          minimumSize: const Size(0, 34),
-                                          tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 13, vertical: 7),
-                                          shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(10)),
-                                        ),
-                                        onPressed: widget.onCollaborate,
-                                        icon: const Icon(Icons.people_outline,
-                                            size: 19),
-                                        label: const Text('공유하기',
-                                            style: TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w600)),
-                                      ),
                                   ]),
                                 ])),
                       ])))),
           const SizedBox(height: 12),
+          // 친구 초대 · 지도 보기 · 일정으로 추가 · 공유 링크
           Row(children: [
             _listAction(
-                Icons.place_outlined,
+                Icons.person_add_alt_1_outlined,
+                viewModel.isOwner ? '친구 초대' : '함께하는 친구',
+                widget.onCollaborate != null && viewModel.isOwner
+                    ? widget.onCollaborate!
+                    : () => Navigator.push(
+                        context,
+                        AppPageRoute(
+                            builder: (_) => ListCollaborationView(
+                                listId: widget.listId,
+                                initialTab: viewModel.isOwner ? 1 : 0)))),
+            _listAction(
+                Icons.map_outlined,
                 '지도 보기',
                 () => Navigator.push(
                     context,
@@ -303,26 +327,9 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
                         builder: (_) =>
                             MapPreviewView(initialListId: widget.listId)))),
             _listAction(
-                Icons.format_list_bulleted, '일정으로 추가', _addListToSchedule),
-            PopupMenuButton<String>(
-              tooltip: '리스트 추가 기능',
-              onSelected: (value) {
-                if (value == 'links') {
-                  Navigator.pushNamed(context, '/shared_link');
-                } else {
-                  Navigator.push(
-                      context,
-                      AppPageRoute(
-                          builder: (_) =>
-                              ListCollaborationView(listId: widget.listId)));
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'links', child: Text('공유 링크')),
-                PopupMenuItem(value: 'collaboration', child: Text('협업 관리')),
-              ],
-              icon: const Icon(Icons.more_horiz),
-            ),
+                Icons.event_available_outlined, '일정으로 추가', _addListToSchedule),
+            _listAction(Icons.link_rounded, '공유 링크',
+                () => Navigator.pushNamed(context, '/shared_link')),
           ]),
         ]),
       );
@@ -330,8 +337,8 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
     if (viewModel.isLoading ||
         viewModel.error != null ||
         viewModel.markers.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('장소 목록을 불러온 뒤 장소를 추가해 주세요.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appSnackBar('장소 목록을 불러온 뒤 장소를 추가해 주세요.'));
       return;
     }
     final places = List<MarkerModel>.of(viewModel.markers);
@@ -344,32 +351,45 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
                 initialTitle: widget.listName ?? '여행',
                 initialPlaces: places)));
     if (result == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${places.length}개 장소를 일정에 추가했어요.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appSnackBar('${places.length}개 장소를 일정에 추가했어요.'));
     }
   }
 
   Widget _listAction(IconData icon, String text, VoidCallback onTap) =>
       Expanded(
           child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 3),
-              child: Material(
-                  color: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(13),
-                      side: const BorderSide(color: Color(0xFFF0F0F2))),
-                  child: InkWell(
-                      onTap: onTap,
-                      borderRadius: BorderRadius.circular(13),
-                      child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          child: Column(children: [
-                            Icon(icon, size: 24),
-                            const SizedBox(height: 7),
-                            Text(text,
-                                style: const TextStyle(fontSize: 13),
-                                textAlign: TextAlign.center)
-                          ]))))));
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: InkPressScale(
+                  builder: (context, onHighlight) => Material(
+                      color: TN.surface,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(TN.radiusMd),
+                          side: TN.hairline),
+                      child: InkWell(
+                          onHighlightChanged: onHighlight,
+                          onTap: onTap,
+                          borderRadius: BorderRadius.circular(TN.radiusMd),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 72),
+                            child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(icon, size: 24, color: TN.primary),
+                                      const SizedBox(height: 6),
+                                      Text(text,
+                                          maxLines: 2,
+                                          style: const TextStyle(
+                                              fontSize: 12,
+                                              height: 16 / 12,
+                                              fontWeight: FontWeight.w500,
+                                              color: TN.onSurface),
+                                          textAlign: TextAlign.center)
+                                    ])),
+                          ))))));
 
   Widget _buildHeaderInfo(int count) => Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
@@ -595,53 +615,29 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
     );
   }
 
-  Widget _buildPremiumFAB() {
-    return Container(
-      width: 64,
-      height: 64,
-      decoration: BoxDecoration(
-        gradient: AppDesign.primaryGradient,
-        borderRadius: BorderRadius.circular(AppDesign.radiusLarge),
-        boxShadow: [
-          ...AppDesign.elevatedShadow,
-          BoxShadow(
-            color: AppDesign.travelBlue.withValues(alpha: 0.3),
-            blurRadius: 20,
-            offset: Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppDesign.radiusLarge),
-          onTap: navigateToAddMarkersToListPage,
-          child: Icon(
-            Icons.add_location_rounded,
-            color: AppDesign.whiteText,
-            size: 28,
-          ),
-        ),
-      ),
-    );
-  }
-
+  // 리스트에서 빼기는 되돌릴 수 있어서 확인 다이얼로그 없이 바로 빼고,
+  // 스낵바의 "되돌리기"로 다시 넣을 수 있게 합니다.
   void _confirmDelete(
       BuildContext context, MarkerInfoViewModel vm, MarkerModel marker) async {
-    final result = await showDialog<bool>(
-        context: context,
-        builder: (_) => MarkerDeleteDialog(
-              removeFromList: true,
-              title: marker.title,
-              address: marker.address,
-              imageUrl: marker.markerImagePath.startsWith('http')
-                  ? marker.markerImagePath
-                  : null,
-              tags: [if (marker.keyword.trim().isNotEmpty) marker.keyword],
-            ));
-    if (result == true && context.mounted) {
-      await vm.deleteMarker(marker.id);
-    }
+    final messenger = ScaffoldMessenger.of(context);
+    final removed = await vm.deleteMarker(marker.id);
+    if (removed == null || !context.mounted) return;
+    final name = marker.title.trim().isEmpty ? '장소' : marker.title.trim();
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(appSnackBar(
+        '리스트에서 뺐어요 · $name',
+        kind: AppSnackKind.success,
+        icon: Icons.playlist_remove_rounded,
+        actionLabel: '되돌리기',
+        duration: const Duration(seconds: 4),
+        onAction: () async {
+          final ok = await vm.restoreMarker(removed);
+          if (!ok) {
+            messenger.showSnackBar(appSnackBar('되돌리지 못했어요. 다시 추가해 주세요.'));
+          }
+        },
+      ));
   }
 }
 
@@ -694,79 +690,83 @@ class _MarkerInfoCard extends StatelessWidget {
 
     return Padding(
         padding: const EdgeInsets.only(bottom: 10),
-        child: ReferenceCard(
-          padding: const EdgeInsets.all(8),
-          child: InkWell(
-              onTap: () => navigateToMarkerDetail(marker),
-              child: Row(children: [
-                SizedBox(
-                    width: 96,
-                    height: 80,
-                    child: Stack(children: [
-                      ReferencePhoto(
-                          title: title,
-                          address: address,
-                          width: 96,
-                          height: 80),
-                      Positioned(
-                          top: 4,
-                          left: 4,
-                          child: CircleAvatar(
-                              radius: 12,
-                              backgroundColor: Colors.white,
-                              child: Text('${index + 1}',
+        child: InkPressScale(
+            builder: (context, onHighlight) => ReferenceCard(
+                  padding: const EdgeInsets.all(8),
+                  child: InkWell(
+                      onHighlightChanged: onHighlight,
+                      onTap: () => navigateToMarkerDetail(marker),
+                      child: Row(children: [
+                        SizedBox(
+                            width: 96,
+                            height: 80,
+                            child: Stack(children: [
+                              ReferencePhoto(
+                                  title: title,
+                                  address: address,
+                                  width: 96,
+                                  height: 80),
+                              Positioned(
+                                  top: 4,
+                                  left: 4,
+                                  child: CircleAvatar(
+                                      radius: 12,
+                                      backgroundColor: Colors.white,
+                                      child: Text('${index + 1}',
+                                          style: const TextStyle(
+                                              fontSize: 12,
+                                              color: AppDesign.primaryText)))),
+                            ])),
+                        const SizedBox(width: 12),
+                        Expanded(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                              Row(children: [
+                                Icon(placeKeywordIcon(keyword),
+                                    size: 15, color: keywordColor),
+                                const SizedBox(width: 5),
+                                Expanded(
+                                    child: Text(keyword,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            color: keywordColor))),
+                              ]),
+                              const SizedBox(height: 4),
+                              Text(title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppDesign.primaryText)))),
-                    ])),
-                const SizedBox(width: 12),
-                Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                      Row(children: [
-                        Icon(placeKeywordIcon(keyword),
-                            size: 15, color: keywordColor),
-                        const SizedBox(width: 5),
-                        Expanded(
-                            child: Text(keyword,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: 11, color: keywordColor))),
-                      ]),
-                      const SizedBox(height: 4),
-                      Text(title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 5),
-                      Row(children: [
-                        const Icon(Icons.location_on,
-                            size: 14, color: AppDesign.subtleText),
-                        const SizedBox(width: 4),
-                        Expanded(
-                            child: Text(address,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppDesign.caption)),
-                      ]),
-                    ])),
-                if (onDelete != null)
-                  IconButton(
-                      tooltip: '리스트에서 삭제',
-                      onPressed: onDelete,
-                      icon:
-                          const Icon(Icons.bookmark_remove_outlined, size: 22)),
-                if (canReorder)
-                  ReorderableDragStartListener(
-                      index: index,
-                      child: const Padding(
-                          padding: EdgeInsets.all(8),
-                          child: Icon(Icons.drag_handle,
-                              size: 22, color: AppDesign.subtleText))),
-              ])),
-        ));
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 5),
+                              Row(children: [
+                                const Icon(Icons.location_on,
+                                    size: 14, color: AppDesign.subtleText),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                    child: Text(address,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppDesign.caption)),
+                              ]),
+                            ])),
+                        if (onDelete != null)
+                          IconButton(
+                              tooltip: '리스트에서 삭제',
+                              onPressed: onDelete,
+                              icon: const Icon(Icons.bookmark_remove_outlined,
+                                  size: 22)),
+                        if (canReorder)
+                          ReorderableDragStartListener(
+                              index: index,
+                              child: const Padding(
+                                  padding: EdgeInsets.all(8),
+                                  child: Icon(Icons.drag_handle,
+                                      size: 22, color: AppDesign.subtleText))),
+                      ])),
+                )));
   }
 }
