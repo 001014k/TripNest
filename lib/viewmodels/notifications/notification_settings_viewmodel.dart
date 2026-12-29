@@ -1,14 +1,18 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import '../../services/notifications/notification_service.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/notifications/notification_settings_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
 
 class NotificationSettingsViewModel extends ChangeNotifier {
   NotificationSettingsViewModel(
-      {SupabaseClient? client, Future<bool> Function()? connectPush})
-      : _client = client ?? Supabase.instance.client,
+      {SupabaseClient? client,
+      NotificationSettingsService? service,
+      Future<bool> Function()? connectPush})
+      : _service = service ?? NotificationSettingsService(client: client),
         _connectPush = connectPush ??
             (() => NotificationService().initializePushNotifications());
-  final SupabaseClient _client;
+  final NotificationSettingsService _service;
+  String? get _currentUserId => _service.currentUserId;
   final Future<bool> Function() _connectPush;
   bool _disposed = false;
   int _revision = 0;
@@ -38,7 +42,7 @@ class NotificationSettingsViewModel extends ChangeNotifier {
 
   // 이메일 설정
   bool emailSecurity = true;
-  String? get securityEmail => _client.auth.currentUser?.email;
+  String? get securityEmail => _service.currentUserEmail;
   String get securityEmailDescription {
     final email = securityEmail?.trim();
     if (email == null || email.isEmpty) {
@@ -55,18 +59,14 @@ class NotificationSettingsViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final userId = _client.auth.currentUser?.id;
+      final userId = _currentUserId;
       if (userId == null) return;
 
-      final data = await _client
-          .from('user_notification_settings')
-          .select()
-          .eq('user_id', userId)
-          .maybeSingle();
+      final data = await _service.fetch(userId);
 
       if (_disposed ||
           revision != _revision ||
-          _client.auth.currentUser?.id != userId ||
+          _currentUserId != userId ||
           data == null) {
         return;
       }
@@ -91,17 +91,13 @@ class NotificationSettingsViewModel extends ChangeNotifier {
       _update(key, value, push: false);
 
   Future<void> _update(String key, bool value, {required bool push}) async {
-    final owner = _client.auth.currentUser?.id;
+    final owner = _currentUserId;
     if (_disposed || _isLoading || owner == null || !pending.add(key)) return;
     errorMessage = null;
     notifyListeners();
     try {
-      await _client.from('user_notification_settings').upsert({
-        'user_id': owner,
-        'updated_at': DateTime.now().toIso8601String(),
-        _getColumnName(key): value,
-      }, onConflict: 'user_id');
-      if (_disposed || _client.auth.currentUser?.id != owner) return;
+      await _service.save(owner, _getColumnName(key), value);
+      if (_disposed || _currentUserId != owner) return;
       switch (key) {
         case 'new_marker':
           pushNewMarker = value;
@@ -119,13 +115,13 @@ class NotificationSettingsViewModel extends ChangeNotifier {
         } catch (_) {
           connected = false;
         }
-        if (_disposed || _client.auth.currentUser?.id != owner) return;
+        if (_disposed || _currentUserId != owner) return;
         pushConnectionMessage = connected
             ? '이 기기에서 푸시 알림을 받을 수 있어요.'
             : '설정은 저장했지만 기기 알림 연결을 확인하지 못했어요. 알림 권한을 확인해 주세요.';
       }
     } catch (_) {
-      if (!_disposed && _client.auth.currentUser?.id == owner) {
+      if (!_disposed && _currentUserId == owner) {
         errorMessage = '설정을 저장하지 못했어요. 다시 변경해 주세요.';
       }
     } finally {
