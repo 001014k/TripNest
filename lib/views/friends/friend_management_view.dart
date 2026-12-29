@@ -6,6 +6,7 @@ import '../../viewmodels/friends/friend_management_viewmodel.dart';
 import '../../widgets/common/app_overlays.dart';
 import '../../widgets/common/social_design.dart';
 import 'friend_profile_view.dart';
+import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class FriendManagementView extends StatefulWidget {
   const FriendManagementView({super.key});
@@ -66,8 +67,7 @@ class _FriendManagementViewState extends State<FriendManagementView> {
 
   void _message(String message) {
     if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context).showSnackBar(appSnackBar(message));
     }
   }
 
@@ -88,12 +88,13 @@ class _FriendManagementViewState extends State<FriendManagementView> {
         context: context,
         builder: (_) => AppConfirmDialog(
             title: '친구를 삭제할까요?',
-            message: '${friend['nickname']} 님을 친구에서 삭제하고, 함께 편집하던 내 리스트 권한도 해제해요.',
+            message:
+                '${friend['nickname']} 님을 친구에서 삭제하고, 함께 편집하던 내 리스트 권한도 해제해요.',
             confirmLabel: '삭제',
             destructive: true,
             icon: Icons.person_remove_outlined));
     if (yes != true || !mounted) return;
-    _message(await vm.removeFriend(friend['id']));
+    _message((await vm.removeFriend(friend['id'])).message);
     if (mounted) await _load();
   }
 
@@ -316,9 +317,10 @@ class _FriendManagementViewState extends State<FriendManagementView> {
     final id = r['requester_id'] as String;
     if (!pending.add(id)) return;
     try {
-      _message(await (accept
-          ? vm.acceptFriendRequest(id)
-          : vm.declineFriendRequest(id)));
+      _message((await (accept
+              ? vm.acceptFriendRequest(id)
+              : vm.declineFriendRequest(id)))
+          .message);
       if (mounted) await _load();
     } finally {
       pending.remove(id);
@@ -353,7 +355,7 @@ class _FriendAddViewState extends State<FriendAddView> {
         .sendFriendRequest(input.text.trim());
     if (mounted) {
       setState(() {
-        result = message;
+        result = message.message;
         sending = false;
       });
     }
