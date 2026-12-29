@@ -7,6 +7,7 @@ import '../../navigation/app_page_route.dart';
 import '../../views/markers/markercreationscreen_view.dart';
 import '../../models/community/community_post_model.dart';
 import '../../viewmodels/map/mapsample_viewmodel.dart';
+import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 Future<bool> createMarkerFromStory(
     BuildContext context, CommunityPost post) async {
@@ -14,7 +15,7 @@ Future<bool> createMarkerFromStory(
   if (map == null) return false;
   void message(String text) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+      ScaffoldMessenger.of(context).showSnackBar(appSnackBar(text));
     }
   }
 
