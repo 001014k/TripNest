@@ -1,11 +1,11 @@
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import '../../widgets/common/visible_load_gate.dart';
+import '../../widgets/common/press_scale.dart';
 import 'dart:async';
-import '../../widgets/places/place_keyword_icon.dart';
 import '../../widgets/places/place_star_rating.dart';
 import '../../widgets/home/home_skeleton.dart';
 import '../../widgets/home/home_date_strip.dart';
-import '../../widgets/common/reference_design.dart' show ReferencePhoto;
 
 import '../../navigation/app_tab_shell.dart';
 import '../../widgets/common/app_photo_hero.dart';
@@ -13,12 +13,12 @@ import '../../navigation/app_page_route.dart';
 import '../../widgets/home/home_weather_card.dart';
 import '../../widgets/navigation/tripnest_navigation.dart';
 import '../../viewmodels/lists/list_viewmodel.dart';
-import '../../services/schedule/schedule_service.dart';
+import '../../models/lists/list_model.dart';
+import '../../viewmodels/schedule/schedule_viewmodel.dart';
 import '../../models/schedule/schedule_model.dart';
 import '../lists/marker_info_view.dart';
 import '../schedule/schedule_view.dart';
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../models/shared_links/link_preview_data.dart';
 import '../../mappers/marker_map_adapter.dart';
@@ -29,25 +29,39 @@ import '../../viewmodels/shared_links/shared_link_viewmodel.dart';
 import '../../viewmodels/home/home_viewmodel.dart';
 import '../../models/markers/marker_model.dart';
 import '../../design/app_design.dart';
+import '../../design/tripnest_tokens.dart';
 import '../markers/markerdetail_view.dart';
+import 'package:fluttertrip/widgets/common/app_snack.dart';
+
+String _hhmm(DateTime time) =>
+    '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
 
 // ================================
-// 메인 홈 대시보드 뷰
-class HomeDashboardView extends StatefulWidget {
+// 메인 홈 대시보드 뷰 (TripNest Clean Minimal)
+class HomeDashboardView extends StatelessWidget {
   const HomeDashboardView({super.key});
 
+  // 일정 카드와 날짜 줄 상태는 홈 화면이 살아 있는 동안만 유지합니다.
   @override
-  State<HomeDashboardView> createState() => _HomeDashboardViewState();
+  Widget build(BuildContext context) => ChangeNotifierProvider(
+        create: (_) => HomeScheduleViewModel()..load(),
+        child: const _HomeDashboardBody(),
+      );
 }
 
-class _HomeDashboardViewState extends State<HomeDashboardView>
+class _HomeDashboardBody extends StatefulWidget {
+  const _HomeDashboardBody();
+
+  @override
+  State<_HomeDashboardBody> createState() => _HomeDashboardViewState();
+}
+
+class _HomeDashboardViewState extends State<_HomeDashboardBody>
     with TickerProviderStateMixin {
   late HomeDashboardViewModel _viewModel;
   late AnimationController _fadeAnimationController;
   late Animation<double> _fadeAnimation;
-  late Future<List<ScheduleModel>> _upcoming;
-  DateTime _scheduleDate = DateUtils.dateOnly(DateTime.now());
-  DateTime _dateStripStart = DateUtils.dateOnly(DateTime.now());
+  HomeScheduleViewModel get _home => context.read<HomeScheduleViewModel>();
 
   @override
   void initState() {
@@ -55,8 +69,6 @@ class _HomeDashboardViewState extends State<HomeDashboardView>
     _viewModel = context.read<HomeDashboardViewModel>();
     _viewModel.subscribeToChanges();
     _initializeAnimations();
-    _loadUpcoming();
-    ScheduleService.changes.addListener(_onSchedulesChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // 초기 빌드가 끝난 뒤 조회를 시작해 Provider의 로딩 알림과 충돌하지 않게 합니다.
@@ -72,11 +84,11 @@ class _HomeDashboardViewState extends State<HomeDashboardView>
 
   void _initializeAnimations() {
     _fadeAnimationController = AnimationController(
-      duration: const Duration(milliseconds: 220),
+      duration: TN.surfaceEnter,
       vsync: this,
     );
     _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _fadeAnimationController, curve: Curves.easeOut),
+      CurvedAnimation(parent: _fadeAnimationController, curve: TN.enterCurve),
     );
     _fadeAnimationController.forward();
   }
@@ -94,193 +106,211 @@ class _HomeDashboardViewState extends State<HomeDashboardView>
       _fadeAnimationController.value = 1;
     }
     final active = AppTabVisibility.maybeOf(context)?.active ?? true;
-    if (active && !_tabWasActive) _loadUpcoming();
+    if (active && !_tabWasActive) _home.load();
     _tabWasActive = active;
   }
 
   @override
   void dispose() {
-    ScheduleService.changes.removeListener(_onSchedulesChanged);
     _fadeAnimationController.dispose();
     super.dispose();
   }
 
-  void _onSchedulesChanged() {
-    if (mounted) setState(_loadUpcoming);
+  // 홈 불러오기 실패는 상단 배너 하나로 알리고, 각 섹션은 마지막으로 불러온 내용을 보여줘요.
+  void _retryFailedSections(
+      HomeDashboardViewModel dashboard, ListViewModel lists) {
+    if (_home.failed) _home.load();
+    if (lists.errorMessage != null) lists.loadLists();
+    if (dashboard.recentMarkersError != null) dashboard.loadRecentMarkers();
+    if (dashboard.sharedLinksError != null) dashboard.loadSharedLinks();
   }
 
-  void _loadUpcoming() {
-    _upcoming = ScheduleService().fetchByDate(_scheduleDate);
-  }
-
-  Future<void> _pickScheduleDate() async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: _scheduleDate,
-      firstDate: DateTime(_scheduleDate.year - 100),
-      lastDate: DateTime(_scheduleDate.year + 100, 12, 31),
-      helpText: '일정을 확인할 날짜 선택',
-      cancelText: '취소',
-      confirmText: '선택',
+  Widget _failureBanner(HomeDashboardViewModel dashboard) {
+    final lists = context.watch<ListViewModel>();
+    final failed = context.watch<HomeScheduleViewModel>().failed ||
+        lists.errorMessage != null ||
+        dashboard.recentMarkersError != null ||
+        dashboard.sharedLinksError != null;
+    return AnimatedSize(
+      duration: TN.surfaceEnter,
+      curve: TN.enterCurve,
+      alignment: Alignment.topCenter,
+      child: !failed
+          ? const SizedBox(width: double.infinity)
+          : Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Semantics(
+                liveRegion: true,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+                  decoration: BoxDecoration(
+                    color: TN.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(TN.radiusMd),
+                    border: Border.all(color: const Color(0xFFE8E8E9)),
+                  ),
+                  child: Row(children: [
+                    const Icon(Icons.cloud_off_rounded,
+                        size: 20, color: TN.onSurfaceVariant),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('일부 정보를 불러오지 못했어요', style: TN.labelLg),
+                          Text('마지막으로 불러온 내용을 보여드려요', style: TN.bodySm),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                          foregroundColor: TN.primary,
+                          minimumSize: const Size(48, 44)),
+                      onPressed: () => _retryFailedSections(
+                          dashboard, context.read<ListViewModel>()),
+                      child: const Text('다시 시도',
+                          style: TextStyle(fontWeight: FontWeight.w600)),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
     );
-    if (!mounted || date == null || DateUtils.isSameDay(date, _scheduleDate)) {
-      return;
-    }
-    setState(() {
-      _scheduleDate = DateUtils.dateOnly(date);
-      _dateStripStart = _scheduleDate;
-      _loadUpcoming();
-    });
   }
 
-  Widget _scheduleSummaryHeader() {
-    final today = DateUtils.isSameDay(_scheduleDate, DateTime.now());
-    final weekday =
-        const ['월', '화', '수', '목', '금', '토', '일'][_scheduleDate.weekday - 1];
-    final color = _scheduleDate.weekday == DateTime.saturday
-        ? const Color(0xFF90CAF9)
-        : _scheduleDate.weekday == DateTime.sunday
-            ? const Color(0xFFFFABAB)
-            : Colors.white;
+  Widget _scheduleSectionHeader() {
+    final date = context.watch<HomeScheduleViewModel>().date;
+    final today = DateUtils.isSameDay(date, DateTime.now());
+    final weekday = const ['월', '화', '수', '목', '금', '토', '일'][date.weekday - 1];
     return Row(children: [
       Expanded(
-          child: Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: _pickScheduleDate,
-                style: TextButton.styleFrom(
-                    foregroundColor: color,
-                    minimumSize: const Size(48, 48),
-                    padding: EdgeInsets.zero),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.calendar_today_outlined, size: 17),
-                  const SizedBox(width: 8),
-                  Flexible(
-                      child: Text(
-                          today
-                              ? '오늘 일정'
-                              : '${_scheduleDate.month}/${_scheduleDate.day} ($weekday) 일정',
-                          style: const TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.w600))),
-                  const Icon(Icons.keyboard_arrow_down_rounded, size: 19),
-                ]),
-              ))),
-      TextButton(
-          onPressed: _openSchedule,
-          style: TextButton.styleFrom(
-              foregroundColor: Colors.white, minimumSize: const Size(48, 48)),
-          child: const Text('전체 보기')),
+          child: Semantics(
+              header: true,
+              child: Text(
+                  today ? '오늘 일정' : '${date.month}월 ${date.day}일 ($weekday) 일정',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TN.headlineMd))),
+      _ViewAllButton(onPressed: _openSchedule),
     ]);
   }
 
   Future<void> _openSchedule() async {
     await AppTabController.open(context, '/schedule');
-    if (mounted) setState(_loadUpcoming);
+    if (mounted) _home.load();
+  }
+
+  Future<void> _addSchedule() async {
+    await Navigator.push(
+        context,
+        AppPageRoute(
+            motion: AppMotion.editor,
+            builder: (_) => ScheduleEditView(date: _home.date)));
+    if (mounted) _home.load();
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        extendBody: true,
-        backgroundColor: AppDesign.primaryBg,
-        bottomNavigationBar: const TripNestNavigation(currentRoute: '/home'),
-        body: SafeArea(
-            top: false,
-            child: Consumer<HomeDashboardViewModel>(
-              builder: (context, viewModel, child) => FadeTransition(
-                  opacity: _fadeAnimation,
-                  // 대시보드는 소수의 정해진 섹션으로 구성되므로 위젯을 유지합니다.
-                  // 스크롤할 때 날씨·미리보기 로더를 다시 만들거나
-                  // 화면 밖 섹션의 높이를 다시 계산하지 않도록 합니다.
-                  child: SingleChildScrollView(
-                      key: const PageStorageKey('home-dashboard-scroll'),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _HomeHeroBackground(
-                                child: Padding(
-                                    padding: EdgeInsets.fromLTRB(
-                                        20,
-                                        MediaQuery.paddingOf(context).top + 4,
-                                        20,
-                                        12),
-                                    child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          const TripNestHeader(
-                                              foregroundColor: Colors.white,
-                                              trailing: TripNestSocialActions(
-                                                  onDark: true)),
-                                          const SizedBox(height: 6),
-                                          Text(_todayLabel(),
-                                              style: AppDesign.bodySmall
-                                                  .copyWith(
-                                                      color: const Color(
-                                                          0xFFD7D7DA),
-                                                      fontSize: 13,
-                                                      height: 1.5)),
-                                          Text('오늘의 여행',
-                                              style: AppDesign.headingXL
-                                                  .copyWith(
-                                                      color: Colors.white)),
-                                          const SizedBox(height: 8),
-                                          const HomeWeatherCard(compact: true),
-                                          const SizedBox(height: 6),
-                                          _scheduleSummaryHeader(),
-                                          HomeDateStrip(
-                                            showHeader: false,
-                                            onDark: true,
-                                            start: _dateStripStart,
-                                            selected: _scheduleDate,
-                                            onSelect: (date) => setState(() {
-                                              _scheduleDate = date;
-                                              _loadUpcoming();
-                                            }),
-                                            onPickMonth: (_) =>
-                                                _pickScheduleDate(),
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          extendBody: true,
+          backgroundColor: TN.canvas,
+          bottomNavigationBar: const TripNestNavigation(currentRoute: '/home'),
+          // 콘텐츠가 글래스 탭바 뒤로 흐르도록 하단 안전 영역은 자르지 않고,
+          // 대신 스크롤 끝에 탭바 높이만큼 여백을 둠 마지막 항목이 가려지지 않게 합니다.
+          body: SafeArea(
+              top: false,
+              bottom: false,
+              child: Consumer<HomeDashboardViewModel>(
+                builder: (context, viewModel, child) => FadeTransition(
+                    opacity: _fadeAnimation,
+                    // 대시보드는 소수의 정해진 섹션으로 구성되므로 위젯을 유지합니다.
+                    // 스크롤할 때 날씨·미리보기 로더를 다시 만들거나
+                    // 화면 밖 섹션의 높이를 다시 계산하지 않도록 합니다.
+                    child: SingleChildScrollView(
+                        key: const PageStorageKey('home-dashboard-scroll'),
+                        padding: EdgeInsets.only(
+                            bottom: MediaQuery.paddingOf(context).bottom + 8),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Padding(
+                                  padding: EdgeInsets.fromLTRB(
+                                      TN.pageMargin,
+                                      MediaQuery.paddingOf(context).top + 8,
+                                      TN.pageMargin,
+                                      0),
+                                  child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        const TripNestHeader(
+                                            serifLogo: true,
+                                            foregroundColor: TN.onSurface,
+                                            trailing: TripNestSocialActions(
+                                                outlined: true)),
+                                        const SizedBox(height: 16),
+                                        _greeting(),
+                                        _failureBanner(viewModel),
+                                        const SizedBox(height: 20),
+                                        Consumer<HomeScheduleViewModel>(
+                                          builder: (context, home, _) =>
+                                              HomeDateStrip(
+                                            pills: true,
+                                            start: home.stripStart,
+                                            selected: home.date,
+                                            eventDates: home.eventDates,
+                                            onSelect: home.selectDate,
+                                            onPickMonth: home.jumpToMonth,
                                           ),
-                                          const SizedBox(height: 4),
-                                          _HomeScheduleSurface(
-                                              child: _scheduleCard()),
-                                        ]))),
-                            Padding(
-                                padding:
-                                    const EdgeInsets.fromLTRB(20, 24, 20, 0),
-                                child: Column(children: [
-                                  SectionHeader(
-                                      title: '내 여행 리스트',
-                                      icon: Icons.list,
-                                      onViewAll: () => Navigator.pushNamed(
-                                          context, '/list')),
-                                  const SizedBox(height: 12),
-                                  _travelListCard(),
-                                ])),
-                            const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 20),
-                                child: _HomeSectionDivider()),
-                            if (viewModel.recentMarkersError != null)
-                              TextButton.icon(
-                                  onPressed: viewModel.loadRecentMarkers,
-                                  icon: const Icon(Icons.refresh),
-                                  label: Text(
-                                      '${viewModel.recentMarkersError} 다시 시도')),
-                            RecentMarkersSection(
-                                markers: viewModel.recentMarkers,
-                                onViewAll: _navigateToList),
-                            const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 20),
-                                child: _HomeSectionDivider()),
-                            if (viewModel.sharedLinksError != null)
-                              TextButton.icon(
-                                  onPressed: viewModel.loadSharedLinks,
-                                  icon: const Icon(Icons.refresh),
-                                  label: Text(
-                                      '${viewModel.sharedLinksError} 다시 시도')),
-                            SharedLinksSection(
-                                sharedLinks: viewModel.sharedLinks,
-                                onViewAll: _navigateToSharedLinks),
-                          ]))),
-            )),
+                                        ),
+                                        const SizedBox(height: TN.sectionGap),
+                                        _scheduleSectionHeader(),
+                                        const SizedBox(height: 4),
+                                        _scheduleCard(),
+                                        const SizedBox(height: TN.sectionGap),
+                                        SectionHeader(
+                                            title: '내 여행 리스트',
+                                            icon: Icons.list,
+                                            onViewAll: () =>
+                                                Navigator.pushNamed(
+                                                    context, '/list')),
+                                        const SizedBox(height: 4),
+                                      ])),
+                              _travelListCard(),
+                              const SizedBox(height: TN.sectionGap),
+                              RecentMarkersSection(
+                                  markers: viewModel.recentMarkers,
+                                  onViewAll: _navigateToList),
+                              const SizedBox(height: TN.sectionGap),
+                              SharedLinksSection(
+                                  sharedLinks: viewModel.sharedLinks,
+                                  onViewAll: _navigateToSharedLinks),
+                            ]))),
+              )),
+        ),
+      );
+
+  /// 날짜·제목은 왼쪽, 날씨 알약은 오른쪽에 둡니다.
+  /// 글자가 커져 한 줄에 들어가지 않으면 날씨를 아래 줄로 내립니다.
+  Widget _greeting() => Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.end,
+        runSpacing: 10,
+        spacing: 12,
+        children: [
+          Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_todayLabel(), style: TN.bodyMd),
+                const SizedBox(height: 2),
+                Semantics(
+                    header: true,
+                    child: const Text('오늘의 여행', style: TN.headlineLg)),
+              ]),
+          const HomeWeatherCard(pill: true),
+        ],
       );
 
   String _todayLabel() {
@@ -291,203 +321,283 @@ class _HomeDashboardViewState extends State<HomeDashboardView>
 
   Widget _travelListCard() =>
       Consumer<ListViewModel>(builder: (context, vm, _) {
+        Widget padded(Widget child) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: TN.pageMargin),
+            child: child);
         if (vm.isLoading && vm.lists.isEmpty) {
-          return const HomeSkeleton(height: 150);
+          return padded(const HomeSkeleton(height: 190));
         }
-        if (vm.errorMessage != null) {
-          return _summaryCard(const Icon(Icons.refresh), '리스트를 불러오지 못했어요',
-              '다시 시도', vm.loadLists);
+        if (vm.errorMessage != null && vm.lists.isEmpty) {
+          // 실패는 상단 배너가 알려요. 보여줄 내용이 없으면 자리만 지켜요.
+          return padded(const HomeSkeleton(height: 190));
         }
         if (vm.lists.isEmpty) {
-          return _summaryCard(const Icon(Icons.add), '첫 여행 리스트 만들기',
-              '가고 싶은 장소를 모아보세요', () => Navigator.pushNamed(context, '/list'));
+          return padded(_summaryCard(Icons.add, '첫 여행 리스트 만들기',
+              '가고 싶은 장소를 모아보세요', () => Navigator.pushNamed(context, '/list')));
         }
-        final list = vm.lists.first;
-        return Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-              color: Colors.white,
-              border: Border.all(color: AppDesign.homeSurfaceBorder),
-              borderRadius: BorderRadius.circular(18)),
-          child: LayoutBuilder(builder: (context, constraints) {
-            final photo = ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: ReferencePhoto(
-                    title: list.coverTitle ?? '',
-                    width: double.infinity,
-                    height: 154));
-            final details =
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(list.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppDesign.headingSmall),
-              const SizedBox(height: 6),
-              Semantics(
-                label: '저장한 장소 ${list.markerCount}개'
-                    '${list.collaboratorCount > 0 ? ', ${list.collaboratorCount + 1}명이 함께 편집 중' : ''}',
-                child: ExcludeSemantics(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Row(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.location_on_outlined,
-                            size: 14, color: AppDesign.secondaryText),
-                        const SizedBox(width: 3),
-                        Text('장소 ${list.markerCount}개',
-                            style: AppDesign.bodySmall.copyWith(height: 1.5)),
-                      ]),
-                      if (list.collaboratorCount > 0)
-                        Row(mainAxisSize: MainAxisSize.min, children: [
-                          const Icon(Icons.people_outline_rounded,
-                              size: 14, color: AppDesign.secondaryText),
-                          const SizedBox(width: 3),
-                          Text('${list.collaboratorCount + 1}명',
-                              style: AppDesign.bodySmall.copyWith(height: 1.5)),
-                        ]),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final keyword in list.keywords)
-                  Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                          color: AppDesign.lightGray,
-                          borderRadius: BorderRadius.circular(14)),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(placeKeywordIcon(keyword), size: 16),
-                        const SizedBox(width: 4),
-                        Text(keyword,
-                            style: AppDesign.caption
-                                .copyWith(color: AppDesign.primaryText)),
-                      ])),
-              ]),
-              const SizedBox(height: 8),
-              FilledButton.icon(
-                  onPressed: () => Navigator.push(
-                      context,
-                      AppPageRoute(
-                          builder: (_) => MarkerInfoPage(
-                              listId: list.id,
-                              listName: list.name,
-                              collaboratorCount: list.collaboratorCount))),
-                  icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                  label: const Text('바로 보기'),
-                  style: FilledButton.styleFrom(
-                      backgroundColor: AppDesign.homeForeground,
-                      minimumSize: const Size(0, 48),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)))),
-            ]);
-            // 접근성을 위해 공간을 더 확보해야 하는 경우를 제외하고 기준 레이아웃을 유지합니다.
-            if (constraints.maxWidth < 280 ||
-                MediaQuery.textScalerOf(context).scale(1) > 1.3) {
-              return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [photo, const SizedBox(height: 12), details]);
-            }
-            return Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(child: photo),
-                  const SizedBox(width: 12),
-                  Expanded(child: details),
-                ]);
-          }),
+        final lists = vm.lists.take(6).toList();
+        // 카드 높이를 글자 크기에 맞춰 같게 두고 옆으로 넘겨 봅니다.
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: TN.pageMargin),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < lists.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 12),
+                  _homeListCard(lists[i]),
+                ],
+              ],
+            ),
+          ),
         );
       });
 
-  Widget _scheduleCard() => FutureBuilder<List<ScheduleModel>>(
-      future: _upcoming,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
+  Widget _homeListCard(ListModel list) {
+    final people = list.collaboratorCount + 1;
+    return SizedBox(
+      width: 232,
+      child: PressScale(
+        child: Semantics(
+          button: true,
+          label:
+              '${list.name}, 장소 ${list.markerCount}개${people > 1 ? ', $people명' : ''}. 리스트 열기',
+          excludeSemantics: true,
+          child: Material(
+            color: TN.surface,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(TN.radiusLg),
+                side: TN.hairline),
+            child: InkWell(
+              onTap: () => Navigator.push(
+                  context,
+                  AppPageRoute(
+                      builder: (_) => MarkerInfoPage(
+                          listId: list.id,
+                          listName: list.name,
+                          collaboratorCount: list.collaboratorCount))),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: 112,
+                    child: ColoredBox(
+                      color: TN.secondaryContainer,
+                      child: AddressPhotoPreview(
+                          address: '',
+                          title: list.coverTitle ?? '',
+                          keyword: list.keywords.isEmpty
+                              ? null
+                              : list.keywords.first,
+                          size: 112),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(TN.cardPadding),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(list.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TN.headlineSm),
+                        const SizedBox(height: 8),
+                        Wrap(spacing: 12, runSpacing: 4, children: [
+                          _meta(
+                              Icons.place_outlined, '장소 ${list.markerCount}개'),
+                          _meta(
+                              people > 1
+                                  ? Icons.group_outlined
+                                  : Icons.person_outline_rounded,
+                              people > 1 ? '$people명' : '나만'),
+                        ]),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _meta(IconData icon, String text) =>
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 16, color: TN.onSurfaceVariant),
+        const SizedBox(width: 4),
+        Text(text, style: TN.bodySm),
+      ]);
+
+  Widget _scheduleCard() =>
+      Consumer<HomeScheduleViewModel>(builder: (context, home, _) {
+        if (home.loading) return const HomeSkeleton();
+        final date = home.date;
+        final data = home.day;
+        if (data == null) {
+          // 실패는 상단 배너가 알려요. 이전 내용이 없으면 자리만 지켜요.
           return const HomeSkeleton();
         }
-        if (snapshot.hasError) {
-          return _summaryCard(const Icon(Icons.refresh), '일정을 불러오지 못했어요',
-              '다시 시도', () => setState(_loadUpcoming),
-              inline: true);
-        }
-        final items = [...?snapshot.data]
-            .where((item) =>
-                !DateUtils.isSameDay(_scheduleDate, DateTime.now()) ||
-                !item.endTime.isBefore(DateTime.now()))
+        final now = DateTime.now();
+        final isToday = DateUtils.isSameDay(date, now);
+        final items = [...data.items]
+            .where((item) => !isToday || !item.endTime.isBefore(now))
             .toList()
           ..sort((a, b) => a.startTime.compareTo(b.startTime));
         if (items.isEmpty) {
-          return _summaryCard(
-              const Icon(Icons.calendar_today_outlined),
-              '선택한 날짜에 일정이 없어요',
-              '${_scheduleDate.month}월 ${_scheduleDate.day}일 · 새 일정을 추가해 보세요',
-              () async {
-            await Navigator.push(
-                context,
-                AppPageRoute(
-                    motion: AppMotion.editor,
-                    builder: (_) => ScheduleEditView(date: _scheduleDate)));
-            if (mounted) setState(_loadUpcoming);
-          }, inline: true, shrinkTitle: true);
+          return _summaryCard(Icons.calendar_today_outlined, '선택한 날짜에 일정이 없어요',
+              '${date.month}월 ${date.day}일 · 새 일정을 추가해 보세요', _addSchedule,
+              shrinkTitle: true);
         }
-        final item = items.first;
-        final start = item.startTime.toLocal();
-        return _summaryCard(
-            Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(
-                  '${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')}',
-                  style: AppDesign.headingSmall),
-              Text(
-                  DateUtils.isSameDay(start, DateTime.now())
-                      ? '오늘'
-                      : '${start.month}/${start.day}',
-                  style:
-                      AppDesign.bodySmall.copyWith(fontSize: 13, height: 1.5))
-            ]),
-            '${item.title}${items.length > 1 ? ' · 외 ${items.length - 1}개' : ''}',
-            '참여자 ${item.collaboratorIds?.length ?? 0}명', () async {
-          await Navigator.push(
-              context,
-              AppPageRoute(
-                  motion: AppMotion.editor,
-                  builder: (_) =>
-                      ScheduleEditView(date: start, schedule: item)));
-          if (mounted) setState(_loadUpcoming);
-        }, inline: true);
+        final places = data.places;
+        final shown = items.take(3).toList();
+        final label = isToday
+            ? '오늘 남은 일정 ${items.length}개'
+            : '${date.month}월 ${date.day}일 일정 ${items.length}개';
+        return Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: TN.card(),
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding:
+                        const EdgeInsets.fromLTRB(TN.cardPadding, 10, 8, 4),
+                    child: Row(children: [
+                      Expanded(
+                          child: Text(label,
+                              style: TN.labelMd.copyWith(
+                                  color: TN.primary,
+                                  fontWeight: FontWeight.w600))),
+                      TextButton.icon(
+                          onPressed: _addSchedule,
+                          style: TextButton.styleFrom(
+                              foregroundColor: TN.primary,
+                              minimumSize: const Size(48, 40),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                              shape: const StadiumBorder(),
+                              textStyle: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w600)),
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('일정 추가')),
+                    ]),
+                  ),
+                  for (final item in shown)
+                    _timelineRow(item, places, now: now),
+                  if (items.length > shown.length) ...[
+                    const Divider(
+                        height: 1, thickness: 1, color: Color(0xFFE8E8E9)),
+                    TextButton(
+                        onPressed: _openSchedule,
+                        style: TextButton.styleFrom(
+                            foregroundColor: TN.onSurfaceVariant,
+                            minimumSize: const Size.fromHeight(44),
+                            shape: const RoundedRectangleBorder()),
+                        child: Text('외 ${items.length - shown.length}개 일정 더 보기',
+                            style: TN.labelMd)),
+                  ] else
+                    const SizedBox(height: 8),
+                ]),
+          ),
+        );
       });
 
+  Widget _timelineRow(ScheduleModel item, Map<String, String> places,
+      {required DateTime now}) {
+    final start = item.startTime.toLocal();
+    final end = item.endTime.toLocal();
+    final ongoing = !now.isBefore(start) && now.isBefore(end);
+    final place = places[item.placeId];
+    final together = item.collaboratorIds?.length ?? 0;
+    final details = [
+      if (ongoing) '진행 중',
+      if (place != null) place,
+      if (together > 0) '$together명과 함께',
+    ];
+    final subtitle = details.isEmpty ? '~${_hhmm(end)}' : details.join(' · ');
+    return Semantics(
+      button: true,
+      label: '${_hhmm(start)} ${item.title}, $subtitle',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: () async {
+          // 일정 탭과 같은 상세 시트로 열어 공유받은 일정은 읽기 전용으로 보여 줍니다.
+          await openScheduleDetail(context, item);
+          if (mounted) _home.load();
+        },
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+                horizontal: TN.cardPadding, vertical: 10),
+            child: Row(children: [
+              SizedBox(
+                  width: 44,
+                  child: Text(_hhmm(start),
+                      style: TN.monoMd(
+                          color: ongoing ? TN.primary : TN.onSurface))),
+              const SizedBox(width: 12),
+              Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: ongoing ? TN.primary : TN.surface,
+                      border: Border.all(
+                          color: ongoing ? TN.primary : TN.outline,
+                          width: 1.5))),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TN.titleMd),
+                    Text(subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TN.bodySm),
+                  ],
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _summaryCard(
-          Widget leading, String title, String subtitle, VoidCallback onTap,
-          {String? action, bool inline = false, bool shrinkTitle = false}) =>
-      Material(
-        color: inline ? Colors.transparent : Colors.white,
+          IconData icon, String title, String subtitle, VoidCallback onTap,
+          {bool shrinkTitle = false}) =>
+      PressScale(
+          child: Material(
+        color: TN.surface,
         shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: inline
-                ? BorderSide.none
-                : const BorderSide(color: AppDesign.borderColor)),
+            borderRadius: BorderRadius.circular(TN.radiusLg),
+            side: TN.hairline),
         child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(TN.radiusLg),
             child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(TN.cardPadding),
                 child: Row(children: [
                   Container(
-                      width: 68,
-                      height: inline ? 48 : 78,
+                      width: 44,
+                      height: 44,
                       decoration: BoxDecoration(
-                          color:
-                              inline ? Colors.transparent : AppDesign.lightGray,
-                          borderRadius: BorderRadius.circular(13)),
-                      child: Center(child: leading)),
-                  if (inline)
-                    Container(
-                        width: 1, height: 36, color: AppDesign.borderColor),
-                  const SizedBox(width: 16),
+                          color: TN.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(TN.radiusMd)),
+                      child: Icon(icon, size: 20, color: TN.primary)),
+                  const SizedBox(width: 14),
                   Expanded(
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -496,45 +606,19 @@ class _HomeDashboardViewState extends State<HomeDashboardView>
                           FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
-                            child: Text(title,
-                                maxLines: 1, style: AppDesign.headingSmall),
+                            child: Text(title, maxLines: 1, style: TN.titleMd),
                           )
                         else
                           Text(title,
-                              maxLines: inline ? 1 : 2,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: AppDesign.headingSmall),
-                        const SizedBox(height: 7),
-                        Text(subtitle,
-                            style: AppDesign.bodySmall
-                                .copyWith(fontSize: 13, height: 1.5)),
-                        if (action != null) ...[
-                          const SizedBox(height: 10),
-                          Align(
-                              alignment: Alignment.centerRight,
-                              child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 12, vertical: 8),
-                                  decoration: BoxDecoration(
-                                      color: AppDesign.primary,
-                                      borderRadius: BorderRadius.circular(12)),
-                                  child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(Icons.play_arrow,
-                                            size: 17, color: Colors.white),
-                                        Text(action,
-                                            style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 12))
-                                      ])))
-                        ],
+                              style: TN.titleMd),
+                        const SizedBox(height: 3),
+                        Text(subtitle, style: TN.bodySm),
                       ])),
-                  if (action == null)
-                    const Icon(Icons.chevron_right,
-                        color: AppDesign.subtleText),
+                  const Icon(Icons.chevron_right_rounded, color: TN.outline),
                 ]))),
-      );
+      ));
 
   Future<void> _navigateToList() async {
     await Navigator.pushNamed(context, '/marker_list');
@@ -547,8 +631,26 @@ class _HomeDashboardViewState extends State<HomeDashboardView>
   }
 }
 
+class _ViewAllButton extends StatelessWidget {
+  const _ViewAllButton({required this.onPressed});
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+          foregroundColor: TN.onSurfaceVariant,
+          minimumSize: const Size(48, 48),
+          // 오른쪽 끝을 아래 카드 가장자리와 맞춥니다.
+          padding: const EdgeInsets.only(left: 8)),
+      child: const Row(mainAxisSize: MainAxisSize.min, children: [
+        Text('전체 보기', style: TN.labelMd),
+        Icon(Icons.chevron_right_rounded, size: 17, color: TN.outline),
+      ]));
+}
+
 // ================================
-// 프리미엄 대시보드 헤더
+// 섹션 헤더
 // ================================
 class SectionHeader extends StatelessWidget {
   final IconData icon;
@@ -567,31 +669,63 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(children: [
         Expanded(
-            child: Text(title,
-                style: AppDesign.headingMedium
-                    .copyWith(fontSize: 22, fontWeight: FontWeight.w600))),
-        TextButton(
-            onPressed: onViewAll,
-            child: const Row(mainAxisSize: MainAxisSize.min, children: [
-              Text('전체 보기',
-                  style:
-                      TextStyle(color: AppDesign.secondaryText, fontSize: 12)),
-              Icon(Icons.chevron_right,
-                  size: 17, color: AppDesign.secondaryText),
-            ])),
+            child: Semantics(
+                header: true, child: Text(title, style: TN.headlineMd))),
+        _ViewAllButton(onPressed: onViewAll),
       ]);
 }
 
-// ================================
-// 프리미엄 최근 마커 섹션 (항상 표시)
-// ================================
-class _HomeSectionDivider extends StatelessWidget {
-  const _HomeSectionDivider();
+/// 빈 상태는 장식 없이 헤어라인 카드 하나로 안내합니다.
+class _HomeEmptyCard extends StatelessWidget {
+  const _HomeEmptyCard(
+      {required this.icon,
+      required this.title,
+      required this.message,
+      required this.actionIcon,
+      required this.actionLabel,
+      required this.onAction});
+  final IconData icon, actionIcon;
+  final String title, message, actionLabel;
+  final VoidCallback onAction;
 
   @override
-  Widget build(BuildContext context) => const SizedBox(height: 32);
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: TN.pageMargin),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+              horizontal: TN.cardPadding, vertical: 24),
+          decoration: TN.card(),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+                width: 48,
+                height: 48,
+                decoration: const BoxDecoration(
+                    color: TN.surfaceContainerLow, shape: BoxShape.circle),
+                child: Icon(icon, size: 22, color: TN.primary)),
+            const SizedBox(height: 12),
+            Text(title, style: TN.headlineSm, textAlign: TextAlign.center),
+            const SizedBox(height: 4),
+            Text(message, style: TN.bodyMd, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: onAction,
+              icon: Icon(actionIcon, size: 18),
+              label: Text(actionLabel),
+              style: FilledButton.styleFrom(
+                  backgroundColor: TN.primary,
+                  foregroundColor: TN.onPrimary,
+                  minimumSize: const Size(0, 44),
+                  textStyle: TN.labelLg,
+                  shape: const StadiumBorder()),
+            ),
+          ]),
+        ),
+      );
 }
 
+// ================================
+// 최근 저장한 장소 섹션 (항상 표시)
+// ================================
 class RecentMarkersSection extends StatefulWidget {
   final List<MarkerModel> markers;
   final VoidCallback onViewAll;
@@ -652,7 +786,7 @@ class _RecentMarkersSectionState extends State<RecentMarkersSection> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: 20.w),
+          padding: const EdgeInsets.symmetric(horizontal: TN.pageMargin),
           child: SectionHeader(
             icon: Icons.location_on,
             title: '최근 저장한 장소',
@@ -660,7 +794,7 @@ class _RecentMarkersSectionState extends State<RecentMarkersSection> {
             iconGradient: AppDesign.homeMapIconGradient,
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         _buildMarkersList(),
       ],
     );
@@ -679,13 +813,20 @@ class _RecentMarkersSectionState extends State<RecentMarkersSection> {
       if (context.watch<HomeDashboardViewModel>().recentMarkersError != null) {
         return const SizedBox.shrink();
       }
-      return _buildEmptyMarkersState();
+      return _HomeEmptyCard(
+        icon: Icons.explore_outlined,
+        title: '아직 저장한 장소가 없어요',
+        message: '지도에서 마음에 드는 곳을 눌러\n저장해 보세요.',
+        actionIcon: Icons.add_location_alt_outlined,
+        actionLabel: '지도 열기',
+        onAction: () => AppTabController.open(context, '/map'),
+      );
     }
 
     return SizedBox(
       height: 88.h + 16.w + MediaQuery.textScalerOf(context).scale(100),
       child: ListView.separated(
-        padding: EdgeInsets.symmetric(horizontal: 20.w),
+        padding: const EdgeInsets.symmetric(horizontal: TN.pageMargin),
         scrollDirection: Axis.horizontal,
         itemCount: widget.markers.length.clamp(0, 5),
         separatorBuilder: (_, __) => const SizedBox(width: AppDesign.spacing8),
@@ -697,152 +838,13 @@ class _RecentMarkersSectionState extends State<RecentMarkersSection> {
               onVisible: () =>
                   context.read<HomeDashboardViewModel>().ensureRating(marker),
               builder: (context, visible) =>
-                  _buildPremiumMarkerCard(marker, visible: visible));
+                  _buildMarkerCard(marker, visible: visible));
         },
       ),
     );
   }
 
-  Widget _buildEmptyMarkersState() {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 20.w),
-      child: Container(
-        height: 252.h,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              AppDesign.homeSurface,
-              AppDesign.homeBackgroundTop,
-            ],
-          ),
-          borderRadius: BorderRadius.circular(AppDesign.radiusXL),
-          boxShadow: AppDesign.elevatedShadow,
-          border: Border.all(
-            color: AppDesign.homeSurfaceBorder,
-            width: 2,
-          ),
-        ),
-        child: Stack(
-          children: [
-            // 백그라운드 패턴
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppDesign.radiusXL),
-                  gradient: RadialGradient(
-                    center: Alignment.topRight,
-                    radius: 1.5,
-                    colors: [
-                      AppDesign.homeMutedSurface,
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            // 장식적 요소들
-            Positioned(
-              top: 20.h,
-              right: 20.w,
-              child: Container(
-                width: 60.w,
-                height: 60.w,
-                decoration: BoxDecoration(
-                  color: AppDesign.homeMutedSurface,
-                  borderRadius: BorderRadius.circular(AppDesign.radiusMedium),
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: 20.h,
-              left: 20.w,
-              child: Container(
-                width: 40.w,
-                height: 40.w,
-                decoration: BoxDecoration(
-                  color: AppDesign.homeMutedSurface,
-                  borderRadius: BorderRadius.circular(AppDesign.radiusSmall),
-                ),
-              ),
-            ),
-            // 메인 콘텐츠 - 중앙 정렬
-            Center(
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: AppDesign.spacing24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 80.w,
-                      height: 80.w,
-                      decoration: BoxDecoration(
-                        color: AppDesign.homeActionSurface,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppDesign.travelBlue.withValues(alpha: 0.3),
-                            blurRadius: 24,
-                            offset: const Offset(0, 8),
-                            spreadRadius: -4,
-                          ),
-                          BoxShadow(
-                            color:
-                                AppDesign.travelPurple.withValues(alpha: 0.2),
-                            blurRadius: 16,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        Icons.explore_outlined,
-                        color: Colors.white,
-                        size: 36.sp,
-                      ),
-                    ),
-                    const SizedBox(height: AppDesign.spacing16),
-                    Text(
-                      '아직 저장한 장소가 없어요',
-                      style: AppDesign.headingSmall.copyWith(
-                        color: AppDesign.homeForeground,
-                        fontWeight: FontWeight.w800,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: AppDesign.spacing8),
-                    Text(
-                      '지도에서 마음에 드는 곳을 눌러\n저장해 보세요.',
-                      style: AppDesign.bodyMedium.copyWith(
-                        color: AppDesign.homeMutedText,
-                        height: 1.5,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: AppDesign.spacing20),
-                    // shadcn_ui 버튼으로 교체 — 탭 가능한 요소임이 더 분명하게 보입니다.
-                    ShadButton(
-                      onPressed: () => AppTabController.open(context, '/map'),
-                      leading: Icon(Icons.add_location_alt, size: 16.sp),
-                      child: Text(
-                        '지도 열기',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14.sp,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPremiumMarkerCard(MarkerModel marker, {required bool visible}) {
+  Widget _buildMarkerCard(MarkerModel marker, {required bool visible}) {
     final query = marker.title.isEmpty
         ? marker.address
         : '${marker.title} ${marker.address}';
@@ -850,70 +852,71 @@ class _RecentMarkersSectionState extends State<RecentMarkersSection> {
     return SizedBox(
         width:
             (MediaQuery.sizeOf(context).width * .42).clamp(140, 200).toDouble(),
-        child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: Material(
-                child: InkWell(
-                    onTap: () => _navigateToMarkerDetail(marker),
-                    child: Stack(fit: StackFit.expand, children: [
-                      AppPhotoHero(
-                          tag: 'home-place-${marker.id}',
-                          child: AddressPhotoPreview(
-                              key: ValueKey('recent-photo-${marker.id}'),
-                              keyword: marker.keyword.trim().isEmpty
-                                  ? '기타'
-                                  : marker.keyword.trim(),
-                              enabled: visible &&
-                                  (marker.id == _firstPhotoId ||
-                                      _firstPhotoReady),
-                              onReady: marker.id == _firstPhotoId
-                                  ? () {
-                                      if (_firstPhotoId == marker.id) {
-                                        _releasePhotos();
-                                      }
-                                    }
-                                  : null,
-                              address: marker.address,
-                              title: marker.title,
-                              size: 180)),
-                      const IgnorePointer(
-                          child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [
-                            Colors.transparent,
-                            Colors.transparent,
-                            Colors.black87
-                          ])))),
-                      Positioned(
-                          left: 10,
-                          right: 10,
-                          bottom: 10,
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(marker.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold)),
-                                const SizedBox(height: 4),
-                                PlaceStarRating(
-                                    rating: rating,
-                                    starSize: 14,
-                                    textStyle: AppDesign.caption
-                                        .copyWith(color: Colors.white)),
-                                const SizedBox(height: 4),
-                                Text(marker.address,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        color: Colors.white, fontSize: 13))
-                              ]))
-                    ])))));
+        child: PressScale(
+            child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: Material(
+                    child: InkWell(
+                        onTap: () => _navigateToMarkerDetail(marker),
+                        child: Stack(fit: StackFit.expand, children: [
+                          AppPhotoHero(
+                              tag: 'home-place-${marker.id}',
+                              child: AddressPhotoPreview(
+                                  key: ValueKey('recent-photo-${marker.id}'),
+                                  keyword: marker.keyword.trim().isEmpty
+                                      ? '기타'
+                                      : marker.keyword.trim(),
+                                  enabled: visible &&
+                                      (marker.id == _firstPhotoId ||
+                                          _firstPhotoReady),
+                                  onReady: marker.id == _firstPhotoId
+                                      ? () {
+                                          if (_firstPhotoId == marker.id) {
+                                            _releasePhotos();
+                                          }
+                                        }
+                                      : null,
+                                  address: marker.address,
+                                  title: marker.title,
+                                  size: 180)),
+                          const IgnorePointer(
+                              child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                Colors.transparent,
+                                Colors.transparent,
+                                Colors.black87
+                              ])))),
+                          Positioned(
+                              left: 10,
+                              right: 10,
+                              bottom: 10,
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(marker.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold)),
+                                    const SizedBox(height: 4),
+                                    PlaceStarRating(
+                                        rating: rating,
+                                        starSize: 14,
+                                        textStyle: AppDesign.caption
+                                            .copyWith(color: Colors.white)),
+                                    const SizedBox(height: 4),
+                                    Text(marker.address,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            color: Colors.white, fontSize: 13))
+                                  ]))
+                        ]))))));
   }
 
   void _navigateToMarkerDetail(MarkerModel markerModel) {
@@ -932,7 +935,7 @@ class _RecentMarkersSectionState extends State<RecentMarkersSection> {
 }
 
 // ================================
-// 프리미엄 공유 링크 섹션 (항상 표시)
+// 공유한 링크 섹션 (항상 표시)
 // ================================
 class SharedLinksSection extends StatefulWidget {
   final List<SharedLinkModel> sharedLinks;
@@ -1026,10 +1029,7 @@ class _SharedLinksSectionState extends State<SharedLinksSection> {
     if (_previewErrorNotified || !mounted) return;
     _previewErrorNotified = true;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('일부 링크의 미리보기를 불러오지 못했어요'),
-        duration: Duration(seconds: 2),
-      ),
+      appSnackBar('일부 링크의 미리보기를 불러오지 못했어요'),
     );
   }
 
@@ -1039,7 +1039,7 @@ class _SharedLinksSectionState extends State<SharedLinksSection> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionHeader(),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         context.watch<HomeDashboardViewModel>().loadingSharedLinks &&
                 _sourceLinks.isEmpty
             ? const HomePhotoSkeletons()
@@ -1047,7 +1047,15 @@ class _SharedLinksSectionState extends State<SharedLinksSection> {
                 ? context.watch<HomeDashboardViewModel>().sharedLinksError !=
                         null
                     ? const SizedBox.shrink()
-                    : _buildEmptyLinksState()
+                    : _HomeEmptyCard(
+                        icon: Icons.share_outlined,
+                        title: '공유한 링크가 없어요',
+                        message: '인스타그램이나 블로그 글을 공유하면\n장소를 찾아 정리해 드려요.',
+                        actionIcon: Icons.add_link,
+                        actionLabel: '링크 추가하기',
+                        onAction: () =>
+                            Navigator.pushNamed(context, '/shared_link'),
+                      )
                 : _buildLinksList(),
         const SizedBox(height: 20),
       ],
@@ -1056,7 +1064,7 @@ class _SharedLinksSectionState extends State<SharedLinksSection> {
 
   Widget _buildSectionHeader() {
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 20.w),
+      padding: const EdgeInsets.symmetric(horizontal: TN.pageMargin),
       child: SectionHeader(
         title: '공유한 링크',
         icon: Icons.share,
@@ -1074,183 +1082,33 @@ class _SharedLinksSectionState extends State<SharedLinksSection> {
     }
   }
 
-  Widget _buildEmptyLinksState() {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 20.w),
-      child: Container(
-        height: 252.h,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              AppDesign.homeSurface,
-              AppDesign.homeBackgroundTop,
-            ],
-          ),
-          borderRadius: BorderRadius.circular(AppDesign.radiusXL),
-          boxShadow: AppDesign.elevatedShadow,
-          border: Border.all(
-            color: AppDesign.homeSurfaceBorder,
-            width: 2,
-          ),
-        ),
-        child: Stack(
-          children: [
-            // 백그라운드 패턴
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppDesign.radiusXL),
-                  gradient: RadialGradient(
-                    center: Alignment.bottomLeft,
-                    radius: 1.8,
-                    colors: [
-                      AppDesign.homeMutedSurface,
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            // 장식적 요소들
-            Positioned(
-              top: 16.h,
-              left: 16.w,
-              child: Container(
-                width: 50.w,
-                height: 50.w,
-                decoration: BoxDecoration(
-                  color: AppDesign.homeMutedSurface,
-                  borderRadius: BorderRadius.circular(AppDesign.radiusMedium),
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: 16.h,
-              right: 16.w,
-              child: Container(
-                width: 70.w,
-                height: 70.w,
-                decoration: BoxDecoration(
-                  color: AppDesign.homeMutedSurface,
-                  borderRadius: BorderRadius.circular(AppDesign.radiusLarge),
-                ),
-              ),
-            ),
-            Positioned(
-              top: 60.h,
-              right: 30.w,
-              child: Container(
-                width: 30.w,
-                height: 30.w,
-                decoration: BoxDecoration(
-                  color: AppDesign.homeMutedSurface,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-            // 메인 콘텐츠 - 중앙 정렬
-            Center(
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: AppDesign.spacing24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 80.w,
-                      height: 80.w,
-                      decoration: BoxDecoration(
-                        color: AppDesign.homeActionSurface,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppDesign.sunsetGradientStart
-                                .withValues(alpha: 0.4),
-                            blurRadius: 24,
-                            offset: const Offset(0, 8),
-                            spreadRadius: -4,
-                          ),
-                          BoxShadow(
-                            color: AppDesign.sunsetGradientEnd
-                                .withValues(alpha: 0.3),
-                            blurRadius: 16,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        Icons.share_outlined,
-                        color: AppDesign.homeTagForeground,
-                        size: 36.sp,
-                      ),
-                    ),
-                    const SizedBox(height: AppDesign.spacing16),
-                    Text(
-                      '공유한 링크가 없어요',
-                      style: AppDesign.headingSmall.copyWith(
-                        color: AppDesign.homeForeground,
-                        fontWeight: FontWeight.w800,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: AppDesign.spacing8),
-                    Text(
-                      '인스타그램이나 블로그 글을 공유하면\n장소를 찾아 정리해 드려요.',
-                      style: AppDesign.bodyMedium.copyWith(
-                        color: AppDesign.homeMutedText,
-                        height: 1.5,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: AppDesign.spacing20),
-                    // shadcn_ui 버튼으로 교체 — 탭 가능한 요소임이 더 분명하게 보입니다.
-                    ShadButton(
-                      onPressed: () =>
-                          Navigator.pushNamed(context, '/shared_link'),
-                      leading: Icon(Icons.add_link, size: 16.sp),
-                      child: Text(
-                        '링크 추가하기',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14.sp,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildLinksList() {
     final links = _sourceLinks.take(2).toList();
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(horizontal: TN.pageMargin),
       child: Material(
-        color: Colors.white,
+        color: TN.surface,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: const BorderSide(color: AppDesign.homeSurfaceBorder)),
+            borderRadius: BorderRadius.circular(TN.radiusLg),
+            side: TN.hairline),
         child: Column(children: [
           for (var i = 0; i < links.length; i++) ...[
             if (i > 0)
-              const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: Divider(height: 1, color: AppDesign.borderColor)),
-            _buildPremiumLinkCard(links[i]),
+              const Divider(
+                  height: 1,
+                  indent: TN.cardPadding,
+                  endIndent: TN.cardPadding,
+                  color: TN.surfaceContainerLow,
+                  thickness: 1),
+            _buildLinkRow(links[i]),
           ],
         ]),
       ),
     );
   }
 
-  Widget _buildPremiumLinkCard(SharedLinkModel link) {
+  Widget _buildLinkRow(SharedLinkModel link) {
     final preview =
         context.watch<HomeDashboardViewModel>().previewFor(link.url);
     final count = widget.sharedLinks
@@ -1258,43 +1116,43 @@ class _SharedLinksSectionState extends State<SharedLinksSection> {
             item.url == link.url &&
             (item.placeAddress?.trim().isNotEmpty ?? false))
         .length;
-    return InkWell(
-      onTap: () => _navigateToLinkDetail(link),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(children: [
-          SizedBox(width: 52, height: 52, child: _buildLinkImage(preview)),
-          const SizedBox(width: 12),
-          Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Text(preview?.title ?? link.placeTitle ?? link.url,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 4),
-                Text('${link.platform} · 장소 $count개',
-                    style: AppDesign.bodySmall.copyWith(fontSize: 13)),
-              ])),
-          const SizedBox(width: 8),
-          const Icon(Icons.chevron_right,
-              size: 20, color: AppDesign.secondaryText),
-        ]),
-      ),
-    );
+    return InkPressScale(
+        builder: (context, onHighlight) => InkWell(
+              onHighlightChanged: onHighlight,
+              onTap: () => _navigateToLinkDetail(link),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(children: [
+                  SizedBox(
+                      width: 52, height: 52, child: _buildLinkImage(preview)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                        Text(preview?.title ?? link.placeTitle ?? link.url,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TN.titleMd.copyWith(fontSize: 14)),
+                        const SizedBox(height: 3),
+                        Text('${link.platform} · 장소 $count개', style: TN.bodySm),
+                      ])),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.chevron_right_rounded,
+                      size: 20, color: TN.outline),
+                ]),
+              ),
+            ));
   }
 
   Widget _buildLinkImage(LinkPreviewData? previewData) {
     final url = previewData?.image;
-    final fallback = const ColoredBox(
-        color: Color(0xfff1f2f4),
+    const fallback = ColoredBox(
+        color: TN.surfaceContainerLow,
         child: Center(
-            child: Icon(Icons.image_outlined,
-                size: 32, color: Color(0xffaaaab3))));
+            child: Icon(Icons.image_outlined, size: 24, color: TN.outline)));
     return ClipRRect(
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(TN.radiusMd),
         child: SizedBox(
             height: 100,
             width: double.infinity,
@@ -1316,155 +1174,4 @@ class _SharedLinksSectionState extends State<SharedLinksSection> {
       arguments: link,
     );
   }
-}
-
-// ================================
-// 고급 기능 카드 컴포넌트
-// ================================
-class FeatureCard extends StatefulWidget {
-  final Widget child;
-  final EdgeInsetsGeometry padding;
-  final Color? color;
-  final Gradient? gradient;
-  final BorderRadiusGeometry borderRadius;
-  final VoidCallback? onTap;
-
-  const FeatureCard({
-    required this.child,
-    this.padding = const EdgeInsets.all(20),
-    this.color,
-    this.gradient,
-    this.borderRadius = const BorderRadius.all(Radius.circular(20)),
-    this.onTap,
-    super.key,
-  });
-
-  @override
-  State<FeatureCard> createState() => _FeatureCardState();
-}
-
-class _FeatureCardState extends State<FeatureCard>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _animationController;
-  late Animation<double> _scaleAnimation;
-  late Animation<double> _shadowAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _initializeAnimations();
-  }
-
-  void _initializeAnimations() {
-    _animationController = AnimationController(
-      duration: const Duration(milliseconds: 200),
-      vsync: this,
-    );
-
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.98).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeOut),
-    );
-
-    _shadowAnimation = Tween<double>(begin: 1.0, end: 0.5).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _animationController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: widget.onTap != null ? _handleTapDown : null,
-      onTapUp: widget.onTap != null ? _handleTapUp : null,
-      onTapCancel: widget.onTap != null ? _handleTapCancel : null,
-      child: AnimatedBuilder(
-        animation: _animationController,
-        builder: (context, child) {
-          return Transform.scale(
-            scale: _scaleAnimation.value,
-            child: Container(
-              padding: widget.padding,
-              decoration: BoxDecoration(
-                color: widget.gradient == null
-                    ? (widget.color ?? AppDesign.cardBg)
-                    : null,
-                gradient: widget.gradient,
-                borderRadius: widget.borderRadius,
-                boxShadow: AppDesign.softShadow.map((shadow) {
-                  return shadow.copyWith(
-                    blurRadius: shadow.blurRadius * _shadowAnimation.value,
-                    color: shadow.color.withValues(
-                      alpha: shadow.color.a * _shadowAnimation.value,
-                    ),
-                  );
-                }).toList(),
-              ),
-              child: widget.child,
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _handleTapDown(TapDownDetails details) {
-    _animationController.forward();
-  }
-
-  void _handleTapUp(TapUpDetails details) {
-    _animationController.reverse();
-    widget.onTap?.call();
-  }
-
-  void _handleTapCancel() {
-    _animationController.reverse();
-  }
-}
-
-class _HomeScheduleSurface extends StatelessWidget {
-  const _HomeScheduleSurface({required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        constraints: const BoxConstraints(minHeight: 96),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: const Color(0xFFE8E8EB)),
-          boxShadow: const [
-            BoxShadow(
-                color: Color(0x18000000), blurRadius: 18, offset: Offset(0, 8))
-          ],
-        ),
-        child: child,
-      );
-}
-
-class _HomeHeroBackground extends StatelessWidget {
-  const _HomeHeroBackground({required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Stack(
-        children: [
-          const Positioned.fill(
-            child: DecoratedBox(
-                decoration: BoxDecoration(
-              borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
-              gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFF303032), Color(0xFF444446)]),
-            )),
-          ),
-          child,
-        ],
-      );
 }
