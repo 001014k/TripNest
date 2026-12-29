@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../services/auth/auth_error_message.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/auth/auth_service.dart';
 
 class ForgotPasswordViewModel extends ChangeNotifier {
+  ForgotPasswordViewModel({AuthService? authService})
+      : _authService = authService;
+  final AuthService? _authService;
   bool _disposed = false;
 
   @override
@@ -22,7 +25,7 @@ class ForgotPasswordViewModel extends ChangeNotifier {
     if (!_disposed) notifyListeners();
 
     try {
-      await Supabase.instance.client.auth.resetPasswordForEmail(email.trim());
+      await (_authService ?? AuthService()).requestPasswordReset(email.trim());
       return null; // 성공 시 null 반환
     } catch (e) {
       return authErrorMessage(e);
