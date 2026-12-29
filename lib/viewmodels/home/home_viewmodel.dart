@@ -1,7 +1,8 @@
 import '../../services/places/place_lookup_repository.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
+import '../../services/infrastructure/user_changes_service.dart';
 import '../../models/markers/marker_model.dart';
 import '../../models/shared_links/link_preview_data.dart';
 import '../../models/shared_links/shared_link_model.dart'; // SharedLinkModel 임포트
@@ -17,7 +18,7 @@ class HomeDashboardViewModel extends ChangeNotifier {
       : _markerLoader =
             markerLoader ?? (() => MarkerService().getRecentMarkers(limit: 5)),
         _ratingLoader = ratingLoader,
-        _owner = owner ?? (() => Supabase.instance.client.auth.currentUser?.id);
+        _owner = owner ?? (() => UserChangesService().currentUserId);
   final Future<List<Map<String, dynamic>>> Function() _markerLoader;
   final Future<double?> Function(String)? _ratingLoader;
   final String? Function() _owner;
@@ -72,36 +73,17 @@ class HomeDashboardViewModel extends ChangeNotifier {
   String? _realtimeUserId;
 
   void subscribeToChanges() {
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user == null || _realtimeUserId == user.id) return;
+    final changes = UserChangesService();
+    final userId = changes.currentUserId;
+    if (userId == null || _realtimeUserId == userId) return;
 
     _realtimeChannel?.unsubscribe();
-    _realtimeUserId = user.id;
-    _realtimeChannel = Supabase.instance.client
-        .channel('home-dashboard-${user.id}')
-        .onPostgresChanges(
-          event: PostgresChangeEvent.all,
-          schema: 'public',
-          table: 'shared_links',
-          filter: PostgresChangeFilter(
-            type: PostgresChangeFilterType.eq,
-            column: 'user_id',
-            value: user.id,
-          ),
-          callback: (_) => loadSharedLinks(),
-        )
-        .onPostgresChanges(
-          event: PostgresChangeEvent.all,
-          schema: 'public',
-          table: 'user_markers',
-          filter: PostgresChangeFilter(
-            type: PostgresChangeFilterType.eq,
-            column: 'user_id',
-            value: user.id,
-          ),
-          callback: (_) => loadRecentMarkers(),
-        )
-        .subscribe();
+    _realtimeUserId = userId;
+    // 내 공유 링크나 저장 장소가 바뀌면 홈 섹션을 다시 불러옵니다.
+    _realtimeChannel = changes.watch('home-dashboard-$userId', userId, {
+      'shared_links': loadSharedLinks,
+      'user_markers': loadRecentMarkers,
+    });
   }
 
   // Public Getter 추가
