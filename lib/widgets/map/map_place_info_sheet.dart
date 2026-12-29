@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../../design/app_design.dart';
 import '../common/app_overlays.dart';
 
-/// Explains map markers and controls across two pages.
+/// 지도 마커와 조작 버튼을 두 페이지에 나눠 설명합니다.
 class MapPlaceInfoSheet extends StatefulWidget {
   const MapPlaceInfoSheet({super.key});
 
@@ -88,7 +88,8 @@ class _MapPlaceInfoSheetState extends State<MapPlaceInfoSheet> {
                   _ButtonExplanation(
                       icon: Icons.search,
                       title: '장소 검색',
-                      description: '장소 이름이나 주소를 입력하고 검색 버튼 또는 키보드의 검색을 눌러 보세요.'),
+                      description:
+                          '장소 이름이나 주소를 입력하고 검색 버튼 또는 키보드의 검색을 눌러 보세요.'),
                   _ButtonExplanation(
                       icon: Icons.edit_location_alt_outlined,
                       title: '장소 관리',
@@ -106,7 +107,7 @@ class _MapPlaceInfoSheetState extends State<MapPlaceInfoSheet> {
                       icon: Icons.format_list_bulleted_rounded,
                       title: '여행 리스트',
                       description:
-                          '리스트를 선택해 담긴 장소를 지도에서 확인해요. 방문 순서를 바꿔 번호 마커로 볼 수도 있어요. 자동차 길찾기를 시작하는 기능은 아니에요.'),
+                          '리스트를 선택해 담긴 장소를 지도에서 확인해요. 방문 순서를 바꿔 번호 핀으로 볼 수도 있어요. 자동차 길찾기를 시작하는 기능은 아니에요.'),
                   _ButtonExplanation(
                       icon: Icons.my_location_rounded,
                       title: '현재 위치',
@@ -118,7 +119,7 @@ class _MapPlaceInfoSheetState extends State<MapPlaceInfoSheet> {
                     marker: _LegendMarker.saved,
                     title: '내가 저장한 장소',
                     description:
-                        '작은 북마크 배지는 내가 저장한 장소라는 뜻이에요. 마커 바탕이 흰색이어도 저장된 장소일 수 있어요.',
+                        '작은 북마크 배지는 내가 저장한 장소라는 뜻이에요. 핀 바탕이 흰색이어도 저장한 장소일 수 있어요.',
                   ),
                   const _PlaceExplanation(
                     marker: _LegendMarker.search,
@@ -135,7 +136,7 @@ class _MapPlaceInfoSheetState extends State<MapPlaceInfoSheet> {
                   const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                       child: Text(
-                          '저장·공유 배지 예시는 카페 마커 기준이에요. 다른 키워드의 마커에도 같은 배지가 붙어요.',
+                          '저장·공유 배지 예시는 카페 핀 기준이에요. 다른 키워드의 핀에도 같은 배지가 붙어요.',
                           style: AppDesign.bodySmall)),
                 ],
         ),
@@ -176,7 +177,7 @@ class _PlaceExplanation extends StatelessWidget {
 
 enum _LegendMarker { saved, search, shared, savedShared }
 
-/// Uses the same PNG renderer as GoogleMap, rather than approximating its pins.
+/// 핀 모양을 비슷하게 흉내 내지 않고, GoogleMap과 같은 PNG 렌더러로 그립니다.
 class _MarkerPreview extends StatefulWidget {
   const _MarkerPreview({required this.marker});
   final _LegendMarker marker;
