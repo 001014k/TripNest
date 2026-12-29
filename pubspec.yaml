@@ -28,15 +28,16 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
+  flutter_cache_manager: 3.4.3
   flutter:
     sdk: flutter
-  flutter_keyboard_visibility: ^6.0.0
-  flutter_typeahead: ^5.2.0
-  table_calendar: ^3.0.9
+  flutter_localizations:
+    sdk: flutter
   provider: ^6.1.5
-  geocoding: ^4.0.0
-  google_maps_flutter: ^2.12.3
-  google_maps_flutter_web: ^0.5.10
+  geocoding: ^5.0.0
+  google_maps_flutter: ^2.16.0
+  google_maps_flutter_ios_sdk10: ^2.18.5
+  google_maps_flutter_web: ^0.6.2
   google_maps_cluster_manager:
     git:
       url: https://github.com/MacDeveloper1/google_maps_cluster_manager.git
@@ -45,30 +46,42 @@ dependencies:
   url_launcher_ios: ^6.2.3
   receive_sharing_intent: ^1.8.1
   html: ^0.15.0
-  share_plus: ^12.0.0
-  flutter_link_previewer: ^4.1.1
-  flutter_slidable: ^4.0.0
+  share_plus: ^13.3.0
   http: ^1.4.0
   uuid: ^4.5.1
-  location: ^8.0.1
+  location: ^10.0.2
   geolocator: ^14.0.2
   path: ^1.8.0
   image: ^4.5.4
   image_picker: ^1.2.0
-  supabase_flutter: ^2.9.1
-  flutter_svg: ^2.2.1
+  supabase_flutter: ^2.12.2
   google_sign_in: ^7.2.0
   shared_preferences: ^2.0.6
-  sqflite: ^2.0.0+4
+  sqflite: ^2.4.2
   path_provider: ^2.0.11
   connectivity_plus: ^7.0.0
-  kakao_flutter_sdk_user: ^1.5.1 # 최신 버전 확인 필요
-  app_links: ^6.4.0
+  kakao_flutter_sdk_user: ^2.0.1 # 최신 버전 확인 필요
+  app_links: ^7.0.0
   cupertino_icons: ^1.0.6
   change_app_package_name: ^1.3.0
-  iconly: ^1.0.1
-  flutter_zoom_drawer: ^3.2.0
-  cached_network_image: ^3.4.1
+  cached_network_image: ^4.0.0
+  google_generative_ai: ^0.4.7
+  hive: 2.2.3
+  hive_flutter : 1.1.0
+  hive_ce_generator : ^1.11.3
+  build_runner: ^2.16.0
+  collection: 1.19.1
+  intl: ^0.20.3
+  firebase_core: ^4.14.0
+  firebase_messaging: ^16.6.0
+  google_fonts: ^8.1.0
+
+  #디자인 관련 패키지
+  shadcn_ui: ^0.56.1
+  flex_color_scheme: ^8.4.0
+  shimmer: ^4.0.0
+  flutter_screenutil: ^5.9.3
+  flutter_secure_storage: ^11.2.0
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -101,6 +114,17 @@ flutter:
   # the material Icons class.
   uses-material-design: true
   assets:
+    - assets/images/google_maps_attribution.png
+    - assets/images/trip_history_header.png
+    - assets/images/home_travel_decoration.png
+    - assets/images/home_sea_horizon.png
+    - assets/images/login_seoul.png
+    - assets/images/onboarding_reference.png
+    - assets/images/route_guide_reference.png
+    - assets/images/collaboration_guide_reference.png
+    - assets/images/nearby_guide_reference.png
+    - assets/images/unsaved_guide_reference.png
+    - assets/images/story_save_guide_reference.png
     - assets/kmj.png
     - assets/cad.png
     - assets/cafe_marker.png
