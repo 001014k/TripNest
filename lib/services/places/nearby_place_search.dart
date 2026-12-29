@@ -11,7 +11,7 @@ class NearbySearchException implements Exception {
   String toString() => message;
 }
 
-/// The preset's coordinates are authoritative; the model never guesses a center.
+/// 프리셋의 좌표를 그대로 기준으로 씁니다. 모델이 중심 좌표를 추측하지 않아요.
 class NearbySearchRequest {
   const NearbySearchRequest(
       this.latitude, this.longitude, this.radius, this.categories);
