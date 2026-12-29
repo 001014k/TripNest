@@ -1,6 +1,7 @@
 import '../../widgets/onboarding/shared_link_guide_button.dart';
 import '../../services/shared_links/shared_link_platform.dart';
 import '../../widgets/common/app_overlays.dart';
+import '../../widgets/common/press_scale.dart';
 import '../../widgets/common/reference_design.dart';
 import '../../widgets/navigation/tripnest_navigation.dart';
 import 'dart:async';
@@ -12,6 +13,7 @@ import '../../models/shared_links/link_preview_data.dart';
 import '../../models/shared_links/shared_link_model.dart';
 import '../../viewmodels/shared_links/shared_link_viewmodel.dart';
 import '../../design/app_design.dart';
+import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class SharedLinkView extends StatefulWidget {
   const SharedLinkView(
@@ -46,30 +48,32 @@ class _SharedLinkViewState extends State<SharedLinkView>
       _initializeSharing();
       _viewModel.subscribeToChanges();
       unawaited(_viewModel.loadSharedLinks());
-      final pendingLink = _viewModel.consumePendingSharedLink();
-
-      if (pendingLink != null) {
-        unawaited(
-          _processSharedUrl(
-            pendingLink.url,
-            sharedText: pendingLink.sharedText,
-          ),
-        );
+      if (_viewModel.hasPendingSharedUrl) {
+        unawaited(_processPendingLinks());
       } else if (widget.openAddLink) {
         unawaited(_addLink());
       }
     });
   }
 
+  /// 대기 중인 공유 링크를 차례로 처리합니다. 상세 화면은 마지막 링크만 엽니다.
+  Future<void> _processPendingLinks() async {
+    while (mounted && !_isProcessingSharedLink) {
+      final link = _viewModel.consumePendingSharedLink();
+      if (link == null) return;
+      await _processSharedUrl(
+        link.url,
+        sharedText: link.sharedText,
+        openDetail: !_viewModel.hasPendingSharedUrl,
+      );
+    }
+  }
+
   void _initializeAnimations() {
-    _fadeAnimationController = AnimationController(
-      duration: const Duration(milliseconds: 800),
-      vsync: this,
-    );
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _fadeAnimationController, curve: Curves.easeOut),
-    );
-    _fadeAnimationController.forward();
+    // 화면 전환이 이미 움직임을 맡으므로 내용은 바로 보여 줍니다.
+    // (0.8초 페이드는 누른 뒤 내용이 늦게 보이는 지연이었습니다.)
+    _fadeAnimationController = AnimationController(vsync: this, value: 1);
+    _fadeAnimation = _fadeAnimationController;
   }
 
   void _initializeSharing() {
@@ -143,6 +147,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
   Future<void> _processSharedUrl(
     String url, {
     String? sharedText,
+    bool openDetail = true,
   }) async {
     if (!mounted || _isProcessingSharedLink) return;
 
@@ -240,6 +245,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
         }
       }
     }
+    if (!openDetail) return;
     if (mounted && failure == null && savedLink != null) {
       unawaited(Navigator.pushNamed(
         context,
@@ -247,9 +253,8 @@ class _SharedLinkViewState extends State<SharedLinkView>
         arguments: savedLink,
       ));
     } else if (mounted && failure == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('링크 저장 처리는 완료했지만 상세 정보를 불러오지 못했어요. 목록을 새로고침해 주세요.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+          appSnackBar('링크 저장 처리는 완료했지만 상세 정보를 불러오지 못했어요. 목록을 새로고침해 주세요.'));
     }
   }
 
@@ -405,7 +410,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
         !['http', 'https'].contains(uri.scheme) ||
         uri.host.isEmpty) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('올바른 링크를 입력해 주세요.')));
+          .showSnackBar(appSnackBar('올바른 링크를 입력해 주세요.'));
       return;
     }
     await _processSharedUrl(url);
@@ -657,9 +662,7 @@ class _InstagramPlaceSelectionPageState
 
     if (selectedPlaces.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('최소 하나의 장소를 선택해 주세요.'),
-        ),
+        appSnackBar('최소 하나의 장소를 선택해 주세요.'),
       );
       return;
     }
@@ -762,16 +765,23 @@ class _SharedLinkHeader extends StatelessWidget {
   const _SharedLinkHeader();
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          TripNestHeader(onBack: () => tripNestBack(context)),
-          const SizedBox(height: 20),
-          const Text('공유 링크', style: AppDesign.headingLarge),
-          const SizedBox(height: 6),
-          const Text('저장한 링크에서 장소를 확인해 보세요.', style: AppDesign.bodySmall),
-        ]),
-      );
+  Widget build(BuildContext context) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        // 뒤로가기 위치는 다른 하위 화면과 같은 왼쪽 8에 둡니다.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
+          child: TripNestHeader(onBack: () => tripNestBack(context)),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, 20),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('공유 링크', style: AppDesign.headingLarge),
+            SizedBox(height: 6),
+            Text('저장한 링크에서 장소를 확인해 보세요.', style: AppDesign.bodySmall),
+          ]),
+        ),
+      ]);
 }
 
 // 통계 카드 위젯
@@ -903,93 +913,103 @@ class _PremiumLinkCardState extends State<_PremiumLinkCard> {
     final platformColor =
         platformColors[widget.link.platform] ?? AppDesign.travelPurple;
 
-    return Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: AppDesign.borderColor)),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => Navigator.pushNamed(context, '/shared_link_detail',
-            arguments: widget.link),
-        child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: SizedBox(
-                      width: 84,
-                      height: 94,
-                      child: _previewData?.image != null
-                          ? Image.network(_previewData!.image!,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) =>
-                                  _buildImagePlaceholder(platformColor))
-                          : _buildImagePlaceholder(platformColor))),
-              const SizedBox(width: 12),
-              Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                    ReferencePlatform(platform: widget.link.platform),
-                    const SizedBox(height: 5),
-                    Text(
-                        _previewData?.title ??
-                            widget.link.placeTitle ??
-                            widget.link.url,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppDesign.bodyMedium
-                            .copyWith(fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 6),
-                    Text(widget.link.url,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppDesign.caption),
-                    const SizedBox(height: 8),
-                    Text(_savedAge(widget.link.createdAt),
-                        style: AppDesign.caption),
-                    const SizedBox(height: 10),
-                    Builder(builder: (context) {
-                      final places = context
-                          .watch<SharedLinkViewModel>()
-                          .sharedLinks
-                          .where((item) =>
-                              item.url == widget.link.url &&
-                              (item.placeAddress?.isNotEmpty ?? false))
-                          .toList();
-                      return Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 4,
-                          runSpacing: 5,
-                          children: [
-                            for (final place in places.take(3))
-                              ReferencePhoto(
-                                  title: place.placeTitle ?? '',
-                                  address: place.placeAddress!,
-                                  width: 30,
-                                  height: 30),
-                            Text('장소 ${places.length}개 추출됨  ›',
-                                style: const TextStyle(
-                                    fontSize: 10,
-                                    color: AppDesign.secondaryText)),
-                          ]);
-                    }),
-                  ])),
-              SizedBox(
-                  width: 24,
-                  child: PopupMenuButton<String>(
-                      padding: EdgeInsets.zero,
-                      icon: const Icon(Icons.more_vert,
-                          size: 20, color: AppDesign.secondaryText),
-                      onSelected: (_) => widget.onDelete(),
-                      itemBuilder: (_) => [
-                            const PopupMenuItem(
-                                value: 'delete', child: Text('링크 삭제'))
-                          ])),
-            ])),
-      ),
-    );
+    return InkPressScale(
+        builder: (context, onHighlight) => Material(
+              color: Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  side: const BorderSide(color: AppDesign.borderColor)),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onHighlightChanged: onHighlight,
+                onTap: () => Navigator.pushNamed(context, '/shared_link_detail',
+                    arguments: widget.link),
+                child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: SizedBox(
+                                  width: 84,
+                                  height: 94,
+                                  child: _previewData?.image != null
+                                      ? Image.network(_previewData!.image!,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) =>
+                                              _buildImagePlaceholder(
+                                                  platformColor))
+                                      : _buildImagePlaceholder(platformColor))),
+                          const SizedBox(width: 12),
+                          Expanded(
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                ReferencePlatform(
+                                    platform: widget.link.platform),
+                                const SizedBox(height: 5),
+                                Text(
+                                    _previewData?.title ??
+                                        widget.link.placeTitle ??
+                                        widget.link.url,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppDesign.bodyMedium
+                                        .copyWith(fontWeight: FontWeight.w700)),
+                                const SizedBox(height: 6),
+                                Text(widget.link.url,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppDesign.caption),
+                                const SizedBox(height: 8),
+                                Text(_savedAge(widget.link.createdAt),
+                                    style: AppDesign.caption),
+                                const SizedBox(height: 10),
+                                Builder(builder: (context) {
+                                  final places = context
+                                      .watch<SharedLinkViewModel>()
+                                      .sharedLinks
+                                      .where((item) =>
+                                          item.url == widget.link.url &&
+                                          (item.placeAddress?.isNotEmpty ??
+                                              false))
+                                      .toList();
+                                  return Wrap(
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      spacing: 4,
+                                      runSpacing: 5,
+                                      children: [
+                                        for (final place in places.take(3))
+                                          ReferencePhoto(
+                                              title: place.placeTitle ?? '',
+                                              address: place.placeAddress!,
+                                              width: 30,
+                                              height: 30),
+                                        Text('장소 ${places.length}개 추출됨  ›',
+                                            style: const TextStyle(
+                                                fontSize: 10,
+                                                color:
+                                                    AppDesign.secondaryText)),
+                                      ]);
+                                }),
+                              ])),
+                          SizedBox(
+                              width: 24,
+                              child: PopupMenuButton<String>(
+                                  padding: EdgeInsets.zero,
+                                  icon: const Icon(Icons.more_vert,
+                                      size: 20, color: AppDesign.secondaryText),
+                                  onSelected: (_) => widget.onDelete(),
+                                  itemBuilder: (_) => [
+                                        const PopupMenuItem(
+                                            value: 'delete',
+                                            child: Text('링크 삭제'))
+                                      ])),
+                        ])),
+              ),
+            ));
   }
 
   Widget _buildLoadingCard() {
