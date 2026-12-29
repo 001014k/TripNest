@@ -1,17 +1,30 @@
-import '../../services/notifications/notification_service.dart';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthState, RealtimeChannel;
 import 'dart:async';
+import '../../services/friends/friend_service.dart';
 
+/// 친구 요청·수락·거절·삭제의 결과입니다.
+/// 화면은 성공 여부를 [ok]로 판단하고, [message]는 사용자에게 보여 주기만 합니다.
+/// 안내 문구를 바꿔도 화면 동작이 깨지지 않도록 문구와 성공 여부를 분리했습니다.
+class FriendActionResult {
+  const FriendActionResult.success(this.message) : ok = true;
+  const FriendActionResult.failure(this.message) : ok = false;
+  final bool ok;
+  final String message;
+}
+
+/// 친구 요청 배지·접속 상태·친구 관리를 앱 전체에서 함께 씁니다.
+/// DB 조회와 실시간 구독은 [FriendService]가 맡고, 여기서는 상태와 안내 문구만 다룹니다.
 class FriendManagementViewModel extends ChangeNotifier
     with WidgetsBindingObserver {
-  final supabase = Supabase.instance.client;
-  FriendManagementViewModel() {
+  FriendManagementViewModel({FriendService? service})
+      : _service = service ?? FriendService() {
     WidgetsBinding.instance.addObserver(this);
     _watchRequests();
-    _authSubscription =
-        supabase.auth.onAuthStateChange.listen((_) => _watchRequests());
+    _authSubscription = _service.authChanges.listen((_) => _watchRequests());
   }
+  final FriendService _service;
 
   bool _realtimeReady = false;
   bool _requestInFlight = false;
@@ -31,7 +44,7 @@ class FriendManagementViewModel extends ChangeNotifier
   int _requestRevision = 0;
 
   void _watchRequests() {
-    final userId = supabase.auth.currentUser?.id;
+    final userId = _service.currentUserId;
     if (_requestUserId == userId) return;
     _requestUserId = userId;
     _realtimeReady = false;
@@ -42,20 +55,10 @@ class FriendManagementViewModel extends ChangeNotifier
     pendingRequestCount = 0;
     if (!_disposed) notifyListeners();
     if (userId == null) return;
-    _requestChannel = supabase
-        .channel('friend-request-badge-$userId')
-        .onPostgresChanges(
-            event: PostgresChangeEvent.all,
-            schema: 'public',
-            table: 'friend_requests',
-            filter: PostgresChangeFilter(
-                type: PostgresChangeFilterType.eq,
-                column: 'requested_id',
-                value: userId),
-            callback: (_) => refreshPendingRequestCount())
-        .subscribe((status, [error]) {
+    _requestChannel = _service.watchReceivedRequests(userId,
+        onChange: refreshPendingRequestCount, onStatus: (subscribed) {
       if (_disposed || userId != _requestUserId) return;
-      _realtimeReady = status == RealtimeSubscribeStatus.subscribed;
+      _realtimeReady = subscribed;
     });
     unawaited(refreshPendingRequestCount());
     // 이 테이블에서 실시간 구독을 사용할 수 없는 경우에도 갱신합니다.
@@ -72,11 +75,7 @@ class FriendManagementViewModel extends ChangeNotifier
     _requestInFlight = true;
     final revision = ++_requestRevision;
     try {
-      final count = await supabase
-          .from('friend_requests')
-          .count()
-          .eq('requested_id', userId)
-          .eq('status', 'pending');
+      final count = await _service.countPendingRequests(userId);
       if (_disposed ||
           revision != _requestRevision ||
           userId != _requestUserId) {
@@ -109,34 +108,16 @@ class FriendManagementViewModel extends ChangeNotifier
 
   Set<String> onlineUserIds = {};
   RealtimeChannel? _presenceChannel;
-  String get currentUserId => supabase.auth.currentUser?.id ?? '';
+  String get currentUserId => _service.currentUserId ?? '';
 
   void subscribeToPresence() {
     if (_presenceChannel != null) return;
-
-    _presenceChannel = supabase.channel('online-users');
-
-    // 1. onPresenceSync를 사용하여 상태 변경 감지
-    _presenceChannel!.onPresenceSync((payload) {
-      final states = _presenceChannel!.presenceState();
-      final onlineIds = <String>{};
-
-      // 2. List<RealtimePresenceState>를 순회하며 user_id 추출
-      for (var state in states) {
-        for (var presence in state.presences) {
-          final userId = presence.payload['user_id']?.toString();
-          if (userId != null) onlineIds.add(userId);
-        }
-      }
-
-      onlineUserIds = onlineIds;
-      notifyListeners();
-    }).subscribe((status, [error]) async {
-      if (status == RealtimeSubscribeStatus.subscribed) {
-        // 3. 본인 상태 추적 시작
-        await _presenceChannel!.track({'user_id': currentUserId});
-      }
-    });
+    _presenceChannel = _service.joinPresence(
+        me: () => currentUserId,
+        onChange: (ids) {
+          onlineUserIds = ids;
+          notifyListeners();
+        });
   }
 
   void unsubscribePresence() {
@@ -145,73 +126,33 @@ class FriendManagementViewModel extends ChangeNotifier
   }
 
   // 친구 요청 보내기
-  Future<String> sendFriendRequest(String nickname) async {
-    if (currentUserId.isEmpty) return '로그인이 필요해요.';
+  Future<FriendActionResult> sendFriendRequest(String nickname) async {
+    FriendActionResult fail(String message) =>
+        FriendActionResult.failure(message);
+    if (currentUserId.isEmpty) return fail('로그인이 필요해요.');
     try {
-      final userRes = await supabase
-          .from('profiles')
-          .select('id')
-          .eq('nickname', nickname)
-          .maybeSingle();
-
-      if (userRes == null) {
-        return '사용자를 찾을 수 없어요.';
+      final toUserId = await _service.findUserIdByNickname(nickname);
+      if (toUserId == null) return fail('사용자를 찾을 수 없어요.');
+      if (toUserId == currentUserId) {
+        return fail('나에게는 친구 요청을 보낼 수 없어요.');
       }
-      final toUserId = userRes['id'] as String;
-      if (toUserId == currentUserId) return '나에게는 친구 요청을 보낼 수 없어요.';
-
-      final existingReq = await supabase
-          .from('friend_requests')
-          .select()
-          .or('and(requester_id.eq.$currentUserId,requested_id.eq.$toUserId),and(requester_id.eq.$toUserId,requested_id.eq.$currentUserId)')
-          .maybeSingle();
-
-      final existingFriend = await supabase
-          .from('friends')
-          .select()
-          .or('and(user1_id.eq.$currentUserId,user2_id.eq.$toUserId),and(user1_id.eq.$toUserId,user2_id.eq.$currentUserId)')
-          .maybeSingle();
-
-      if (existingReq != null) {
-        return '이미 친구 요청을 보냈어요.';
-      }
-      if (existingFriend != null) {
-        return '이미 친구예요.';
-      }
-
-      // insert는 List<dynamic> 반환이므로 에러처리는 try/catch로!
-      final request = await supabase
-          .from('friend_requests')
-          .insert({
-            'requester_id': currentUserId,
-            'requested_id': toUserId,
-            'status': 'pending',
-          })
-          .select('id')
-          .single();
-      await NotificationService(supabase: supabase)
-          .notifyFriendRequest(request['id'].toString());
-
-      return '친구 요청을 보냈어요.';
+      final requested =
+          await _service.hasRequestBetween(currentUserId, toUserId);
+      final friends = await _service.areFriends(currentUserId, toUserId);
+      if (requested) return fail('이미 친구 요청을 보냈어요.');
+      if (friends) return fail('이미 친구예요.');
+      await _service.sendRequest(from: currentUserId, to: toUserId);
+      return const FriendActionResult.success('친구 요청을 보냈어요.');
     } catch (e) {
-      debugPrint('오류 발생: $e');
-      return '요청을 처리하지 못했어요. 다시 시도해 주세요.';
+      debugPrint('친구 요청 실패: $e');
+      return fail('요청을 처리하지 못했어요. 다시 시도해 주세요.');
     }
   }
 
-  // 받은 친구 요청 리스트 조회 (requester 정보 포함)
+  // 받은 친구 요청 리스트 조회 (보낸 사람 정보 포함)
   Future<List<Map<String, dynamic>>> getReceivedFriendRequests() async {
-    final currentUserId = this.currentUserId;
-
     try {
-      final res = await supabase
-          .from('friend_requests')
-          .select(
-              'requester_id, status, requester:profiles!friend_requests_requester_id_fkey(id, nickname)')
-          .eq('requested_id', currentUserId)
-          .eq('status', 'pending');
-
-      return List<Map<String, dynamic>>.from(res);
+      return await _service.fetchReceivedRequests(currentUserId);
     } catch (e) {
       debugPrint('오류 발생: $e');
       return [];
@@ -219,80 +160,50 @@ class FriendManagementViewModel extends ChangeNotifier
   }
 
   // 친구 요청 수락
-  Future<String> acceptFriendRequest(String requesterId) async {
-    try {
-      await supabase.rpc('respond_to_friend_request',
-          params: {'p_requester_id': requesterId, 'p_accept': true});
-
-      await refreshPendingRequestCount();
-      return '친구 요청을 수락했어요.';
-    } catch (e) {
-      debugPrint('오류 발생: $e');
-      return '요청을 처리하지 못했어요. 다시 시도해 주세요.';
-    }
-  }
+  Future<FriendActionResult> acceptFriendRequest(String requesterId) =>
+      _respond(requesterId, accept: true);
 
   // 친구 요청 거절
-  Future<String> declineFriendRequest(String requesterId) async {
-    try {
-      await supabase.rpc('respond_to_friend_request',
-          params: {'p_requester_id': requesterId, 'p_accept': false});
+  Future<FriendActionResult> declineFriendRequest(String requesterId) =>
+      _respond(requesterId, accept: false);
 
+  Future<FriendActionResult> _respond(String requesterId,
+      {required bool accept}) async {
+    try {
+      await _service.respondToRequest(requesterId, accept: accept);
       await refreshPendingRequestCount();
-      return '친구 요청을 거절했어요.';
+      return FriendActionResult.success(
+          accept ? '친구 요청을 수락했어요.' : '친구 요청을 거절했어요.');
     } catch (e) {
-      debugPrint('오류 발생: $e');
-      return '요청을 처리하지 못했어요. 다시 시도해 주세요.';
+      debugPrint('친구 요청 응답 실패: $e');
+      return const FriendActionResult.failure('요청을 처리하지 못했어요. 다시 시도해 주세요.');
     }
   }
 
-  // 친구 목록 조회
-  Future<List<Map<String, dynamic>>> getFriendsList() async {
-    final currentUserId = this.currentUserId;
+  // 친구 목록 조회 (접속 상태 포함)
+  Future<List<Map<String, dynamic>>> getFriendsList() async => [
+        for (final friend in await _service.fetchFriends(currentUserId))
+          {
+            'id': friend.id,
+            'nickname': friend.nickname,
+            'is_online': onlineUserIds.contains(friend.id),
+          }
+      ];
 
-    final friends1 = await supabase
-        .from('friends')
-        .select('user2_id, profiles!friends_user2_id_fkey(id, nickname)')
-        .eq('user1_id', currentUserId);
-
-    final friends2 = await supabase
-        .from('friends')
-        .select('user1_id, profiles!friends_user1_id_fkey(id, nickname)')
-        .eq('user2_id', currentUserId);
-
-    List<Map<String, dynamic>> friendsList = [];
-
-    void addFriend(String id, String nickname) {
-      friendsList.add({
-        'id': id,
-        'nickname': nickname,
-        'is_online': onlineUserIds.contains(id), // 실시간 상태 확인
-      });
-    }
-
-    for (var f in friends1) {
-      addFriend(f['user2_id'], f['profiles']['nickname']);
-    }
-    for (var f in friends2) {
-      addFriend(f['user1_id'], f['profiles']['nickname']);
-    }
-
-    return friendsList;
-  }
-
-  // 친구 삭제 메서드
+  // 친구 삭제
   final _removingFriends = <String>{};
-  Future<String> removeFriend(String friendId) async {
-    if (!_removingFriends.add(friendId)) return '친구 관계를 정리하고 있어요.';
+  Future<FriendActionResult> removeFriend(String friendId) async {
+    if (!_removingFriends.add(friendId)) {
+      return const FriendActionResult.failure('친구 관계를 정리하고 있어요.');
+    }
     try {
-      await supabase
-          .rpc('remove_friend_atomic', params: {'p_friend': friendId});
-      // 3. 알림 및 UI 업데이트
+      await _service.removeFriend(friendId);
       notifyListeners();
-      return '친구를 삭제했어요. 함께 편집하던 리스트 권한도 해제했어요.';
+      return const FriendActionResult.success(
+          '친구를 삭제했어요. 함께 편집하던 리스트 권한도 해제했어요.');
     } catch (e) {
       debugPrint('친구 삭제 오류: $e');
-      return '친구를 삭제하지 못했어요. 다시 시도해 주세요.';
+      return const FriendActionResult.failure('친구를 삭제하지 못했어요. 다시 시도해 주세요.');
     } finally {
       _removingFriends.remove(friendId);
     }
