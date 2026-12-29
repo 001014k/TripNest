@@ -9,6 +9,13 @@ class TripHistoryRepository {
 
   String get _owner => _userId() ?? (throw StateError('로그인이 필요해요.'));
 
+  /// 지금 로그인한 사용자 ID입니다. 로그아웃 상태면 null입니다.
+  String? get currentUserId => _userId();
+
+  /// 대화 세션을 저장하고 서버가 돌려준 결과(revision 포함)를 돌려줍니다.
+  Future<dynamic> saveSession(Map<String, dynamic> payload) =>
+      client.rpc('save_trip_session_v2', params: payload);
+
   Future<List<TripRecord>> list(TripHistoryQuery request,
       {int limit = 20}) async {
     var query = client
