@@ -3,7 +3,8 @@ import '../../services/shared_links/threads_place_extractor_service.dart';
 import '../../services/shared_links/shared_link_platform.dart';
 import '../../services/shared_links/portal_place_extractor_service.dart';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
+import '../../services/infrastructure/user_changes_service.dart';
 import '../../models/shared_links/link_place_preview_model.dart';
 import '../../models/shared_links/link_preview_data.dart';
 import '../../models/shared_links/shared_link_model.dart';
@@ -129,8 +130,8 @@ class SharedLinkViewModel extends ChangeNotifier {
   String? _lastSavedUrl;
   RealtimeChannel? _realtimeChannel;
   String? _realtimeUserId;
-  PendingSharedLink? _pendingSharedLink;
-  bool get hasPendingSharedUrl => _pendingSharedLink != null;
+  final List<PendingSharedLink> _pendingSharedLinks = [];
+  bool get hasPendingSharedUrl => _pendingSharedLinks.isNotEmpty;
 
   void queueIncomingLink(
     String url, {
@@ -139,26 +140,24 @@ class SharedLinkViewModel extends ChangeNotifier {
     debugPrint('📥 [queueIncomingLink] URL 수신: $url');
     debugPrint('📄 [queueIncomingLink] 공유 원문: $sharedText');
 
-    _pendingSharedLink = PendingSharedLink(
+    if (_pendingSharedLinks.any((link) => link.url == url)) return;
+    _pendingSharedLinks.add(PendingSharedLink(
       url: url,
       sharedText: sharedText,
-    );
-
-    debugPrint(
-      '📌 [queueIncomingLink] pending 상태: ' '${_pendingSharedLink != null}',
-    );
+    ));
     notifyListeners();
   }
 
+  /// 먼저 공유한 링크부터 하나씩 꺼냅니다. 남은 링크가 없으면 null입니다.
   PendingSharedLink? consumePendingSharedLink() {
-    final pending = _pendingSharedLink;
+    if (_pendingSharedLinks.isEmpty) return null;
+    final pending = _pendingSharedLinks.removeAt(0);
     debugPrint(
-      '📤 [consumePendingSharedLink] URL 소비: ${pending?.url}',
+      '📤 [consumePendingSharedLink] URL 소비: ${pending.url}',
     );
     debugPrint(
-      '📄 [consumePendingSharedLink] 원문 소비: ${pending?.sharedText}',
+      '📄 [consumePendingSharedLink] 원문 소비: ${pending.sharedText}',
     );
-    _pendingSharedLink = null;
     notifyListeners();
     return pending;
   }
@@ -182,25 +181,14 @@ class SharedLinkViewModel extends ChangeNotifier {
   }
 
   void subscribeToChanges() {
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user == null || _realtimeUserId == user.id) return;
+    final changes = UserChangesService();
+    final userId = changes.currentUserId;
+    if (userId == null || _realtimeUserId == userId) return;
 
     _realtimeChannel?.unsubscribe();
-    _realtimeUserId = user.id;
-    _realtimeChannel = Supabase.instance.client
-        .channel('shared-links-${user.id}')
-        .onPostgresChanges(
-          event: PostgresChangeEvent.all,
-          schema: 'public',
-          table: 'shared_links',
-          filter: PostgresChangeFilter(
-            type: PostgresChangeFilterType.eq,
-            column: 'user_id',
-            value: user.id,
-          ),
-          callback: (_) => loadSharedLinks(),
-        )
-        .subscribe();
+    _realtimeUserId = userId;
+    _realtimeChannel = changes.watch(
+        'shared-links-$userId', userId, {'shared_links': loadSharedLinks});
   }
 
   String detectPlatformFromUrl(String url) => SharedLinkPlatform.detect(url);
@@ -256,7 +244,9 @@ class SharedLinkViewModel extends ChangeNotifier {
       await _loadSharedLinks(afterMutation: true);
     } catch (e) {
       if (_disposed) return;
-      errorMessage = '링크 저장 실패: $e';
+      // 원본 에러는 로그에만 남기고, 화면에는 안내 문구만 보여 줍니다.
+      debugPrint('링크 저장 실패: $e');
+      errorMessage = '링크를 저장하지 못했어요. 다시 시도해 주세요.';
       debugPrint('❌ [saveLink] 오류 발생: $e');
     }
 
@@ -295,7 +285,8 @@ class SharedLinkViewModel extends ChangeNotifier {
       await _loadSharedLinks(afterMutation: true);
     } catch (e) {
       if (_disposed) return;
-      errorMessage = '장소 저장 실패: $e';
+      debugPrint('공유 장소 저장 실패: $e');
+      errorMessage = '장소를 저장하지 못했어요. 다시 시도해 주세요.';
 
       debugPrint(
         '❌ [saveMultiplePlaces] 오류: $e',
@@ -346,7 +337,8 @@ class SharedLinkViewModel extends ChangeNotifier {
       }
     } catch (e) {
       if (_disposed || revision != _loadRevision) return;
-      errorMessage = '공유 링크 불러오기 실패: $e';
+      debugPrint('공유 링크 조회 실패: $e');
+      errorMessage = '공유한 링크를 불러오지 못했어요. 다시 시도해 주세요.';
       debugPrint('❌ [loadSharedLinks] 오류 발생: $e');
     }
 
@@ -379,7 +371,8 @@ class SharedLinkViewModel extends ChangeNotifier {
     } catch (e) {
       if (_disposed) return;
       sharedLinks = previousLinks;
-      errorMessage = '링크 삭제 실패: $e';
+      debugPrint('링크 삭제 실패: $e');
+      errorMessage = '링크를 삭제하지 못했어요. 다시 시도해 주세요.';
       debugPrint('❌ [deleteLink] 오류 발생: $e');
     }
 
@@ -402,7 +395,8 @@ class SharedLinkViewModel extends ChangeNotifier {
     } catch (e) {
       if (_disposed) return;
       sharedLinks = previousLinks;
-      errorMessage = '링크 삭제 실패: $e';
+      debugPrint('링크 삭제 실패: $e');
+      errorMessage = '링크를 삭제하지 못했어요. 다시 시도해 주세요.';
       notifyListeners();
     }
   }
