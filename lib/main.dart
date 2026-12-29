@@ -33,18 +33,15 @@ import 'models/shared_links/shared_link_model.dart';
 import 'firebase_options.dart';
 import 'viewmodels/map/mapsample_viewmodel.dart';
 import 'viewmodels/friends/friend_management_viewmodel.dart';
-import 'viewmodels/markers/imageview_viewmodel.dart';
 import 'viewmodels/lists/list_viewmodel.dart';
 import 'viewmodels/profile/profile_viewmodel.dart';
 import 'viewmodels/auth/splash_viewmodel.dart';
-import 'viewmodels/lists/add_markers_to_list_viewmodel.dart';
-import 'viewmodels/markers/markercreationscreen_viewmodel.dart';
 import 'viewmodels/shared_links/shared_link_viewmodel.dart';
-import 'package:fluttertrip/viewmodels/lists/collaborator_viewmodel.dart';
 import 'viewmodels/home/home_viewmodel.dart';
 import 'viewmodels/markers/marker_list_screen_viewmodel.dart';
 
 // 서비스 가져오기
+import 'services/auth/auth_service.dart';
 import 'services/markers/marker_service.dart';
 import 'services/notifications/notification_service.dart';
 
@@ -137,22 +134,17 @@ Future<void> main() async {
               providers: [
                 ChangeNotifierProvider(create: (_) => AppTabController()),
                 ChangeNotifierProvider(create: (_) => HomeWeatherViewModel()),
-                ChangeNotifierProvider(
-                    create: (_) => AddMarkersToListViewModel()),
                 ChangeNotifierProvider(create: (_) => MapSampleViewModel()),
                 ChangeNotifierProvider(create: (_) => SharedLinkViewModel()),
                 ChangeNotifierProvider(
                   create: (_) =>
                       FriendManagementViewModel()..subscribeToPresence(),
                 ),
-                ChangeNotifierProvider(create: (_) => ImageviewViewmodel()),
                 ChangeNotifierProvider(
                     create: (_) => ListViewModel()..loadLists()),
                 ChangeNotifierProvider(create: (_) => ProfileViewModel()),
                 ChangeNotifierProvider(create: (_) => SplashViewModel()),
-                ChangeNotifierProvider(create: (_) => CollaboratorViewModel()),
-                ChangeNotifierProvider(
-                    create: (_) => MarkerCreationScreenViewModel()),
+                // 공동 편집자·장소 저장·리스트에 장소 담기 ViewModel은 각 화면이 만들고 정리합니다.
                 ChangeNotifierProvider(create: (_) => HomeDashboardViewModel()),
                 ChangeNotifierProvider(
                   create: (_) => MarkerListViewModel(Supabase.instance.client),
@@ -182,7 +174,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
 
     unawaited(_initializeBackgroundServices());
-    _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+    _authSub = AuthService().authStateChanges.listen((data) {
       if (data.event == AuthChangeEvent.signedOut) {
         unawaited(
             _bestEffort(() => NotificationService().clearSignedOutDevice()));
@@ -276,7 +268,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               '/profile': (context) {
                 final args =
                     ModalRoute.of(context)!.settings.arguments as String? ??
-                        Supabase.instance.client.auth.currentUser?.id ??
+                        AuthService().currentUser?.id ??
                         '';
                 return ProfilePage(userId: args);
               },
