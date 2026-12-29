@@ -1,5 +1,6 @@
 import '../../widgets/onboarding/screen_guide_target.dart';
 import 'package:flutter/material.dart';
+import '../../design/app_springs.dart';
 import '../../models/onboarding/guide_topic.dart';
 import '../../navigation/app_page_route.dart';
 import '../../navigation/app_tab_shell.dart';
@@ -17,10 +18,11 @@ class AppGuideView extends StatelessWidget {
     final topic = GuideTopic.topics[index];
     showModalBottomSheet<void>(
         context: context,
+        sheetAnimationStyle: AppSpring.sheetStyle(context),
         isScrollControlled: true,
         backgroundColor: Colors.white,
         shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
         builder: (sheetContext) => SafeArea(
             child: SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
