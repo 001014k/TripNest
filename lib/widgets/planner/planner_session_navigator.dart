@@ -27,7 +27,8 @@ class _PlannerSessionNavigatorState extends State<PlannerSessionNavigator> {
 
   @override
   Widget build(BuildContext context) => NavigatorPopHandler<Object?>(
-        onPopWithResult: (result) => _navigator.currentState?.pop(result),
+        // maybePop이어야 대화 화면의 PopScope(답변 대기 중 확인)가 적용됩니다.
+        onPopWithResult: (result) => _navigator.currentState?.maybePop(result),
         child: Navigator(
           key: _navigator,
           pages: [
