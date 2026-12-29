@@ -1,6 +1,8 @@
 import '../../widgets/common/app_overlays.dart';
 import 'package:flutter/material.dart';
-import '../../design/app_design.dart';
+
+import '../../design/tripnest_tokens.dart';
+import '../../widgets/auth/auth_ui.dart';
 
 class TermsAgreementPage extends StatefulWidget {
   final String userId;
@@ -19,189 +21,144 @@ class _TermsAgreementPageState extends State<TermsAgreementPage> {
     _allChecked = _essentialChecked && _optionalChecked;
   }
 
+  void _setAll(bool value) => setState(() {
+        _allChecked = value;
+        _essentialChecked = value;
+        _optionalChecked = value;
+      });
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppDesign.primaryBg,
-      body: Container(
-        decoration: const BoxDecoration(gradient: AppDesign.backgroundGradient),
-        child: SafeArea(
-          child: Column(
-            children: [
-              _buildProgressHeader(),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: AppDesign.spacing24),
-                  child: Column(
-                    children: [
-                      const SizedBox(height: AppDesign.spacing40),
-                      _buildHeader(),
-                      const SizedBox(height: AppDesign.spacing48),
-                      _buildTermsCard(),
-                      const SizedBox(height: AppDesign.spacing48),
-                      _buildNextButton(),
-                      const SizedBox(height: AppDesign.spacing24),
-                    ],
-                  ),
-                ),
+    return AuthScaffold(
+      title: '약관 동의',
+      bottom: AuthPrimaryButton(
+        label: '다음',
+        onPressed: _essentialChecked
+            ? () => Navigator.pushReplacementNamed(context, '/nickname_setup',
+                arguments: widget.userId)
+            : null,
+      ),
+      children: [
+        const AuthHeading(title: '서비스 이용을 위해\n필수 약관에 동의해 주세요.'),
+        const SizedBox(height: 32),
+        Semantics(
+          checked: _allChecked,
+          button: true,
+          child: Material(
+            color: TN.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(TN.radiusLg),
+              side: BorderSide(
+                  color: _allChecked ? TN.primary : TN.outlineVariant,
+                  width: _allChecked ? 1.5 : 1),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => _setAll(!_allChecked),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                child: Row(children: [
+                  AuthCheckMark(checked: _allChecked),
+                  const SizedBox(width: 12),
+                  const Expanded(child: Text('전체 동의하기', style: TN.headlineSm)),
+                ]),
               ),
-            ],
+            ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
-    return Column(
-      children: [
-        Text('약관 동의',
-            style: AppDesign.headingLarge.copyWith(
-              color: AppDesign.primaryText,
-              fontWeight: FontWeight.w800,
-            )),
-        const SizedBox(height: AppDesign.spacing16),
-        Text(
-          '서비스 이용을 위해\n필수 약관에 동의해 주세요.',
-          style: AppDesign.bodyLarge.copyWith(
-            color: AppDesign.secondaryText,
-            height: 1.5,
+        const SizedBox(height: 12),
+        Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: TN.card(),
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(children: [
+              _termRow(
+                required: true,
+                title: '개인정보 수집 및 이용',
+                value: _essentialChecked,
+                onChanged: (value) => setState(() {
+                  _essentialChecked = value;
+                  _updateAllChecked();
+                }),
+                onView: () => _showTermsDialog(
+                    context, '개인정보 수집 및 이용', '여기에 개인정보 처리방침 내용을 입력하세요.'),
+              ),
+              const Divider(height: 1, thickness: 1, color: Color(0xFFE8E8E9)),
+              _termRow(
+                required: false,
+                title: '위치기반서비스 이용약관',
+                value: _optionalChecked,
+                onChanged: (value) => setState(() {
+                  _optionalChecked = value;
+                  _updateAllChecked();
+                }),
+                onView: () => _showTermsDialog(
+                    context, '위치기반서비스 이용약관', '여기에 위치기반서비스 약관 내용을 입력하세요.'),
+              ),
+            ]),
           ),
-          textAlign: TextAlign.center,
         ),
       ],
     );
   }
 
-  Widget _buildTermsCard() {
-    return Container(
-      padding: const EdgeInsets.all(AppDesign.spacing24),
-      decoration: BoxDecoration(
-        color: AppDesign.cardBg,
-        borderRadius: BorderRadius.circular(AppDesign.radiusXL),
-        boxShadow: AppDesign.softShadow,
-      ),
-      child: Column(
-        children: [
-          _buildCheckboxTile('전체 동의하기', _allChecked, (val) {
-            setState(() {
-              _allChecked = val!;
-              _essentialChecked = val;
-              _optionalChecked = val;
-            });
-          }, isBold: true),
-          const Divider(height: 32),
-          _buildCheckboxTile('개인정보 수집 및 이용', _essentialChecked, (val) {
-            setState(() {
-              _essentialChecked = val!;
-              _updateAllChecked();
-            });
-          },
-              onViewPressed: () => _showTermsDialog(
-                  context, '개인정보 수집 및 이용', '여기에 개인정보 처리방침 내용을 입력하세요.')),
-          _buildCheckboxTile('위치기반서비스 이용약관', _optionalChecked, (val) {
-            setState(() {
-              _optionalChecked = val!;
-              _updateAllChecked();
-            });
-          },
-              onViewPressed: () => _showTermsDialog(
-                  context, '위치기반서비스 이용약관', '여기에 위치기반서비스 약관 내용을 입력하세요.')),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCheckboxTile(String title, bool value, Function(bool?) onChanged,
-      {bool isBold = false, VoidCallback? onViewPressed}) {
-    return Theme(
-      data: ThemeData(
-        checkboxTheme: CheckboxThemeData(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-        ),
-      ),
-      child: CheckboxListTile(
-        value: value,
-        onChanged: onChanged,
-        contentPadding: EdgeInsets.zero,
-        dense: true,
-        title: Text(
-          title,
-          style: AppDesign.bodyMedium.copyWith(
-            fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
-            color: isBold ? AppDesign.primaryText : AppDesign.secondaryText,
-          ),
-        ),
-        secondary: onViewPressed != null
-            ? InkWell(
-                onTap: onViewPressed,
+  Widget _termRow({
+    required bool required,
+    required String title,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+    required VoidCallback onView,
+  }) =>
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 60),
+        child: Row(children: [
+          Expanded(
+            child: Semantics(
+              checked: value,
+              button: true,
+              child: InkWell(
+                onTap: () => onChanged(!value),
                 child: Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: Text('보기',
-                      style: AppDesign.bodySmall.copyWith(
-                        color: AppDesign.travelPurple,
-                        decoration: TextDecoration.underline,
-                      )),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+                  child: Row(children: [
+                    AuthCheckMark(checked: value),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text.rich(
+                          TextSpan(children: [
+                            TextSpan(
+                                text: required ? '[필수] ' : '[선택] ',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: required
+                                        ? TN.primary
+                                        : TN.onSurfaceVariant)),
+                            TextSpan(text: title),
+                          ]),
+                          style: TN.bodyLg),
+                    ),
+                  ]),
                 ),
-              )
-            : null,
-        controlAffinity: ListTileControlAffinity.leading,
-        activeColor: AppDesign.travelPurple,
-      ),
-    );
-  }
-
-  Widget _buildNextButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 56,
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: _essentialChecked
-              ? AppDesign.travelPurple
-              : AppDesign.borderColor,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppDesign.radiusMedium)),
-        ),
-        onPressed: _essentialChecked
-            ? () => Navigator.pushReplacementNamed(context, '/nickname_setup',
-                arguments: widget.userId)
-            : null,
-        child: const Text('다음',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-      ),
-    );
-  }
-
-  Widget _buildProgressHeader() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('약관 동의',
-                  style: AppDesign.bodyMedium
-                      .copyWith(color: AppDesign.secondaryText)),
-              Text('1/2',
-                  style: AppDesign.bodyMedium.copyWith(
-                      color: AppDesign.travelBlue,
-                      fontWeight: FontWeight.bold)),
-            ],
+              ),
+            ),
           ),
-          const SizedBox(height: 8),
-          LinearProgressIndicator(
-            value: 0.5, // 50% 진행 표시
-            backgroundColor: AppDesign.borderColor,
-            valueColor:
-                const AlwaysStoppedAnimation<Color>(AppDesign.travelBlue),
+          TextButton(
+            onPressed: onView,
+            style: TextButton.styleFrom(
+                foregroundColor: TN.onSurfaceVariant,
+                minimumSize: const Size(48, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 12)),
+            child: Text('보기',
+                semanticsLabel: '$title 보기',
+                style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    decoration: TextDecoration.underline)),
           ),
-        ],
-      ),
-    );
-  }
+        ]),
+      );
 
   void _showTermsDialog(BuildContext context, String title, String content) {
     showAppSheet<void>(
@@ -214,8 +171,8 @@ class _TermsAgreementPageState extends State<TermsAgreementPage> {
               children: [
                 Padding(
                     padding: const EdgeInsets.all(4),
-                    child: Text(content,
-                        style: AppDesign.bodyMedium.copyWith(height: 1.7)))
+                    child:
+                        Text(content, style: TN.bodyLg.copyWith(height: 1.7)))
               ],
             ));
   }
