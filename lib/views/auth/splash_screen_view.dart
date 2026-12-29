@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import '../../widgets/common/reference_design.dart';
+import '../../design/tripnest_tokens.dart';
 import 'package:flutter/services.dart';
 import '../../main.dart';
 import 'package:provider/provider.dart';
@@ -11,6 +11,7 @@ import '../../viewmodels/lists/list_viewmodel.dart';
 import '../../viewmodels/profile/profile_viewmodel.dart';
 import '../../viewmodels/home/home_viewmodel.dart';
 import '../shared_links/shared_address_handler.dart';
+import '../../widgets/common/reference_design.dart';
 
 class SplashScreenView extends StatefulWidget {
   const SplashScreenView({super.key});
@@ -90,7 +91,7 @@ class _SplashScreenViewState extends State<SplashScreenView>
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.dark,
         child: Scaffold(
-          backgroundColor: Colors.white,
+          backgroundColor: TN.canvas,
           body: SafeArea(
             child: Consumer<SplashViewModel>(builder: (context, vm, _) {
               if (!_alreadyNavigated && vm.nextRoute != null) {
@@ -102,87 +103,54 @@ class _SplashScreenViewState extends State<SplashScreenView>
                       arguments: vm.arguments);
                 });
               }
-              return LayoutBuilder(
-                  builder: (context, constraints) => Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Align(
-                            alignment: const Alignment(0, -.03),
-                            child: Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 24),
-                              child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const SizedBox(
-                                        width: 80,
-                                        height: 66,
-                                        child: FittedBox(
-                                            fit: BoxFit.contain,
-                                            child: ReferenceLogo())),
-                                    const SizedBox(height: 16),
-                                    const Text('TripNest',
-                                        style: TextStyle(
-                                            fontSize: 42,
-                                            fontWeight: FontWeight.w700,
-                                            letterSpacing: -1.5,
-                                            color: Colors.black,
-                                            height: 1.15)),
-                                    const SizedBox(height: 20),
-                                    const Text('나만의 여행 지도를 만드는 중',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                            fontSize: 16,
-                                            color: Color(0xFF696D76),
-                                            height: 1.5)),
-                                  ]),
+              return Column(children: [
+                Expanded(
+                  child: Center(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      const TripNestAppMark(),
+                      const SizedBox(height: 20),
+                      Semantics(
+                        header: true,
+                        child: Text('TripNest',
+                            style: TN.logo().copyWith(
+                                fontSize: 48,
+                                height: 54 / 48,
+                                letterSpacing: -1)),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text('여행을 더 쉽게', style: TN.bodyMd),
+                    ]),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 72),
+                  child: Semantics(
+                    label: '앱을 준비하고 있어요',
+                    child: SizedBox(
+                      width: 200,
+                      child: Column(children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: AnimatedBuilder(
+                            animation: _dotsController,
+                            builder: (context, _) => LinearProgressIndicator(
+                              minHeight: 3,
+                              value: MediaQuery.disableAnimationsOf(context)
+                                  ? null
+                                  : (.15 + _dotsController.value * .85),
+                              backgroundColor: const Color(0xFFE8E8E9),
+                              color: TN.primary,
                             ),
                           ),
-                          Positioned(
-                            bottom: constraints.maxHeight * .17,
-                            left: 0,
-                            right: 0,
-                            child: Semantics(
-                              label: '앱을 준비하고 있어요',
-                              child: AnimatedBuilder(
-                                  animation: _dotsController,
-                                  builder: (context, _) {
-                                    final active = (_dotsController.value * 3)
-                                        .floor()
-                                        .clamp(0, 2);
-                                    return Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: List.generate(
-                                          3,
-                                          (index) => Container(
-                                                width: 8,
-                                                height: 8,
-                                                margin:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 6),
-                                                decoration: BoxDecoration(
-                                                    shape: BoxShape.circle,
-                                                    color: index == active
-                                                        ? const Color(
-                                                            0xFF171717)
-                                                        : const Color(
-                                                            0xFFD3D4D7)),
-                                              )),
-                                    );
-                                  }),
-                            ),
-                          ),
-                          const Positioned(
-                              left: 24,
-                              right: 24,
-                              bottom: 28,
-                              child: Text('여행을 더 쉽게',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                      fontSize: 13, color: Color(0xFF696D76)))),
-                        ],
-                      ));
+                        ),
+                        const SizedBox(height: 12),
+                        const ExcludeSemantics(
+                            child: Text('나만의 여행 지도를 만드는 중', style: TN.bodySm)),
+                      ]),
+                    ),
+                  ),
+                ),
+              ]);
             }),
           ),
         ),
