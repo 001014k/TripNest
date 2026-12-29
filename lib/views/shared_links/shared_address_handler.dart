@@ -9,13 +9,15 @@ Future<void> handleIncomingSharedAddress(
   bool navigateToSharedLink = true,
 }) async {
   try {
-    final address = await SharedAppGroupHandler.takeSharedAddress();
-    if (address == null || !context.mounted) return;
-
-    context.read<SharedLinkViewModel>().queueIncomingLink(
-          address.url,
-          sharedText: address.text,
-        );
+    // 파일은 읽는 즉시 비워지므로, 기다리는 동안 화면이 닫혀도 링크를 잃지 않게
+    // ViewModel을 먼저 잡아 둡니다.
+    final viewModel = context.read<SharedLinkViewModel>();
+    final addresses = await SharedAppGroupHandler.takeSharedAddresses();
+    if (addresses.isEmpty) return;
+    for (final address in addresses) {
+      viewModel.queueIncomingLink(address.url, sharedText: address.text);
+    }
+    if (!context.mounted) return;
     final currentRoute = ModalRoute.of(context)?.settings.name;
     if (navigateToSharedLink &&
         currentRoute != '/shared_link' &&
