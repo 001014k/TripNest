@@ -111,28 +111,32 @@ class AppDesign {
   // =============================================================
   // 4. 텍스트 스타일
   // =============================================================
+  // 자간은 크기별로 다르게 둡니다. 큰 제목은 글자 크기의 약 -2%로 좁히고,
+  // 본문은 0, 작은 글자는 살짝 넓혀 읽기 쉽게 합니다.
+  // 줄 간격은 크기와 반대로 갑니다. 큰 제목은 촘촘하게, 본문은 약 1.5로 둡니다.
 
   static const TextStyle headingXL = TextStyle(
     fontSize: 30,
     fontWeight: FontWeight.w700,
     color: primaryText,
-    letterSpacing: -1.0,
-    height: 1.2,
+    letterSpacing: -0.6,
+    height: 1.15,
   );
 
   static const TextStyle headingLarge = TextStyle(
     fontSize: 28,
     fontWeight: FontWeight.w700,
     color: primaryText,
-    letterSpacing: -0.8,
-    height: 1.3,
+    letterSpacing: -0.55,
+    height: 1.2,
   );
 
   static const TextStyle headingMedium = TextStyle(
     fontSize: 22,
     fontWeight: FontWeight.w600,
     color: primaryText,
-    letterSpacing: -0.3,
+    letterSpacing: -0.35,
+    height: 1.3,
   );
 
   static const TextStyle headingSmall = TextStyle(
@@ -140,13 +144,14 @@ class AppDesign {
     fontWeight: FontWeight.w600,
     color: primaryText,
     letterSpacing: -0.2,
+    height: 1.35,
   );
 
   static const TextStyle bodyLarge = TextStyle(
     fontSize: 16,
     fontWeight: FontWeight.w400,
     color: secondaryText,
-    height: 1.6,
+    height: 1.5,
   );
 
   static const TextStyle bodyMedium = TextStyle(
@@ -167,6 +172,7 @@ class AppDesign {
     fontSize: 12,
     fontWeight: FontWeight.w500,
     color: subtleText,
+    letterSpacing: 0.1,
     height: 1.4,
   );
 
@@ -414,7 +420,7 @@ class AppDesign {
         elevation: 0,
         barrierColor: Colors.black.withValues(alpha: .38),
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
         titleTextStyle: headingMedium,
         contentTextStyle: bodyMedium.copyWith(color: secondaryText),
       ),
@@ -425,7 +431,7 @@ class AppDesign {
         modalBarrierColor: Color(0x61000000),
         elevation: 0,
         shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
         dragHandleColor: Color(0xFFD6D6DA),
         dragHandleSize: Size(32, 4),
       ),
@@ -488,14 +494,18 @@ class AppDesign {
             borderRadius: BorderRadius.circular(14),
             borderSide: const BorderSide(color: primary, width: 1.5)),
       ),
+      // 스낵바 · 토스트 패턴: lib/widgets/common/app_snack.dart 의 appSnackBar 와 짝을 이뤄요.
       snackBarTheme: const SnackBarThemeData(
-        backgroundColor: primaryText,
-        contentTextStyle: TextStyle(color: whiteText),
+        backgroundColor: Color(0xFF2F3132),
+        contentTextStyle:
+            TextStyle(fontSize: 14, height: 20 / 14, color: Color(0xFFF0F1F2)),
+        actionTextColor: Color(0xFFA0CDE1),
+        closeIconColor: Color(0xFFF0F1F2),
         behavior: SnackBarBehavior.floating,
         elevation: 0,
-        insetPadding: EdgeInsets.fromLTRB(16, 8, 16, 16),
+        insetPadding: EdgeInsets.fromLTRB(20, 0, 20, 20),
         shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(14))),
+            borderRadius: BorderRadius.all(Radius.circular(12))),
       ),
     );
   }
