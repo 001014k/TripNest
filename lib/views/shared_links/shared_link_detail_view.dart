@@ -16,6 +16,7 @@ import '../../models/shared_links/shared_link_model.dart';
 import '../../viewmodels/map/mapsample_viewmodel.dart';
 import '../../viewmodels/shared_links/shared_link_detail_viewmodel.dart';
 import '../markers/markercreationscreen_view.dart';
+import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class SharedLinkDetailView extends StatefulWidget {
   const SharedLinkDetailView({required this.link, super.key});
@@ -200,6 +201,7 @@ class _SharedLinkDetailViewState extends State<SharedLinkDetailView> {
   Future<void> _choosePlaceToSave(List<SharedLinkModel> places) async {
     final selected = await showAppSheet<SharedLinkModel>(
       context: context,
+      showDragHandle: true,
       builder: (sheet) => AppSheet(
         title: '저장할 장소 선택',
         subtitle: '이미 저장한 장소는 체크 표시로 알려드려요.',
@@ -245,7 +247,7 @@ class _SharedLinkDetailViewState extends State<SharedLinkDetailView> {
       if (!mounted) return;
       if (position == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('주소 위치를 찾지 못했어요.')),
+          appSnackBar('주소 위치를 찾지 못했어요.'),
         );
         return;
       }
@@ -265,7 +267,7 @@ class _SharedLinkDetailViewState extends State<SharedLinkDetailView> {
       final title = result['title'] as String?;
       if (keyword == null || title == null || title.trim().isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('장소 정보를 확인할 수 없어요.')),
+          appSnackBar('장소 정보를 확인할 수 없어요.'),
         );
         return;
       }
@@ -283,17 +285,17 @@ class _SharedLinkDetailViewState extends State<SharedLinkDetailView> {
       if (saved) {
         _viewModel.markSaved(link);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('내 지도에 장소를 저장했어요.')),
+          appSnackBar('내 지도에 장소를 저장했어요.'),
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('장소를 저장하지 못했어요. 다시 시도해 주세요.')),
+          appSnackBar('장소를 저장하지 못했어요. 다시 시도해 주세요.'),
         );
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('장소를 저장하지 못했어요. 다시 시도해 주세요.')),
+          appSnackBar('장소를 저장하지 못했어요. 다시 시도해 주세요.'),
         );
       }
       debugPrint('공유 장소 마커 저장 실패: $error');
@@ -370,17 +372,16 @@ class _SharedPlaceHeader extends StatelessWidget {
   final int? placeCount;
   final VoidCallback onBack;
   @override
-  Widget build(BuildContext context) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        TripNestHeader(onBack: onBack),
-        const SizedBox(height: 18),
-        const Text('링크 상세',
-            style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.8)),
-      ]));
+  Widget build(BuildContext context) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        // 뒤로가기 위치는 다른 하위 화면과 같은 왼쪽 8에 둡니다.
+        Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
+            child: TripNestHeader(onBack: onBack)),
+        const Padding(
+            padding: EdgeInsets.fromLTRB(16, 18, 16, 18),
+            child: Text('링크 상세', style: AppDesign.headingLarge)),
+      ]);
 }
 
 class _ExtractedPlaceCard extends StatelessWidget {
