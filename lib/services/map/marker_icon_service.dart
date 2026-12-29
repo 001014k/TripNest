@@ -1,8 +1,32 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../../models/markers/place_keywords.dart';
 
 class MarkerIconService {
+  // 같은 모양의 핀을 매번 그리고 PNG로 바꾸지 않도록 앱 전체에서 결과를 재사용합니다.
+  // 핀 종류는 (아이콘 × 선택 × 저장 배지 × 공유 배지) 수십 가지뿐이라 메모리 부담이 작아요.
+  static final Map<String, Future<BitmapDescriptor>> _pinCache = {};
+  // 클러스터 숫자는 종류가 많을 수 있어 최근 것 일부만 남깁니다.
+  static final Map<String, Future<BitmapDescriptor>> _clusterCache = {};
+  static const _clusterCacheLimit = 200;
+
+  /// 캐시에 없으면 만들고, 만들다 실패하면 다음에 다시 그리도록 캐시에서 뺍니다.
+  static Future<BitmapDescriptor> _cached(
+      Map<String, Future<BitmapDescriptor>> cache,
+      String key,
+      Future<BitmapDescriptor> Function() draw) {
+    final existing = cache[key];
+    if (existing != null) return existing;
+    final created = draw();
+    cache[key] = created;
+    created.catchError((Object _) {
+      cache.remove(key);
+      return BitmapDescriptor.defaultMarker;
+    });
+    return created;
+  }
+
   Future<BitmapDescriptor>? _searchPin;
 
   Future<BitmapDescriptor> createSearchMarker() =>
@@ -39,7 +63,13 @@ class MarkerIconService {
         width: width, height: height);
   }
 
-  Future<BitmapDescriptor> createClusterMarker(int size, String text) async {
+  Future<BitmapDescriptor> createClusterMarker(int size, String text) {
+    if (_clusterCache.length >= _clusterCacheLimit) _clusterCache.clear();
+    return _cached(
+        _clusterCache, '$size|$text', () => _drawClusterMarker(size, text));
+  }
+
+  Future<BitmapDescriptor> _drawClusterMarker(int size, String text) async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)..scale(3);
     final center = Offset(size / 2, size / 2);
@@ -64,27 +94,19 @@ class MarkerIconService {
       canvas,
       Offset(size / 2 - painter.width / 2, size / 2 - painter.height / 2),
     );
-    final image = await recorder.endRecording().toImage(size * 3, size * 3);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(size * 3, size * 3);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    // PNG로 바꾼 뒤에는 원본 이미지가 필요 없으므로 바로 해제합니다.
+    image.dispose();
+    picture.dispose();
     return BitmapDescriptor.bytes(bytes!.buffer.asUint8List(),
         width: size.toDouble(), height: size.toDouble());
   }
 
-  Future<BitmapDescriptor> createKeywordMarker(String keyword) {
-    final asset = switch (keyword.trim()) {
-      '카페' => 'cafe',
-      '맛집' || '음식점' => 'restaurant',
-      '호텔' || '숙소' => 'hotel',
-      '사진' => 'photo',
-      '전시회' => 'exhibition',
-      '자연' => 'nature',
-      '관광명소' => 'landmark',
-      '쇼핑' => 'shopping',
-      '체험' => 'activity',
-      _ => 'place',
-    };
-    return createCustomMarkerImage(asset, 48, 52, selected: true);
-  }
+  Future<BitmapDescriptor> createKeywordMarker(String keyword) =>
+      createCustomMarkerImage(placeMarkerAsset(keyword), 48, 52,
+          selected: true);
 
   Future<BitmapDescriptor> createCustomMarkerImage(
       String imagePath, int width, int height,
@@ -113,6 +135,13 @@ class MarkerIconService {
       icon = Icons.place;
     }
     final dark = selected ?? false;
+    // 출력 크기는 항상 48×52로 같아서, 모양을 정하는 값만 키로 씁니다.
+    return _cached(_pinCache, '${icon.codePoint}|$dark|$saved|$shared',
+        () => _drawPin(icon, dark: dark, saved: saved, shared: shared));
+  }
+
+  Future<BitmapDescriptor> _drawPin(IconData icon,
+      {required bool dark, required bool saved, required bool shared}) async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     // 고밀도 모바일 화면에서도 윤곽이 선명하도록 3배 크기로 렌더링합니다.
