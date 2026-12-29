@@ -83,17 +83,8 @@ class GeminiService {
         debugPrint('🔍 AI requested Google Maps search for: $placeName');
       }
 
-      final String googleMapsApiKey = 'server-managed';
-      if (googleMapsApiKey.isEmpty ||
-          googleMapsApiKey == 'your-actual-google-maps-api-key-here') {
-        if (kDebugMode) debugPrint('❌ Google Maps API Key is not configured.');
-        final result = {
-          'placeName': placeName,
-          'found': false,
-          'message': 'Google Maps API Key가 설정되지 않았습니다.',
-        };
-        return result;
-      }
+      // 실제 키는 서버가 붙여서 보내므로, 앱에는 자리표시 값만 둠니다.
+      const googleMapsApiKey = 'server-managed';
 
       final uri = Uri.https('places.googleapis.com', '/v1/places:searchText');
 
@@ -197,15 +188,10 @@ class GeminiService {
 
   GeminiService._internal({http.Client? client}) {
     _placeClient = client ?? ServerApiClient();
-    final String apiKey = 'server-managed';
-
-    if (apiKey.isEmpty || apiKey == 'your-actual-gemini-api-key-here') {
-      throw Exception('env.dart에 유효한 GEMINI_API_KEY를 설정해주세요!');
-    }
-
     _model = GenerativeModel(
       model: 'gemini-3.1-flash-lite',
-      apiKey: apiKey,
+      // 실제 키는 서버가 붙여서 보내므로, 앱에는 자리표시 값만 둠니다.
+      apiKey: 'server-managed',
       httpClient: PlannerUsageClient(
           client ?? ServerApiClient(), () => _activeUsage?.startRound(),
           context: () => _activeUsage?.requestContext),
@@ -442,8 +428,8 @@ $content
     const int maxFunctionCallRounds = 4; // 함수 호출이 계속 이어질 때의 안전장치
 
     try {
-      // A coordinate preset is an actual bounded Places query, not a request
-      // for the language model to invent candidate names near a coordinate.
+      // 좌표 프리셋은 범위가 정해진 실제 Places 검색입니다.
+      // 언어 모델에게 좌표 근처의 후보 이름을 지어내게 하는 요청이 아니에요.
       final nearby = NearbySearchRequest.fromPrompt(message);
       if (nearby != null) {
         usage.toolCalls++;
@@ -457,7 +443,7 @@ $content
               place;
         }
         final answer = NearbyPlaceSearch.answer(nearby, places);
-        // Preserve the verified answer as context for subsequent chat turns.
+        // 확인된 답변을 이어지는 대화의 맥락으로 남겨 둡니다.
         _chatSession = _model.startChat(
             history: boundedPlannerHistory([
           ...previousHistory,
