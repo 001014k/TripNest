@@ -6,21 +6,44 @@ import '../../widgets/places/address_photo_preview.dart';
 import '../../widgets/places/place_keyword_icon.dart';
 import '../../widgets/common/app_overlays.dart';
 import '../../viewmodels/lists/list_viewmodel.dart';
+import 'package:fluttertrip/widgets/common/app_snack.dart';
 
-class MarkerCreationScreen extends StatefulWidget {
+class MarkerCreationScreen extends StatelessWidget {
   final LatLng initialLatLng;
   final String? initialTitle;
   final String? initialAddress;
+
+  /// 테스트에서 가짜 ViewModel을 넣을 때 씁니다.
+  final MarkerCreationScreenViewModel Function()? createViewModel;
   const MarkerCreationScreen(
       {required this.initialLatLng,
       this.initialTitle,
       this.initialAddress,
+      this.createViewModel,
       super.key});
+
+  // 장소를 저장할 때마다 새로 만들고, 화면을 닫으면 Provider가 정리합니다.
   @override
-  State<MarkerCreationScreen> createState() => _MarkerCreationScreenState();
+  Widget build(BuildContext context) => ChangeNotifierProvider(
+        create: (_) => (createViewModel ?? MarkerCreationScreenViewModel.new)(),
+        child: _MarkerCreationBody(
+            initialLatLng: initialLatLng,
+            initialTitle: initialTitle,
+            initialAddress: initialAddress),
+      );
 }
 
-class _MarkerCreationScreenState extends State<MarkerCreationScreen> {
+class _MarkerCreationBody extends StatefulWidget {
+  final LatLng initialLatLng;
+  final String? initialTitle;
+  final String? initialAddress;
+  const _MarkerCreationBody(
+      {required this.initialLatLng, this.initialTitle, this.initialAddress});
+  @override
+  State<_MarkerCreationBody> createState() => _MarkerCreationScreenState();
+}
+
+class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
   late final TextEditingController _title;
   final _memo = TextEditingController();
   final _scroll = ScrollController();
@@ -66,12 +89,11 @@ class _MarkerCreationScreenState extends State<MarkerCreationScreen> {
   void _next() {
     if (_step == 0 && _title.text.trim().isEmpty) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('장소 이름을 입력해 주세요.')));
+          .showSnackBar(appSnackBar('장소 이름을 입력해 주세요.'));
       return;
     }
     if (_step == 1 && _keyword == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('카테고리를 선택해 주세요.')));
+      ScaffoldMessenger.of(context).showSnackBar(appSnackBar('카테고리를 선택해 주세요.'));
       return;
     }
     FocusScope.of(context).unfocus();
@@ -110,8 +132,8 @@ class _MarkerCreationScreenState extends State<MarkerCreationScreen> {
       if (mounted) await context.read<ListViewModel>().loadLists();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('리스트를 만들지 못했어요. 다시 시도해 주세요.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appSnackBar('리스트를 만들지 못했어요. 다시 시도해 주세요.'));
       }
     } finally {
       if (mounted) setState(() => _creating = false);
@@ -267,7 +289,7 @@ class _MarkerCreationScreenState extends State<MarkerCreationScreen> {
                           mainAxisSpacing: 12,
                           crossAxisSpacing: 12,
                           childAspectRatio: 1,
-                          children: vm.keywordIcons.keys
+                          children: vm.keywords
                               .map((keyword) => Semantics(
                                     selected: _keyword == keyword,
                                     child: InkWell(
