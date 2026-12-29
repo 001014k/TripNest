@@ -116,7 +116,7 @@ class RouteGuideCard extends StatelessWidget {
                                         const SizedBox(height: 12),
                                         const _RouteExample(),
                                         const SizedBox(height: 8),
-                                        const Text('리스트 선택 → 순서 변경 → 번호 마커로 확인',
+                                        const Text('리스트 선택 → 순서 변경 → 번호 핀으로 확인',
                                             style: TextStyle(
                                                 fontSize: 11,
                                                 height: 1.5,
