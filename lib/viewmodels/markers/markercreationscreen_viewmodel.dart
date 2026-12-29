@@ -1,10 +1,15 @@
-import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter/foundation.dart';
+import '../../models/markers/place_keywords.dart';
+import '../../services/lists/list_service.dart';
 import '../../services/places/geocoding_service.dart';
-import '../../services/profile/user_service.dart';
 
 class MarkerCreationScreenViewModel extends ChangeNotifier {
+  MarkerCreationScreenViewModel({ListService? listService})
+      : _injectedLists = listService;
+  final ListService? _injectedLists;
+  // 앱 시작 때 Provider로 만들어지므로, Supabase는 처음 쓸 때 준비합니다.
+  late final ListService _lists = _injectedLists ?? ListService();
+
   bool _accountDisposed = false;
   @override
   void notifyListeners() {
@@ -12,35 +17,19 @@ class MarkerCreationScreenViewModel extends ChangeNotifier {
   }
 
   final GeocodingService _geocodingService = const GeocodingService();
-  Map<String, IconData> get keywordIcons => _keywordIcons;
 
-  final Map<String, IconData> _keywordIcons = {
-    '카페': Icons.local_cafe,
-    '호텔': Icons.hotel,
-    '사진': Icons.camera_alt,
-    '음식점': Icons.restaurant,
-    '전시회': Icons.art_track,
-    '자연': Icons.park_outlined,
-    '관광명소': Icons.account_balance_outlined,
-    '쇼핑': Icons.shopping_bag_outlined,
-    '체험': Icons.local_activity_outlined,
-  };
+  /// 장소를 저장할 때 고를 수 있는 키워드입니다. 아이콘은 화면에서 정합니다.
+  List<String> get keywords => placeKeywords;
 
-  List<Map<String, dynamic>> _lists = [];
-  List<Map<String, dynamic>> get lists => _lists;
+  List<Map<String, dynamic>> _userLists = [];
+  List<Map<String, dynamic>> get lists => _userLists;
 
   Future<void> fetchUserLists() async {
-    final user = supabase.auth.currentUser;
-    if (user == null) return;
+    final userId = _lists.currentUserId;
+    if (userId == null) return;
 
     try {
-      final response = await supabase
-          .from('lists')
-          .select('id, name, list_bookmarks(title)')
-          .eq('user_id', user.id)
-          .order('created_at', ascending: false);
-
-      _lists = (response as List).cast<Map<String, dynamic>>();
+      _userLists = await _lists.fetchOwnListsWithTitles(userId);
       notifyListeners();
     } catch (e) {
       debugPrint('리스트 불러오기 실패: $e');
@@ -49,49 +38,12 @@ class MarkerCreationScreenViewModel extends ChangeNotifier {
   }
 
   Future<String> createList(String name) async {
-    final user = supabase.auth.currentUser;
-    if (user == null) throw StateError('로그인이 필요해요.');
-    final result = await supabase
-        .from('lists')
-        .insert({
-          'user_id': user.id,
-          'name': name,
-          'created_at': DateTime.now().toIso8601String(),
-        })
-        .select('id')
-        .single();
-    return result['id'].toString();
+    final userId = _lists.currentUserId;
+    if (userId == null) throw StateError('로그인이 필요해요.');
+    return _lists.createList(userId, name);
   }
 
-  // 새 마커 생성
-  Future<bool> saveMarker({
-    required Marker marker,
-    required String keyword,
-    required String markerImagePath,
-    required String address,
-    String? listId,
-  }) async {
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user != null) {
-      try {
-        await Supabase.instance.client.from('user_markers').insert({
-          'id': marker.markerId.value,
-          'user_id': user.id,
-          'list_id': listId,
-          'title': marker.infoWindow.title,
-          'snippet': marker.infoWindow.snippet,
-          'lat': marker.position.latitude,
-          'lng': marker.position.longitude,
-          'address': address,
-          'keyword': keyword,
-        });
-        return true;
-      } catch (e) {
-        debugPrint('Error saving marker: $e');
-      }
-    }
-    return false;
-  }
+  // 장소 저장은 MapSampleViewModel.addMarker → create_user_marker_atomic RPC로만 합니다.
 
   Future<String> getAddressFromCoordinates(
       double latitude, double longitude) async {
