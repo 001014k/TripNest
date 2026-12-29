@@ -50,7 +50,7 @@ class CollaborationGuideCard extends StatelessWidget {
                                 blurRadius: 12,
                                 offset: Offset(0, 4))
                           ]),
-                      child: const Text('리스트 관리에서 협업자 관리를 선택해요',
+                      child: const Text('리스트를 열고 친구 초대를 눌러요',
                           style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -112,7 +112,7 @@ class CollaborationGuideCard extends StatelessWidget {
                                                 color: _ink)),
                                         const SizedBox(height: 10),
                                         const Text(
-                                            '리스트 관리(⋮) → 협업자 관리에서\n친구를 초대하고 역할을 정해 보세요.',
+                                            '리스트 상단의 친구 초대에서\n친구를 초대하고 역할을 정해 보세요.',
                                             style: TextStyle(
                                                 fontSize: 14,
                                                 height: 1.4,
@@ -120,7 +120,7 @@ class CollaborationGuideCard extends StatelessWidget {
                                         const SizedBox(height: 8),
                                         const _MemberExample(),
                                         const SizedBox(height: 8),
-                                        const Text('리스트 관리 → 협업자 관리 → 친구 초대',
+                                        const Text('리스트 열기 → 친구 초대 → 역할 선택',
                                             style: TextStyle(
                                                 fontSize: 11,
                                                 height: 1.5,
