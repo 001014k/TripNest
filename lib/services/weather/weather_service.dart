@@ -342,7 +342,9 @@ class WeatherService {
 
   Future<List<Map<String, dynamic>>> _request(
       String method, DateTime base, (int, int) point) async {
-    if (_key.trim().isEmpty) throw const WeatherException('날씨 API 설정을 확인해 주세요.');
+    if (_key.trim().isEmpty) {
+      throw const WeatherException('날씨 API 설정을 확인해 주세요.');
+    }
     // 공공데이터포털에서 제공한 인코딩 또는 디코딩된 서비스 키를 모두 허용합니다.
     final key =
         _key.contains('%') ? Uri.decodeComponent(_key.trim()) : _key.trim();
