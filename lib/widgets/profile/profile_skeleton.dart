@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../design/app_design.dart';
 
-/// Mirrors the MY profile header, statistics and account menu.
+/// MY 화면의 프로필 상단, 통계, 계정 메뉴와 같은 모양으로 로딩 자리를 보여 줍니다.
 class ProfileSkeleton extends StatefulWidget {
   const ProfileSkeleton({super.key});
 
