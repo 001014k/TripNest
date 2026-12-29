@@ -1,9 +1,11 @@
 import 'package:http/http.dart' as http;
 import 'place_keyword_icon.dart';
 import 'package:flutter/material.dart';
+import '../../design/app_springs.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../models/places/place_photo.dart';
 import 'no_store_image.dart';
+import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class AttributedPlacePhoto extends StatefulWidget {
   const AttributedPlacePhoto(
@@ -68,17 +70,18 @@ class _AttributedPlacePhotoState extends State<AttributedPlacePhoto> {
     } catch (_) {}
     if (context.mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('출처 링크를 열지 못했어요.')));
+          .showSnackBar(appSnackBar('출처 링크를 열지 못했어요.'));
     }
   }
 
   void _details(BuildContext context) => showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: AppSpring.sheetStyle(context),
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       clipBehavior: Clip.antiAlias,
       builder: (sheet) => PhotoSourceSheet(
           photo: photo, session: _session, onOpen: (url) => _open(sheet, url)));
