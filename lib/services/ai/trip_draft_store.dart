@@ -62,7 +62,8 @@ class TripDraftStore {
         final raw = box.get(key);
         if (raw == null) return;
         final current = jsonDecode(raw) as Map<String, dynamic>;
-        if ((current['payload'] as Map)['p_write_id'] != payload['p_write_id']) {
+        if ((current['payload'] as Map)['p_write_id'] !=
+            payload['p_write_id']) {
           return;
         }
         current['server_saved'] = true;
