@@ -2,33 +2,53 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../navigation/app_page_route.dart';
 import '../../viewmodels/friends/friend_management_viewmodel.dart';
+import '../../viewmodels/notifications/notification_detail_viewmodel.dart';
 import '../../widgets/common/reference_design.dart';
 import '../../widgets/common/social_design.dart';
 import '../friends/friend_profile_view.dart';
 import '../lists/marker_info_view.dart';
 import '../markers/markerdetail_view.dart';
+import 'package:fluttertrip/widgets/common/app_snack.dart';
 
-class NotificationDetailView extends StatefulWidget {
+class NotificationDetailView extends StatelessWidget {
   const NotificationDetailView({super.key, required this.item});
   final Map<String, dynamic> item;
+
+  // 화면이 ViewModel을 만들고, 화면이 사라지면 Provider가 정리합니다.
   @override
-  State<NotificationDetailView> createState() => _NotificationDetailViewState();
+  Widget build(BuildContext context) => ChangeNotifierProvider(
+        create: (_) => NotificationDetailViewModel(item)..load(),
+        child: const _NotificationDetailBody(),
+      );
 }
 
-class _NotificationDetailViewState extends State<NotificationDetailView> {
-  final db = Supabase.instance.client;
-  Map<String, dynamic>? actor, place, list, request, cover;
-  bool loading = true, busy = false;
-  String? error;
-  Map<String, dynamic> get data => widget.item['data'] is Map
-      ? Map<String, dynamic>.from(widget.item['data'])
-      : {};
-  String? id(String key) => (widget.item[key] ?? data[key])?.toString();
-  String get type => widget.item['type']?.toString() ?? '';
-  bool get friend => type.startsWith('friend');
+class _NotificationDetailBody extends StatefulWidget {
+  const _NotificationDetailBody();
+  @override
+  State<_NotificationDetailBody> createState() =>
+      _NotificationDetailViewState();
+}
+
+class _NotificationDetailViewState extends State<_NotificationDetailBody> {
+  NotificationDetailViewModel get _vm =>
+      context.read<NotificationDetailViewModel>();
+  bool busy = false;
+
+  // 화면은 ViewModel이 불러온 값을 그리기만 합니다.
+  Map<String, dynamic> get item => _vm.item;
+  Map<String, dynamic>? get actor => _vm.actor;
+  Map<String, dynamic>? get place => _vm.place;
+  Map<String, dynamic>? get list => _vm.list;
+  Map<String, dynamic>? get request => _vm.request;
+  Map<String, dynamic>? get cover => _vm.cover;
+  bool get loading => _vm.loading;
+  String? get error => _vm.error;
+  Map<String, dynamic> get data => _vm.data;
+  String? id(String key) => _vm.id(key);
+  String get type => _vm.type;
+  bool get friend => _vm.isFriend;
   bool get newPlace => type == 'list_marker_added';
   String get name =>
       actor?['nickname']?.toString() ??
@@ -37,77 +57,7 @@ class _NotificationDetailViewState extends State<NotificationDetailView> {
   String get listName =>
       list?['name']?.toString() ?? data['list_name']?.toString() ?? '여행 리스트';
 
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    if (mounted) {
-      setState(() {
-        loading = true;
-        error = null;
-      });
-    }
-    Future<void> attempt(Future<void> Function() action) async {
-      try {
-        await action();
-      } catch (_) {
-        error = '일부 정보를 불러오지 못했어요. 다시 시도해 주세요.';
-      }
-    }
-
-    await Future.wait([
-      attempt(() async {
-        if (id('actor_id') != null) {
-          actor = await db
-              .from('profiles')
-              .select('id,nickname')
-              .eq('id', id('actor_id')!)
-              .maybeSingle();
-        }
-      }),
-      attempt(() async {
-        if (id('marker_id') != null) {
-          place = await db
-              .from('user_markers')
-              .select()
-              .eq('id', id('marker_id')!)
-              .maybeSingle();
-        }
-      }),
-      attempt(() async {
-        if (id('list_id') == null) return;
-        list = await db
-            .from('lists')
-            .select()
-            .eq('id', id('list_id')!)
-            .maybeSingle();
-        final rows = await db
-            .from('list_bookmarks')
-            .select()
-            .eq('list_id', id('list_id')!)
-            .order('created_at')
-            .limit(1);
-        if (rows.isNotEmpty) cover = rows.first;
-      }),
-      attempt(() async {
-        if (!friend ||
-            data['request_id'] == null ||
-            db.auth.currentUser == null) {
-          return;
-        }
-        request = await db
-            .from('friend_requests')
-            .select()
-            .eq('id', data['request_id'])
-            .eq('requested_id', db.auth.currentUser!.id)
-            .maybeSingle();
-      }),
-    ]);
-    if (mounted) setState(() => loading = false);
-  }
+  Future<void> _load() => _vm.load();
 
   void _push(Widget page) =>
       Navigator.push(context, AppPageRoute(builder: (_) => page));
@@ -128,33 +78,23 @@ class _NotificationDetailViewState extends State<NotificationDetailView> {
     if (busy) return;
     setState(() => busy = true);
     try {
-      final current = await db
-          .from('friend_requests')
-          .select()
-          .eq('id', data['request_id'])
-          .eq('requested_id', db.auth.currentUser!.id)
-          .maybeSingle();
+      final current = await _vm.pendingRequest();
       if (!mounted) return;
-      if (current == null ||
-          current['status'] != 'pending' ||
-          current['requester_id'] != id('actor_id')) {
+      if (current == null) {
         await _load();
         return;
       }
       final vm = context.read<FriendManagementViewModel>();
-      final message = accept
+      final result = accept
           ? await vm.acceptFriendRequest(current['requester_id'])
           : await vm.declineFriendRequest(current['requester_id']);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(message.startsWith('오류')
-              ? '요청을 처리하지 못했어요. 다시 시도해 주세요.'
-              : message)));
+      ScaffoldMessenger.of(context).showSnackBar(appSnackBar(result.message));
       await _load();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('요청을 처리하지 못했어요. 다시 시도해 주세요.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appSnackBar('요청을 처리하지 못했어요. 다시 시도해 주세요.'));
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -338,8 +278,7 @@ class _NotificationDetailViewState extends State<NotificationDetailView> {
                   : Icons.format_list_bulleted,
               size: 28),
           const SizedBox(width: 14),
-          Expanded(
-              child: _text(widget.item['body']?.toString() ?? '리스트가 변경되었어요.'))
+          Expanded(child: _text(item['body']?.toString() ?? '리스트가 변경되었어요.'))
         ])),
         const SizedBox(height: 12),
         _card(
@@ -358,8 +297,10 @@ class _NotificationDetailViewState extends State<NotificationDetailView> {
 
   @override
   Widget build(BuildContext context) {
-    final date = DateTime.tryParse(widget.item['created_at']?.toString() ?? '')
-        ?.toLocal();
+    // 불러온 값이 바뀌면 다시 그립니다.
+    context.watch<NotificationDetailViewModel>();
+    final date =
+        DateTime.tryParse(item['created_at']?.toString() ?? '')?.toLocal();
     final pending = request?['status'] == 'pending' &&
         request?['requester_id'] == id('actor_id');
     return Scaffold(
@@ -417,10 +358,10 @@ class _NotificationDetailViewState extends State<NotificationDetailView> {
                                   muted: true)
                           ]),
                       const SizedBox(height: 16),
-                      _text(widget.item['title']?.toString() ?? '알림',
+                      _text(item['title']?.toString() ?? '알림',
                           size: 23, bold: true),
                       const SizedBox(height: 10),
-                      _text(widget.item['body']?.toString() ?? '', muted: true),
+                      _text(item['body']?.toString() ?? '', muted: true),
                       const SizedBox(height: 22),
                       if (error != null) ...[
                         TextButton.icon(
