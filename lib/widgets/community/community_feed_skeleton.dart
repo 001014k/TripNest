@@ -93,7 +93,8 @@ class _CommunityFeedSkeletonState extends State<CommunityFeedSkeleton>
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     child: Row(children: [
                       for (var i = 0; i < 4; i++)
-                        Expanded(child: Padding(
+                        Expanded(
+                            child: Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: _block(38),
                         )),
@@ -111,7 +112,8 @@ class _CommunityFeedSkeletonState extends State<CommunityFeedSkeleton>
                           mainAxisSpacing: 10,
                         ),
                         delegate: SliverChildBuilderDelegate(
-                            (_, __) => _card(true), childCount: 4),
+                            (_, __) => _card(true),
+                            childCount: 4),
                       )
                     : SliverList(
                         delegate: SliverChildBuilderDelegate(
