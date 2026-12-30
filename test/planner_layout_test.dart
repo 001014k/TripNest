@@ -27,8 +27,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('AI 여행 플래너'), findsOneWidget);
-      final left = tester.getTopLeft(find.ancestor(of: find.text('근처 명소'), matching: find.byType(InkWell)));
-      final right = tester.getTopLeft(find.ancestor(of: find.text('테마 여행'), matching: find.byType(InkWell)));
+      final left = tester.getTopLeft(find.ancestor(
+          of: find.text('근처 명소'), matching: find.byType(InkWell)));
+      final right = tester.getTopLeft(find.ancestor(
+          of: find.text('테마 여행'), matching: find.byType(InkWell)));
       expect(left.dy, right.dy);
       expect(right.dx, greaterThan(left.dx));
       await tester.tap(find.byType(TextField));
