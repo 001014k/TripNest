@@ -4,18 +4,30 @@ import 'package:fluttertrip/widgets/map/map_trip_list_sheet.dart';
 import 'package:fluttertrip/widgets/common/reference_design.dart';
 
 void main() {
-  testWidgets('Counts the owner once and unique invited members', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: MapTripListSheet(
-      lists: [{
-        'id': 'list', 'name': '함께 여행', 'user_id': 'owner',
-        'list_bookmarks': [],
-        'list_members': [
-          {'user_id': 'owner'}, {'user_id': 'friend'}, {'user_id': 'friend'},
-        ],
-      }],
-      selectedListId: null, onSelect: (_) {}, onReset: () {},
+  testWidgets('Counts the owner once and unique invited members',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: MapTripListSheet(
+      lists: [
+        {
+          'id': 'list',
+          'name': '함께 여행',
+          'user_id': 'owner',
+          'list_bookmarks': [],
+          'list_members': [
+            {'user_id': 'owner'},
+            {'user_id': 'friend'},
+            {'user_id': 'friend'},
+          ],
+        }
+      ],
+      selectedListId: null,
+      onSelect: (_) {},
+      onReset: () {},
     ))));
-    expect(tester.widget<ReferencePeople>(find.byType(ReferencePeople)).count, 2);
+    expect(
+        tester.widget<ReferencePeople>(find.byType(ReferencePeople)).count, 2);
   });
 
   testWidgets(
