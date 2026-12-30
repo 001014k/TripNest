@@ -2,7 +2,7 @@ import 'package:flutter/cupertino.dart'
     show CupertinoDatePicker, CupertinoDatePickerMode;
 import '../../widgets/schedule/schedule_browser.dart';
 import '../../widgets/schedule/schedule_detail_sheet.dart';
-import '../../widgets/places/address_photo_preview.dart';
+import '../../widgets/places/place_keyword_icon.dart';
 import '../../models/lists/list_schedule_draft.dart';
 import '../../models/markers/marker_model.dart';
 import '../../navigation/app_tab_shell.dart';
@@ -657,12 +657,7 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
                   width: 44,
                   height: 44,
                   child: hasPlace && _placeId != null
-                      ? AddressPhotoPreview(
-                          key: ValueKey('schedule-place-$_placeId'),
-                          address: _placeAddress,
-                          title: _placeLabel,
-                          keyword: _placeKeyword.isEmpty ? null : _placeKeyword,
-                          size: 44)
+                      ? PlaceKeywordThumbnail(keyword: _placeKeyword)
                       : const ColoredBox(
                           color: TN.surfaceContainerLow,
                           child: Icon(Icons.place_outlined, color: TN.primary)),
@@ -1020,12 +1015,7 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
         child: SizedBox(
           width: 48,
           height: 48,
-          child: AddressPhotoPreview(
-              key: ValueKey('schedule-preview-${place.id}'),
-              keyword: place.keyword,
-              address: place.address,
-              title: place.title,
-              size: 48),
+          child: PlaceKeywordThumbnail(keyword: place.keyword),
         ),
       ),
     ]);

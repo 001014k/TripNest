@@ -47,6 +47,8 @@ class AddMarkersToListViewModel extends ChangeNotifier {
   final Map<String, Set<String>> _markersInLists = {};
 
   // 해당 리스트에 이미 추가된 마커인지 여부
+  String keywordOf(Marker marker) => _markerKeywords[marker.markerId] ?? '';
+
   bool isMarkerInList(Marker marker, String listId) {
     if (!_markersInLists.containsKey(listId)) return false;
     return _markersInLists[listId]!.contains(marker.markerId.value);

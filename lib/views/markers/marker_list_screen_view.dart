@@ -9,7 +9,7 @@ import 'markerdetail_view.dart';
 import '../../models/markers/marker_model.dart';
 import '../../mappers/marker_map_adapter.dart';
 import '../../widgets/common/travel_shimmer.dart';
-import '../../widgets/places/address_photo_preview.dart';
+import '../../widgets/places/place_keyword_icon.dart';
 import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class MarkerListScreen extends StatefulWidget {
@@ -485,7 +485,9 @@ class _MarkerListScreenState extends State<MarkerListScreen>
               ClipRRect(
                 borderRadius: BorderRadius.circular(TN.radiusMd),
                 child: SizedBox(
-                    width: 48, height: 48, child: _buildMarkerPhoto(marker)),
+                    width: 48,
+                    height: 48,
+                    child: PlaceKeywordThumbnail(keyword: marker.keyword)),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -552,17 +554,6 @@ class _MarkerListScreenState extends State<MarkerListScreen>
       child: isSelected
           ? const Icon(Icons.check_rounded, color: TN.onPrimary, size: 16)
           : null,
-    );
-  }
-
-  Widget _buildMarkerPhoto(MarkerModel marker) {
-    return AddressPhotoPreview(
-      key: ValueKey('saved-place-photo-${marker.id}'),
-      keyword: {'호텔': '숙소', '음식점': '맛집'}[marker.keyword] ?? marker.keyword,
-      address: marker.address,
-      title: marker.title,
-      size: 48,
-      fit: BoxFit.cover,
     );
   }
 

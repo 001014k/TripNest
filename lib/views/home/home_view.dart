@@ -3,7 +3,6 @@ import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import '../../widgets/common/visible_load_gate.dart';
 import '../../widgets/common/press_scale.dart';
 import 'dart:async';
-import '../../widgets/places/place_star_rating.dart';
 import '../../widgets/home/home_skeleton.dart';
 import '../../widgets/home/home_date_strip.dart';
 
@@ -845,8 +844,7 @@ class _RecentMarkersSectionState extends State<RecentMarkersSection> {
           final marker = widget.markers[index];
           return VisibleLoadGate(
               key: _cardKey(marker),
-              onVisible: () =>
-                  context.read<HomeDashboardViewModel>().ensureRating(marker),
+              onVisible: () {},
               builder: (context, visible) =>
                   _buildMarkerCard(marker, visible: visible));
         },
@@ -858,10 +856,6 @@ class _RecentMarkersSectionState extends State<RecentMarkersSection> {
       ValueKey((marker.id, marker.title, marker.address));
 
   Widget _buildMarkerCard(MarkerModel marker, {required bool visible}) {
-    final query = marker.title.isEmpty
-        ? marker.address
-        : '${marker.title} ${marker.address}';
-    final rating = context.watch<HomeDashboardViewModel>().getRating(query);
     return SizedBox(
         width:
             (MediaQuery.sizeOf(context).width * .42).clamp(140, 200).toDouble(),
@@ -916,13 +910,6 @@ class _RecentMarkersSectionState extends State<RecentMarkersSection> {
                                         style: const TextStyle(
                                             color: Colors.white,
                                             fontWeight: FontWeight.bold)),
-                                    const SizedBox(height: 4),
-                                    PlaceStarRating(
-                                        rating: rating,
-                                        starSize: 14,
-                                        onDark: true,
-                                        textStyle: AppDesign.caption
-                                            .copyWith(color: Colors.white)),
                                     const SizedBox(height: 4),
                                     Text(marker.address,
                                         maxLines: 1,

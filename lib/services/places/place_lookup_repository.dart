@@ -64,10 +64,14 @@ class PlaceLookupRepository {
     return future;
   }
 
-  Future<Map<String, dynamic>?> find(String query) {
+  /// 검색어에 맞는 장소의 ID만 찾습니다.
+  ///
+  /// 이름·주소·사진까지 요청하면 유료(Text Search Pro)이지만 ID만 요청하면
+  /// 무료입니다. 이 필드 목록에 다른 항목을 추가하지 마세요.
+  Future<String?> findId(String query) async {
     final key = queryKey(query);
-    if (key.isEmpty) return Future.value(null);
-    return _share('search:$key', () async {
+    if (key.isEmpty) return null;
+    final place = await _share('search:$key', () async {
       calls['search'] = calls['search']! + 1;
       final response = await _client
           .post(
@@ -75,12 +79,11 @@ class PlaceLookupRepository {
             headers: {
               'Content-Type': 'application/json',
               'X-Goog-Api-Key': apiKey,
-              'X-Goog-FieldMask':
-                  'places.id,places.displayName,places.formattedAddress,places.photos'
+              'X-Goog-FieldMask': 'places.id'
             },
             body: jsonEncode({
               'textQuery': query,
-              'maxResultCount': 5,
+              'maxResultCount': 1,
               'languageCode': 'ko',
               'regionCode': 'KR'
             }),
@@ -90,25 +93,12 @@ class PlaceLookupRepository {
         throw PlacesLookupException(response.statusCode);
       }
       final places = (jsonDecode(response.body)['places'] as List?) ?? [];
-      if (places.isEmpty) return null;
-      // 입력한 이름·주소의 단어와 가장 많이 일치하는 후보를 우선합니다.
-      final words = key.split(' ');
-      Map<String, dynamic>? best;
-      var bestScore = -1;
-      for (final raw in places.whereType<Map>()) {
-        final place = Map<String, dynamic>.from(raw);
-        final text = queryKey(
-            '${place['displayName']?['text'] ?? ''} ${place['formattedAddress'] ?? ''}');
-        final score = words.where(text.contains).length;
-        if (score > bestScore) {
-          best = place;
-          bestScore = score;
-        }
-      }
-      final id = best?['id'];
-      if (id is String) await rememberId(query, id);
-      return best;
+      final id = places.whereType<Map>().firstOrNull?['id'];
+      if (id is! String || id.isEmpty) return null;
+      await rememberId(query, id);
+      return {'id': id};
     });
+    return place?['id'] as String?;
   }
 
   Future<Map<String, dynamic>?> lookup(String query, String fields) async {
@@ -117,13 +107,7 @@ class PlaceLookupRepository {
     var id = _ids[key] ?? await _idStore?.read(key);
     id ??= _ids[key];
     if (id != null) _ids[key] = id;
-    Map<String, dynamic>? found;
-    if (id == null) {
-      found = await find(query);
-      id = found?['id'] as String?;
-      // 최초 사진 검색 결과에 요청한 메타데이터가 이미 포함되어 있습니다.
-      if (fields == photoFields) return found;
-    }
+    id ??= await findId(query);
     if (id == null) return null;
     // 전체 상세 응답에는 사진도 포함되므로 진행 중인 요청이 있으면 공유합니다.
     if (fields == photoFields) {
@@ -137,14 +121,13 @@ class PlaceLookupRepository {
       // 더 이상 유효하지 않은 ID는 한 번만 다시 검색하며 무한 재시도하지 않습니다.
       _ids.remove(key);
       await _idStore?.remove(key);
-      found = await find(query);
-      final replacement = found?['id'] as String?;
-      if (fields == photoFields) return found;
+      final replacement = await findId(query);
       if (replacement == null || replacement == id) return null;
       return _details(replacement, fields);
     }
   }
 
+  /// 이 두 항목만 요청하면 Place Details도 무료입니다.
   static const photoFields = 'id,photos';
   static const detailFields =
       'id,photos,currentOpeningHours,regularOpeningHours,rating,userRatingCount,internationalPhoneNumber,nationalPhoneNumber,formattedAddress,googleMapsUri';

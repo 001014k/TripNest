@@ -1,4 +1,4 @@
-import '../../widgets/places/address_photo_preview.dart';
+import '../../widgets/places/place_keyword_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
@@ -273,11 +273,7 @@ class _AddMarkersBodyState extends State<_AddMarkersBody> {
               child: SizedBox(
                 width: 44,
                 height: 44,
-                child: AddressPhotoPreview(
-                    key: ValueKey(id),
-                    address: address,
-                    title: marker.infoWindow.title,
-                    size: 44),
+                child: PlaceKeywordThumbnail(keyword: vm.keywordOf(marker)),
               ),
             ),
             const SizedBox(width: 12),

@@ -1,7 +1,7 @@
 import '../../design/app_design.dart';
 import '../../services/notifications/notification_inbox_service.dart';
 import '../../viewmodels/notifications/notifications_viewmodel.dart';
-import '../../widgets/places/address_photo_preview.dart';
+import '../../widgets/places/place_keyword_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -365,9 +365,7 @@ class _NotificationThumbnail extends StatelessWidget {
             child: SizedBox(
                 width: 44,
                 height: 48,
-                child: AddressPhotoPreview(
-                    address: place['address']?.toString() ?? '',
-                    title: place['title']?.toString(),
-                    size: 48))));
+                child: PlaceKeywordThumbnail(
+                    keyword: place['keyword']?.toString()))));
   }
 }

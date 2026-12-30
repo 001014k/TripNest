@@ -45,9 +45,7 @@ class _SplashScreenViewState extends State<SplashScreenView>
   Future<void> _prepareAuthenticatedUser(String userId) async {
     if (!mounted) return;
     // 최근 장소 데이터만 준비합니다. 사진·평점 API 호출과 홈 이동은 기다리지 않습니다.
-    unawaited(context
-        .read<HomeDashboardViewModel>()
-        .ensureRecentMarkers(loadRatings: false));
+    unawaited(context.read<HomeDashboardViewModel>().ensureRecentMarkers());
     try {
       await handleIncomingSharedAddress(
         context,

@@ -981,12 +981,9 @@ class _PremiumLinkCardState extends State<_PremiumLinkCard> {
                                       spacing: 4,
                                       runSpacing: 5,
                                       children: [
-                                        for (final place in places.take(3))
-                                          ReferencePhoto(
-                                              title: place.placeTitle ?? '',
-                                              address: place.placeAddress!,
-                                              width: 30,
-                                              height: 30),
+                                        const Icon(Icons.place_outlined,
+                                            size: 14,
+                                            color: AppDesign.secondaryText),
                                         Text('장소 ${places.length}개 추출됨  ›',
                                             style: const TextStyle(
                                                 fontSize: 10,
