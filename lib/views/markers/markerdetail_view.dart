@@ -7,6 +7,7 @@ import '../../widgets/common/app_photo_hero.dart';
 import '../../navigation/app_page_route.dart';
 import '../../widgets/common/app_overlays.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/places/google_maps_text.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -137,17 +138,21 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
                           child: Text(vm.title, style: TN.headlineLg)),
                       if (vm.rating != null) ...[
                         const SizedBox(height: 8),
-                        Row(children: [
-                          const Icon(Icons.star_rounded,
-                              size: 18, color: TN.starGold),
-                          const SizedBox(width: 4),
-                          Text(vm.rating!.toStringAsFixed(1),
-                              style: TN.labelLg),
-                          if (vm.reviewCount != null) ...[
-                            const SizedBox(width: 4),
-                            Text('(리뷰 ${vm.reviewCount}개)', style: TN.bodySm),
-                          ],
-                        ]),
+                        Wrap(
+                            spacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              const Icon(Icons.star_rounded,
+                                  size: 18, color: TN.starGold),
+                              Text(vm.rating!.toStringAsFixed(1),
+                                  style: TN.labelLg),
+                              if (vm.reviewCount != null)
+                                Text('(리뷰 ${vm.reviewCount}개)',
+                                    style: TN.bodySm),
+                              const Padding(
+                                  padding: EdgeInsets.only(left: 4),
+                                  child: GoogleMapsText()),
+                            ]),
                       ],
                       if (vm.memo?.isNotEmpty ?? false) ...[
                         const SizedBox(height: 12),
@@ -669,6 +674,7 @@ class _InfoCard extends StatelessWidget {
                   color: vm.isOpen == false ? TN.onSurfaceVariant : null)),
           const SizedBox(height: 2),
           Text(todayHours ?? '영업시간 정보 없음', style: TN.bodySm),
+          if (hasHours) const GoogleMapsText(),
         ]),
       ),
       _InfoRow(
@@ -701,7 +707,11 @@ class _InfoCard extends StatelessWidget {
         _InfoRow(
           icon: Icons.call_outlined,
           onTap: () => launchUrl(Uri.parse('tel:${vm.phone}')),
-          child: Text(vm.phone!, style: TN.bodyLg),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(vm.phone!, style: TN.bodyLg),
+            const GoogleMapsText(),
+          ]),
         ),
       _InfoRow(
         icon: Icons.sell_outlined,
@@ -803,11 +813,17 @@ class _ReviewCard extends StatelessWidget {
                         ]),
                       ),
                     const SizedBox(height: 4),
-                    Text(
-                        vm.reviewCount == null
-                            ? 'Google 리뷰'
-                            : 'Google 리뷰 ${vm.reviewCount}개',
-                        style: TN.bodySm),
+                    Wrap(
+                        spacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const GoogleMapsText(),
+                          Text(
+                              vm.reviewCount == null
+                                  ? '리뷰'
+                                  : '리뷰 ${vm.reviewCount}개',
+                              style: TN.bodySm),
+                        ]),
                   ],
                 ),
               ),

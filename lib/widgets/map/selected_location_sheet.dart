@@ -1,5 +1,6 @@
 import '../onboarding/screen_guide_target.dart';
 import 'package:flutter/material.dart';
+import '../places/google_maps_text.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import '../places/address_photo_preview.dart';
@@ -135,7 +136,9 @@ class SelectedLocationSheet extends StatelessWidget {
                                                         fontSize: 12,
                                                         color: Color(
                                                             0xFF555860)))),
-                                          ])
+                                          ]),
+                                        if (rating != null)
+                                          const GoogleMapsText()
                                         else
                                           const Text('평점 정보 없음',
                                               style: TextStyle(
