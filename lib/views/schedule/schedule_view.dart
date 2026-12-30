@@ -55,7 +55,8 @@ class ScheduleView extends StatelessWidget {
   // 화면이 사라지면 Provider가 ViewModel을 정리합니다.
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider(
-        create: (_) => ScheduleViewModel(),
+        // 화면이 구독하기 전에 첫 조회를 시작해, 그리는 도중에 로딩 알림이 오지 않게 합니다.
+        create: (_) => ScheduleViewModel()..loadMonth(),
         child: const _ScheduleBody(),
       );
 }
@@ -72,7 +73,6 @@ class _ScheduleViewState extends State<_ScheduleBody> {
   @override
   void initState() {
     super.initState();
-    _reload();
     ScheduleViewModel.changes.addListener(_reload);
   }
 
@@ -87,7 +87,10 @@ class _ScheduleViewState extends State<_ScheduleBody> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final active = AppTabVisibility.maybeOf(context)?.active ?? true;
-    if (active && !_tabWasActive) _reload();
+    if (active && !_tabWasActive) {
+      // 탭을 다시 그리는 중이므로, 다 그린 뒤에 새로 불러옵니다.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reload());
+    }
     _tabWasActive = active;
   }
 
