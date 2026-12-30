@@ -213,7 +213,11 @@ class ChatRecommendationViewModel extends ChangeNotifier {
           placeTitle, parsedPlace['address'] as String? ?? '');
       final placeDetailsList = verified?['location'] != null
           ? <Map<String, dynamic>>[
-              {'location': verified!['location'], 'rating': verified['rating']}
+              {
+                'id': verified!['placeId'],
+                'location': verified['location'],
+                'rating': verified['rating']
+              }
             ]
           : await _placesService.searchPlacesByKeyword(
               '$placeTitle ${parsedPlace['address'] ?? ''}');
@@ -227,6 +231,7 @@ class ChatRecommendationViewModel extends ChangeNotifier {
             'title': parsedPlace['title'],
             'address': parsedPlace['address'],
             'snippet': parsedPlace['snippet'],
+            'placeId': placeDetails['id'],
             'rating': placeDetails['rating'],
             'lat': location['latitude'],
             'lng': location['longitude'],
@@ -393,6 +398,29 @@ class ChatRecommendationViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Google에서 받은 별점·좌표는 저장할 수 없어 뺍니다. 장소 ID는 저장해도 됩니다.
+  static List<Map<String, dynamic>> _storedPlaces(Object? places) => [
+        if (places is List)
+          for (final place in places.whereType<Map>())
+            {
+              for (final entry in place.entries)
+                if (!const {'rating', 'lat', 'lng'}.contains(entry.key))
+                  entry.key.toString(): entry.value
+            }
+      ];
+
+  /// 추천 장소의 좌표입니다. 저장했던 기록에는 좌표가 없어 다시 받습니다.
+  Future<({double lat, double lng})?> positionOf(
+      Map<String, dynamic> place) async {
+    final lat = place['lat'], lng = place['lng'];
+    if (lat is num && lng is num) {
+      return (lat: lat.toDouble(), lng: lng.toDouble());
+    }
+    return _placesService.findPosition(
+        placeId: place['placeId']?.toString(),
+        query: '${place['title'] ?? ''} ${place['address'] ?? ''}'.trim());
+  }
+
   Future<void> _saveRecommendation(
       String title, List<Map<String, dynamic>> places) async {
     final owner = _currentUserId;
@@ -414,13 +442,13 @@ class ChatRecommendationViewModel extends ChangeNotifier {
       'p_expected_revision': _sessionRevision,
       'p_write_id': const Uuid().v4(),
       'p_title': title,
-      'p_places': places.isNotEmpty
+      'p_places': _storedPlaces(places.isNotEmpty
           ? places
-          : (previousPlaces.isEmpty ? [] : previousPlaces.first),
+          : (previousPlaces.isEmpty ? [] : previousPlaces.first)),
       'p_category': _usageMenu == 'history' ? _restoredCategory : _category,
       'p_conversation': [
         for (final m in savedMessages)
-          {...m, 'places': _placesByMessage[m] ?? []}
+          {...m, 'places': _storedPlaces(_placesByMessage[m])}
       ],
     };
     await retrySave();
@@ -458,6 +486,13 @@ class ChatRecommendationViewModel extends ChangeNotifier {
       return;
     }
     final payload = Map<String, dynamic>.from(draft['payload'] as Map);
+    // 예전 버전이 기기에 남긴 임시 기록에는 별점·좌표가 들어 있을 수 있습니다.
+    payload['p_places'] = _storedPlaces(payload['p_places']);
+    payload['p_conversation'] = [
+      for (final m
+          in (payload['p_conversation'] as List? ?? []).whereType<Map>())
+        {...m, 'places': _storedPlaces(m['places'])}
+    ];
     loadRecentRecommendation({
       'id': payload['p_id'],
       'title': payload['p_title'],

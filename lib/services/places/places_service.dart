@@ -21,6 +21,26 @@ class PlacesService {
   Future<Map<String, dynamic>?> searchPlaceDetails(String query) =>
       _repository.lookup(query, PlaceLookupRepository.detailFields);
 
+  /// 저장된 장소 ID로 좌표를 다시 받고, 없거나 만료됐으면 [query]로 찾습니다.
+  Future<({double lat, double lng})?> findPosition(
+      {String? placeId, required String query}) async {
+    Map<String, dynamic>? place;
+    if (placeId != null) {
+      try {
+        place = await _repository.basics(placeId);
+      } on PlacesLookupException catch (error) {
+        if (error.statusCode != 404) rethrow;
+      }
+    }
+    place ??= await _repository.lookup(query, 'id,location');
+    final location = place?['location'];
+    if (location is! Map) return null;
+    final lat = location['latitude'], lng = location['longitude'];
+    return lat is num && lng is num
+        ? (lat: lat.toDouble(), lng: lng.toDouble())
+        : null;
+  }
+
   Future<Map<String, dynamic>?> searchRating(String query) =>
       _repository.lookup(query, 'id,rating,userRatingCount');
 

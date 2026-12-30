@@ -507,8 +507,14 @@ class _ChatMessageBubble extends StatelessWidget {
   Future<void> _savePlaceToMap(
       BuildContext context, Map<String, dynamic> place) async {
     try {
-      final lat = (place['lat'] as num).toDouble();
-      final lng = (place['lng'] as num).toDouble();
+      final position = await vm.positionOf(place);
+      if (!context.mounted) return;
+      if (position == null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appSnackBar('장소 위치를 찾지 못했어요.'));
+        return;
+      }
+      final (:lat, :lng) = position;
       final result = await Navigator.push<Map<String, dynamic>>(
         context,
         AppPageRoute(
@@ -516,6 +522,7 @@ class _ChatMessageBubble extends StatelessWidget {
           builder: (_) => MarkerCreationScreen(
             initialTitle: place['name'] ?? place['title'] ?? '',
             initialAddress: place['address'] ?? '',
+            initialPlaceId: place['placeId']?.toString(),
             initialLatLng: LatLng(lat, lng),
           ),
         ),
@@ -527,7 +534,7 @@ class _ChatMessageBubble extends StatelessWidget {
         snippet: result['snippet'] as String?,
         position: LatLng(lat, lng),
         keyword: result['keyword'] as String,
-        address: result['address'] as String? ?? place['address'] ?? '',
+        address: result['address'] as String? ?? '',
         listId: result['listId'] as String?,
         onTapCallback: (markerId) => mapViewModel.onMarkerTapped(markerId),
       );
@@ -535,7 +542,7 @@ class _ChatMessageBubble extends StatelessWidget {
       if (saved) vm.markPlaceSaved(place);
       ScaffoldMessenger.of(context).showSnackBar(
         appSnackBar(saved
-            ? "${result['title']}을(를) 지도에 저장했어요."
+            ? "${result['displayTitle']}을(를) 지도에 저장했어요."
             : '장소를 저장하지 못했어요. 다시 시도해 주세요.'),
       );
     } catch (error) {
