@@ -1,3 +1,4 @@
+import 'package:fluttertrip/widgets/places/photo_credit.dart';
 import '../../models/places/place_photo.dart';
 import '../common/app_overlays.dart';
 import '../../design/app_design.dart';
@@ -63,7 +64,8 @@ class MarkerDeleteDialog extends StatelessWidget {
                         decoration: BoxDecoration(
                             color: const Color(0xfff6f6f8),
                             borderRadius: BorderRadius.circular(18)),
-                        child: Row(children: [
+                        child: PhotoCreditScope(
+                            child: Row(children: [
                           ClipRRect(
                               borderRadius: BorderRadius.circular(12),
                               child: SizedBox(
@@ -110,6 +112,7 @@ class MarkerDeleteDialog extends StatelessWidget {
                                                   height: 1.4,
                                                   color: Color(0xff858591))))
                                     ]),
+                                const PhotoCredit(reserveSpace: false),
                                 if (tags.isNotEmpty) ...[
                                   const SizedBox(height: 8),
                                   Wrap(
@@ -160,7 +163,7 @@ class MarkerDeleteDialog extends StatelessWidget {
                                           .toList())
                                 ]
                               ])),
-                        ])),
+                        ]))),
                     const SizedBox(height: 16),
                     AppDialogActions(
                         cancel: OutlinedButton(

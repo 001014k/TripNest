@@ -100,14 +100,14 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
                               controller: _pageController,
                               currentPage: _currentPage)),
                       Positioned(
-                          left: 12,
+                          left: 14,
                           top: topInset + 12,
                           child: _FloatingIconButton(
                               tooltip: '뒤로 가기',
                               icon: Icons.arrow_back_ios_new_rounded,
                               onPressed: () => Navigator.pop(ctx))),
                       Positioned(
-                          right: 12,
+                          right: 14,
                           top: topInset + 12,
                           child: _FloatingIconButton(
                               tooltip: '더보기',
@@ -553,6 +553,7 @@ class _ReferencePlaceHeroState extends State<_ReferencePlaceHero> {
                           reference: photos[index].reference,
                           photo: photos[index],
                           keyword: widget.vm.keyword,
+                          labelBottom: 14,
                           active: index == widget.currentPage,
                           placeholder: placeholder)),
                 if (photos.length > 1)

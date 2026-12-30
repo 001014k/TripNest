@@ -1,3 +1,4 @@
+import 'package:fluttertrip/widgets/places/photo_credit.dart';
 import '../onboarding/screen_guide_target.dart';
 import 'package:flutter/material.dart';
 import '../../models/lists/list_model.dart';
@@ -40,7 +41,8 @@ class TravelListCard extends StatelessWidget {
               onTap: onOpen,
               child: Padding(
                 padding: const EdgeInsets.all(TN.cardPadding),
-                child: Row(children: [
+                child: PhotoCreditScope(
+                    child: Row(children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(TN.radiusMd),
                     child: SizedBox(
@@ -72,6 +74,7 @@ class TravelListCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TN.bodySm),
+                        const PhotoCredit(),
                         const SizedBox(height: 8),
                         Row(children: [
                           if (people > 1) ...[
@@ -89,7 +92,7 @@ class TravelListCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                ]),
+                ])),
               ),
             ),
             const Divider(height: 1, thickness: 1, color: Color(0xFFE8E8E9)),

@@ -6,10 +6,8 @@ import '../../models/community/community_post_model.dart';
 import '../../services/places/address_photo_preview_service.dart';
 
 class CommunityPostGallery extends StatefulWidget {
-  const CommunityPostGallery(
-      {super.key, required this.post, this.service, this.topInset = 0});
+  const CommunityPostGallery({super.key, required this.post, this.service});
   final CommunityPost post;
-  final double topInset;
   final AddressPhotoPreviewService? service;
 
   @override
@@ -120,7 +118,7 @@ class _CommunityPostGalleryState extends State<CommunityPostGallery>
                   reference: _photos[index].reference,
                   photo: _photos[index],
                   keyword: widget.post.placeCategory,
-                  topInset: widget.topInset,
+                  labelBottom: 34,
                   active: visible && index == _index,
                   placeholder: _placeholder(),
                 ),

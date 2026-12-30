@@ -1,3 +1,4 @@
+import 'package:fluttertrip/widgets/places/photo_credit.dart';
 import 'dart:async';
 import '../common/reference_design.dart' show ReferenceCalendar;
 import '../common/app_overlays.dart';
@@ -579,9 +580,11 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
                     child: Padding(
                         padding: const EdgeInsets.all(10),
                         child: IntrinsicHeight(
-                            child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
+                            child: PhotoCreditScope(
+                                child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
                               ClipRRect(
                                   borderRadius: BorderRadius.circular(12),
                                   child: SizedBox(
@@ -638,6 +641,7 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
                                     const SizedBox(height: 4),
                                     Text(entry.metadata,
                                         style: _TripHistoryEntry.metadataStyle),
+                                    PhotoCredit(reserveSpace: !featured),
                                     const SizedBox(height: 8),
                                     if (featured) const Spacer(),
                                     if (featured)
@@ -659,7 +663,7 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
                                             style: AppDesign.caption)
                                       ]),
                                   ])),
-                            ]))),
+                            ])))),
                   )),
             ));
   }

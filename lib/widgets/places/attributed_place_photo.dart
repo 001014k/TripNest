@@ -5,6 +5,7 @@ import '../../design/app_springs.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../models/places/place_photo.dart';
 import 'no_store_image.dart';
+import 'photo_credit.dart';
 import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class AttributedPlacePhoto extends StatefulWidget {
@@ -16,13 +17,16 @@ class AttributedPlacePhoto extends StatefulWidget {
       this.onReady,
       this.keyword,
       this.trailingInset = 0,
-      this.topInset = 0,
+      this.labelBottom,
       this.clientFactory});
   final http.Client Function()? clientFactory;
   final PlacePhoto photo;
   final String? keyword;
   final double trailingInset;
-  final double topInset;
+
+  /// 값을 주면 카테고리와 출처를 사진 왼쪽 아래, 바닥에서 이만큼 위에 놓습니다.
+  /// 없으면 사진 맨 위에 놓습니다.
+  final double? labelBottom;
   final Widget placeholder;
   final BoxFit fit;
   final VoidCallback? onReady;
@@ -32,13 +36,13 @@ class AttributedPlacePhoto extends StatefulWidget {
 
 class _AttributedPlacePhotoState extends State<AttributedPlacePhoto> {
   late PhotoDisplaySession _session;
+  PhotoCreditScopeState? _scope;
   PlacePhoto get photo => widget.photo;
   Widget get placeholder => widget.placeholder;
   BoxFit get fit => widget.fit;
   VoidCallback? get onReady => widget.onReady;
   String? get keyword => widget.keyword;
   double get trailingInset => widget.trailingInset;
-  double get topInset => widget.topInset;
   @override
   void initState() {
     super.initState();
@@ -56,8 +60,23 @@ class _AttributedPlacePhotoState extends State<AttributedPlacePhoto> {
     }
   }
 
+  /// 사진 위에 출처를 넣지 못할 때 옆의 [PhotoCredit]에 출처를 표시합니다.
+  void _reportCredit(PhotoCreditScopeState? scope, bool shown) {
+    if (scope == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        scope.setCredit(this, shown ? () => _details(context) : null);
+      }
+    });
+  }
+
   @override
   void dispose() {
+    final scope = _scope;
+    if (scope != null) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => scope.setCredit(this, null));
+    }
     _session.dispose();
     super.dispose();
   }
@@ -100,10 +119,25 @@ class _AttributedPlacePhotoState extends State<AttributedPlacePhoto> {
         final minimumWidth = sourceWidth +
             28 +
             trailingInset +
+            (widget.labelBottom != null ? 20 : 0) +
             (keyword == null
                 ? 0
                 : 35 + MediaQuery.textScalerOf(context).scale(12));
-        if (photo.isGoogle && constraints.maxWidth < minimumWidth) {
+        // 왼쪽 아래에 놓을 때는 사진을 덮는 그늘 대신 글자 뒤에만 둥근 배경을 깝니다.
+        final floating = widget.labelBottom != null;
+        final narrow = photo.isGoogle && constraints.maxWidth < minimumWidth;
+        final scope = _scope = PhotoCreditScope.maybeOf(context);
+        _reportCredit(scope, narrow);
+        if (narrow && scope != null) {
+          return SizedBox.expand(
+              child: NoStoreImage(
+                  url: photo.reference,
+                  session: _session,
+                  placeholder: placeholder,
+                  fit: fit,
+                  onReady: onReady));
+        }
+        if (narrow) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (context.mounted) onReady?.call();
           });
@@ -112,6 +146,18 @@ class _AttributedPlacePhotoState extends State<AttributedPlacePhoto> {
               onPressed: () => _details(context),
               icon: const Icon(Icons.photo_outlined));
         }
+        // 오른쪽 아래의 사진 순서 표시와 겹치지 않게 자리를 비우고,
+        // 큰 글씨라 자리가 모자라면 한 줄 위로 올립니다.
+        final counterWidth =
+            floating ? 24 + MediaQuery.textScalerOf(context).scale(36) : 0.0;
+        final besideCounter =
+            constraints.maxWidth >= minimumWidth + counterWidth;
+        final labelBottom = floating
+            ? widget.labelBottom! +
+                (besideCounter
+                    ? 0
+                    : 24 + MediaQuery.textScalerOf(context).scale(16))
+            : null;
         return Stack(fit: StackFit.expand, children: [
           NoStoreImage(
               url: photo.reference,
@@ -119,65 +165,88 @@ class _AttributedPlacePhotoState extends State<AttributedPlacePhoto> {
               placeholder: placeholder,
               fit: fit,
               onReady: onReady),
-          if (photo.isGoogle || keyword != null)
+          if (!floating && (photo.isGoogle || keyword != null))
             Positioned(
-                top: topInset,
+                top: 0,
                 left: 0,
                 right: 0,
                 height: 40 + MediaQuery.textScalerOf(context).scale(16),
-                child: IgnorePointer(
+                child: const IgnorePointer(
                     child: DecoratedBox(
                         decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Colors.black87, Colors.transparent]),
-                )))),
+                            gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                      Colors.black87,
+                      Colors.transparent
+                    ]))))),
           if (photo.isGoogle || keyword != null)
             Positioned(
-                top: 8 + topInset,
-                left: keyword == null ? null : 8,
-                right: 8 + trailingInset,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (keyword != null) ...[
-                    Flexible(
-                        child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 6),
+                top: floating ? null : 8,
+                bottom: labelBottom,
+                left: keyword == null ? null : (floating ? 16 : 8),
+                right: 8 + trailingInset + (besideCounter ? counterWidth : 0),
+                child: Align(
+                    alignment: keyword == null
+                        ? Alignment.topRight
+                        : Alignment.topLeft,
+                    widthFactor: keyword == null ? 1 : null,
+                    heightFactor: 1,
+                    child: DecoratedBox(
+                        key: const ValueKey('photo-label'),
+                        decoration: BoxDecoration(
+                            color: floating ? Colors.black54 : null,
+                            borderRadius: BorderRadius.circular(20)),
+                        child: Padding(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: floating ? 6 : 0),
                             child:
                                 Row(mainAxisSize: MainAxisSize.min, children: [
-                              ...[
-                                Icon(placeKeywordIcon(keyword!),
-                                    size: 16, color: Colors.white),
-                                const SizedBox(width: 3),
+                              if (keyword != null) ...[
+                                Flexible(
+                                    child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 6, vertical: 6),
+                                        child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              ...[
+                                                Icon(placeKeywordIcon(keyword!),
+                                                    size: 16,
+                                                    color: Colors.white),
+                                                const SizedBox(width: 3),
+                                              ],
+                                              Flexible(
+                                                  child: Text(keyword!,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                          fontSize: 12,
+                                                          color:
+                                                              Colors.white))),
+                                            ]))),
+                                const SizedBox(width: 4),
                               ],
-                              Flexible(
-                                  child: Text(keyword!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                          fontSize: 12, color: Colors.white))),
-                            ]))),
-                    const SizedBox(width: 4),
-                  ],
-                  if (photo.isGoogle)
-                    Material(
-                        color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(20),
-                        child: InkWell(
-                            onTap: () => _details(context),
-                            borderRadius: BorderRadius.circular(20),
-                            child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 6),
-                                child: Text('Google Maps',
-                                    maxLines: 1,
-                                    style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w400,
-                                        color: Colors.white,
-                                        letterSpacing: 0))))),
-                ])),
+                              if (photo.isGoogle)
+                                Material(
+                                    color: Colors.transparent,
+                                    borderRadius: BorderRadius.circular(20),
+                                    child: InkWell(
+                                        onTap: () => _details(context),
+                                        borderRadius: BorderRadius.circular(20),
+                                        child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 6, vertical: 6),
+                                            child: Text('Google Maps',
+                                                maxLines: 1,
+                                                style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w400,
+                                                    color: Colors.white,
+                                                    letterSpacing: 0))))),
+                            ]))))),
         ]);
       });
 }

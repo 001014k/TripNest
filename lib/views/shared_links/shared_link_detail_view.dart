@@ -1,3 +1,4 @@
+import 'package:fluttertrip/widgets/places/photo_credit.dart';
 import '../../models/places/place_photo.dart';
 import '../../widgets/places/lazy_place_photo.dart';
 import '../../widgets/common/visible_load_gate.dart';
@@ -418,7 +419,8 @@ class _ExtractedPlaceCard extends StatelessWidget {
 
     return ReferenceCard(
         padding: const EdgeInsets.all(9),
-        child: Row(children: [
+        child: PhotoCreditScope(
+            child: Row(children: [
           ClipRRect(
               borderRadius: BorderRadius.circular(11),
               child: SizedBox(
@@ -446,6 +448,7 @@ class _ExtractedPlaceCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                         fontSize: 17, fontWeight: FontWeight.w700)),
+                const PhotoCredit(reserveSpace: false),
                 const SizedBox(height: 10),
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Icon(Icons.place_outlined,
@@ -500,7 +503,7 @@ class _ExtractedPlaceCard extends StatelessWidget {
                           fontSize: 11, color: AppDesign.primaryText)),
                 ]),
               )),
-        ]));
+        ])));
   }
 }
 

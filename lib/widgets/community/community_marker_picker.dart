@@ -1,3 +1,4 @@
+import 'package:fluttertrip/widgets/places/photo_credit.dart';
 import '../../models/places/place_photo.dart';
 import 'package:flutter/material.dart';
 import '../../design/app_springs.dart';
@@ -242,7 +243,8 @@ class _CommunityMarkerPickerState extends State<CommunityMarkerPicker> {
                         : const BoxDecoration(
                             border: Border(
                                 bottom: BorderSide(color: Color(0xfff1f1f4)))),
-                    child: Row(children: [
+                    child: PhotoCreditScope(
+                        child: Row(children: [
                       ClipRRect(
                           borderRadius: BorderRadius.circular(12),
                           child: SizedBox(
@@ -284,6 +286,7 @@ class _CommunityMarkerPickerState extends State<CommunityMarkerPicker> {
                                           style: const TextStyle(
                                               fontSize: 11, color: _muted)))
                                 ]),
+                            const PhotoCredit(reserveSpace: false),
                             if (marker.category?.isNotEmpty == true) ...[
                               const SizedBox(height: 6),
                               Container(
@@ -324,6 +327,6 @@ class _CommunityMarkerPickerState extends State<CommunityMarkerPicker> {
                                   ? Colors.black
                                   : const Color(0xffc7c7ce),
                               size: 24)),
-                    ])))));
+                    ]))))));
   }
 }

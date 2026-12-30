@@ -140,10 +140,7 @@ class _CommunityPostDetailBodyState extends State<_CommunityPostDetailBody> {
                           width: double.infinity,
                           child: post.isMarkerShare
                               ? CommunityPostGallery(
-                                  key: ValueKey(post.id),
-                                  post: post,
-                                  topInset:
-                                      MediaQuery.paddingOf(context).top + 60)
+                                  key: ValueKey(post.id), post: post)
                               : const ColoredBox(color: AppDesign.secondaryBg)),
                       SafeArea(
                           bottom: false,

@@ -2,6 +2,7 @@ import '../common/visible_load_gate.dart';
 import '../../services/places/address_photo_preview_service.dart';
 import 'package:flutter/material.dart';
 import 'attributed_place_photo.dart';
+import 'photo_credit.dart';
 import '../../design/app_design.dart';
 import '../../design/app_springs.dart';
 import '../../viewmodels/places/address_photo_preview_viewmodel.dart';
@@ -99,7 +100,9 @@ class _AddressPhotoPreviewState extends State<AddressPhotoPreview>
             LayoutBuilder(builder: (context, constraints) {
               final compact = constraints.maxWidth <
                   96 * MediaQuery.textScalerOf(context).scale(1);
-              if (compact) {
+              final hasCredit = PhotoCreditScope.maybeOf(context) != null;
+              // 옆에 출처를 적을 자리가 없는 작은 칸은 아이콘만 보여 줍니다.
+              if (compact && !hasCredit) {
                 if (widget.enabled) _ready();
                 return SizedBox(
                     height: widget.size,
@@ -146,6 +149,7 @@ class _AddressPhotoPreviewState extends State<AddressPhotoPreview>
 
               if (vm.error != null || vm.photoUrl == null) {
                 _ready();
+                if (compact) return _gradientPlaceholder();
                 return Stack(fit: StackFit.passthrough, children: [
                   _gradientPlaceholder(),
                   Positioned.fill(

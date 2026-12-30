@@ -1,3 +1,4 @@
+import 'package:fluttertrip/widgets/places/photo_credit.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../navigation/app_page_route.dart';
@@ -232,7 +233,8 @@ class _FriendProfileViewState extends State<_FriendProfileBody> {
                             fontSize: 16, fontWeight: FontWeight.w700)))),
             SliverToBoxAdapter(
                 child: SizedBox(
-                    height: 120,
+                    // 사진 88 + 간격, 장소 이름과 사진 출처 두 줄
+                    height: 100 + MediaQuery.textScalerOf(context).scale(36),
                     child: places.isEmpty
                         ? const Center(
                             child: Text('리스트에 장소를 추가해 보세요.',
@@ -247,7 +249,8 @@ class _FriendProfileViewState extends State<_FriendProfileBody> {
                                 onTap: () => _open(places[i]['list']),
                                 child: SizedBox(
                                     width: 98,
-                                    child: Column(children: [
+                                    child: PhotoCreditScope(
+                                        child: Column(children: [
                                       ReferencePhoto(
                                           title: places[i]['title'] ?? '',
                                           width: 98,
@@ -256,8 +259,9 @@ class _FriendProfileViewState extends State<_FriendProfileBody> {
                                       Text(places[i]['title'] ?? '',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(fontSize: 11))
-                                    ])))))),
+                                          style: const TextStyle(fontSize: 11)),
+                                      const PhotoCredit()
+                                    ]))))))),
             if (vm.loading)
               const SliverToBoxAdapter(
                   child: Center(child: CircularProgressIndicator())),

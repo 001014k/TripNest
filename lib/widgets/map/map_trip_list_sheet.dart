@@ -1,3 +1,4 @@
+import 'package:fluttertrip/widgets/places/photo_credit.dart';
 import 'package:flutter/material.dart';
 import '../common/reference_design.dart';
 
@@ -66,7 +67,8 @@ class MapTripListSheet extends StatelessWidget {
                           onTap: () => onSelect(id),
                           child: Padding(
                               padding: const EdgeInsets.symmetric(vertical: 6),
-                              child: Row(children: [
+                              child: PhotoCreditScope(
+                                  child: Row(children: [
                                 if (title.isNotEmpty)
                                   ReferencePhoto(
                                       title: title, width: 66, height: 72)
@@ -97,6 +99,7 @@ class MapTripListSheet extends StatelessWidget {
                                           style: const TextStyle(
                                               fontSize: 12,
                                               color: Color(0xFF85868A))),
+                                      if (title.isNotEmpty) const PhotoCredit(),
                                       const SizedBox(height: 6),
                                       ReferencePeople(count: participantCount),
                                     ])),
@@ -121,7 +124,7 @@ class MapTripListSheet extends StatelessWidget {
                                           Text('경로 시작',
                                               style: TextStyle(fontSize: 12))
                                         ])),
-                              ])));
+                              ]))));
                     })),
             const SizedBox(height: 14),
             SizedBox(
