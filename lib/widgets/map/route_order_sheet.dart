@@ -1,3 +1,4 @@
+import 'package:fluttertrip/widgets/places/photo_credit.dart';
 import '../onboarding/screen_guide_target.dart';
 import 'package:flutter/material.dart';
 import '../places/address_photo_preview.dart';
@@ -143,7 +144,8 @@ class _RouteOrderSheetState extends State<RouteOrderSheet> {
                                             child: Padding(
                                                 padding:
                                                     const EdgeInsets.all(8),
-                                                child: Row(children: [
+                                                child: PhotoCreditScope(
+                                                    child: Row(children: [
                                                   ClipRRect(
                                                       borderRadius:
                                                           BorderRadius.circular(
@@ -208,6 +210,7 @@ class _RouteOrderSheetState extends State<RouteOrderSheet> {
                                                                           color:
                                                                               Color(0xff898992))))
                                                             ]),
+                                                        const PhotoCredit(),
                                                         const SizedBox(
                                                             height: 5),
                                                         Container(
@@ -264,7 +267,7 @@ class _RouteOrderSheetState extends State<RouteOrderSheet> {
                                                               size: 21,
                                                               color: Color(
                                                                   0xffaaaab2)))),
-                                                ]))))))
+                                                ])))))))
                           ])));
                 })),
         SafeArea(

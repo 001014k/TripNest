@@ -1,3 +1,4 @@
+import 'package:fluttertrip/widgets/places/photo_credit.dart';
 import '../../widgets/places/place_keyword_icon.dart';
 import '../../navigation/app_page_route.dart';
 import '../../viewmodels/map/mapsample_viewmodel.dart';
@@ -696,7 +697,8 @@ class _MarkerInfoCard extends StatelessWidget {
                   child: InkWell(
                       onHighlightChanged: onHighlight,
                       onTap: () => navigateToMarkerDetail(marker),
-                      child: Row(children: [
+                      child: PhotoCreditScope(
+                          child: Row(children: [
                         SizedBox(
                             width: 96,
                             height: 80,
@@ -752,6 +754,7 @@ class _MarkerInfoCard extends StatelessWidget {
                                         overflow: TextOverflow.ellipsis,
                                         style: AppDesign.caption)),
                               ]),
+                              const PhotoCredit(),
                             ])),
                         if (onDelete != null)
                           IconButton(
@@ -766,7 +769,7 @@ class _MarkerInfoCard extends StatelessWidget {
                                   padding: EdgeInsets.all(8),
                                   child: Icon(Icons.drag_handle,
                                       size: 22, color: AppDesign.subtleText))),
-                      ])),
+                      ]))),
                 )));
   }
 }

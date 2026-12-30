@@ -85,6 +85,7 @@ class PlannerPlaceCard extends StatelessWidget {
                               PlaceStarRating(
                                 rating: rating,
                                 starSize: 16,
+                                onDark: true,
                                 textStyle: AppDesign.caption.copyWith(
                                   color: AppDesign.whiteText,
                                 ),

@@ -1,3 +1,4 @@
+import 'package:fluttertrip/widgets/places/photo_credit.dart';
 import '../../widgets/onboarding/screen_guide_target.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -333,7 +334,8 @@ class _ListCollaborationViewState extends State<_ListCollaborationBody> {
                     Container(
                       padding: const EdgeInsets.all(TN.cardPadding),
                       decoration: TN.card(),
-                      child: Row(children: [
+                      child: PhotoCreditScope(
+                          child: Row(children: [
                         ReferencePhoto(
                             title: list?.coverTitle ?? '',
                             width: 52,
@@ -353,8 +355,9 @@ class _ListCollaborationViewState extends State<_ListCollaborationBody> {
                               Text(
                                   '${list?.markerCount ?? 0}개의 장소 · $memberCount명의 멤버',
                                   style: TN.bodySm),
+                              const PhotoCredit(),
                             ])),
-                      ]),
+                      ])),
                     ),
                     if (vm.isCurrentUserOwner) ...[
                       const SizedBox(height: 16),

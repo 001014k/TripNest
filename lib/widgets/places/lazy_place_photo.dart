@@ -13,11 +13,11 @@ class LazyPlacePhoto extends StatefulWidget {
       this.resolver,
       this.photo,
       this.keyword,
-      this.topInset = 0});
+      this.labelBottom});
   final String reference;
   final PlacePhoto? photo;
   final String? keyword;
-  final double topInset;
+  final double? labelBottom;
   final bool active;
   final Widget placeholder;
   final PlacePhotoResolver? resolver;
@@ -64,7 +64,7 @@ class _LazyPlacePhotoState extends State<LazyPlacePhoto>
             builder: (_, snapshot) => snapshot.hasData
                 ? AttributedPlacePhoto(
                     keyword: widget.keyword,
-                    topInset: widget.topInset,
+                    labelBottom: widget.labelBottom,
                     photo: (widget.photo ??
                             PlacePhoto(
                                 reference: widget.reference,

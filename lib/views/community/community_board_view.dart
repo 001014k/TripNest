@@ -1,3 +1,4 @@
+import 'package:fluttertrip/widgets/places/photo_credit.dart';
 import '../../models/places/place_photo.dart';
 import 'dart:async';
 import '../../widgets/onboarding/screen_guide_target.dart';
@@ -1172,7 +1173,8 @@ class _MarkerSelector extends StatelessWidget {
             const Text('저장한 장소',
                 style: TextStyle(fontSize: 14, color: Color(0xff747481))),
             const SizedBox(height: 12),
-            Row(children: [
+            PhotoCreditScope(
+                child: Row(children: [
               if (value != null) ...[
                 ClipRRect(
                     borderRadius: BorderRadius.circular(13),
@@ -1220,6 +1222,7 @@ class _MarkerSelector extends StatelessWidget {
                                         fontSize: 12,
                                         color: Color(0xff858591))))
                           ]),
+                      const PhotoCredit(reserveSpace: false),
                       if (value!.category?.isNotEmpty == true) ...[
                         const SizedBox(height: 8),
                         Container(
@@ -1236,7 +1239,7 @@ class _MarkerSelector extends StatelessWidget {
                   ])),
               const SizedBox(width: 8),
               const Icon(Icons.keyboard_arrow_down),
-            ]),
+            ])),
           ])),
     );
   }
