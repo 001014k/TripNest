@@ -357,6 +357,8 @@ class _HomeDashboardViewState extends State<_HomeDashboardBody>
   Widget _homeListCard(ListModel list) {
     final people = list.collaboratorCount + 1;
     return SizedBox(
+      // 리스트 순서가 바뀌어도 같은 카드의 사진을 그대로 씁니다.
+      key: ValueKey(list.id),
       width: 232,
       child: PressScale(
         child: Semantics(
@@ -829,12 +831,20 @@ class _RecentMarkersSectionState extends State<RecentMarkersSection> {
         padding: const EdgeInsets.symmetric(horizontal: TN.pageMargin),
         scrollDirection: Axis.horizontal,
         itemCount: widget.markers.length.clamp(0, 5),
+        // 새 장소가 앞에 추가돼 자리가 밀려도 같은 카드의 사진을 그대로 씁니다.
+        findItemIndexCallback: (key) {
+          final index = widget.markers
+              .take(5)
+              .toList()
+              .indexWhere((m) => _cardKey(m) == key);
+          return index < 0 ? null : index;
+        },
         separatorBuilder: (_, __) => const SizedBox(width: AppDesign.spacing8),
         scrollCacheExtent: const ScrollCacheExtent.pixels(0),
         itemBuilder: (context, index) {
           final marker = widget.markers[index];
           return VisibleLoadGate(
-              key: ValueKey((marker.id, marker.title, marker.address)),
+              key: _cardKey(marker),
               onVisible: () =>
                   context.read<HomeDashboardViewModel>().ensureRating(marker),
               builder: (context, visible) =>
@@ -843,6 +853,9 @@ class _RecentMarkersSectionState extends State<RecentMarkersSection> {
       ),
     );
   }
+
+  static Key _cardKey(MarkerModel marker) =>
+      ValueKey((marker.id, marker.title, marker.address));
 
   Widget _buildMarkerCard(MarkerModel marker, {required bool visible}) {
     final query = marker.title.isEmpty
@@ -907,6 +920,7 @@ class _RecentMarkersSectionState extends State<RecentMarkersSection> {
                                     PlaceStarRating(
                                         rating: rating,
                                         starSize: 14,
+                                        onDark: true,
                                         textStyle: AppDesign.caption
                                             .copyWith(color: Colors.white)),
                                     const SizedBox(height: 4),
