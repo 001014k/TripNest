@@ -245,13 +245,7 @@ class LinkPlaceExtractorService {
               '${preview.longitude}',
             );
 
-            return LinkPlacePreview(
-              url: url,
-              title: source.name,
-              address: preview.address,
-              latitude: preview.latitude,
-              longitude: preview.longitude,
-            );
+            return preview.copyWith(url: url, title: source.name);
           } catch (e) {
             debugPrint(
               '❌ [Instagram] 장소 검색 실패: '
@@ -588,6 +582,8 @@ class LinkPlaceExtractorService {
         address: address,
         latitude: (location?['latitude'] as num?)?.toDouble(),
         longitude: (location?['longitude'] as num?)?.toDouble(),
+        placeId: place['id']?.toString(),
+        googleTitle: true,
       );
       await PlaceLookupRepository.shared.rememberSearchResult(place);
       matches.add(_PlaceMatch(
@@ -635,6 +631,8 @@ class LinkPlaceExtractorService {
           latitude: (location?['lat'] as num?)?.toDouble() ?? preview.latitude,
           longitude:
               (location?['lng'] as num?)?.toDouble() ?? preview.longitude,
+          placeId: preview.placeId,
+          googleTitle: preview.googleTitle,
         ),
       );
       return await _resolveNearbyPlaceName(

@@ -167,13 +167,7 @@ class SharedLinkViewModel extends ChangeNotifier {
     String? sharedText,
   }) async {
     final preview = await _placeExtractor.extract(url, sharedText: sharedText);
-    return LinkPlacePreview(
-      url: url,
-      title: preview.title,
-      address: preview.address,
-      latitude: preview.latitude,
-      longitude: preview.longitude,
-    );
+    return preview.copyWith(url: url);
   }
 
   Future<List<LinkPlacePreview>> findPlacePreviews(String query) {
