@@ -1,4 +1,3 @@
-import '../../services/places/place_lookup_repository.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
@@ -13,16 +12,12 @@ import '../../services/shared_links/shared_link_service.dart';
 class HomeDashboardViewModel extends ChangeNotifier {
   HomeDashboardViewModel(
       {Future<List<Map<String, dynamic>>> Function()? markerLoader,
-      Future<double?> Function(String)? ratingLoader,
       String? Function()? owner})
       : _markerLoader =
             markerLoader ?? (() => MarkerService().getRecentMarkers(limit: 5)),
-        _ratingLoader = ratingLoader,
         _owner = owner ?? (() => UserChangesService().currentUserId);
   final Future<List<Map<String, dynamic>>> Function() _markerLoader;
-  final Future<double?> Function(String)? _ratingLoader;
   final String? Function() _owner;
-  final Map<String, Future<double?>> _ratingPending = {};
   int _markerRevision = 0, _linkRevision = 0;
   String? recentMarkersError, sharedLinksError;
   bool _disposed = false;
@@ -68,7 +63,6 @@ class HomeDashboardViewModel extends ChangeNotifier {
 
   List<MarkerModel> get recentMarkers => _recentMarkers;
   List<SharedLinkModel> get sharedLinks => _sharedLinks;
-  final Map<String, double?> _ratingCache = {};
   RealtimeChannel? _realtimeChannel;
   String? _realtimeUserId;
 
@@ -86,50 +80,32 @@ class HomeDashboardViewModel extends ChangeNotifier {
     });
   }
 
-  // Public Getter 추가
-  double? getRating(String query) {
-    return _ratingCache[query];
-  }
-
-  String _getQueryKey(MarkerModel marker) {
-    return (marker.title.isNotEmpty)
-        ? '${marker.title} ${marker.address}'
-        : marker.address;
-  }
-
   Future<void>? _recentRequest;
   String? _recentRequestOwner, _recentLoadedOwner;
   bool _hasRecentData = false;
 
   /// 시작 화면과 홈이 같은 조회를 공유합니다. 실패한 결과는 재사용하지 않습니다.
-  Future<void> ensureRecentMarkers({bool loadRatings = false}) async {
+  Future<void> ensureRecentMarkers() async {
     final owner = _owner();
     if (_disposed) return;
     if (_recentRequest != null && _recentRequestOwner == owner) {
       await _recentRequest;
     } else if (!_hasRecentData || _recentLoadedOwner != owner) {
-      await loadRecentMarkers(loadRatings: false);
-    }
-    if (loadRatings &&
-        !_disposed &&
-        owner == _owner() &&
-        recentMarkersError == null) {
-      unawaited(_loadRatings(List.of(_recentMarkers), _markerRevision, owner));
+      await loadRecentMarkers();
     }
   }
 
-  Future<void> loadRecentMarkers({bool loadRatings = false}) {
+  Future<void> loadRecentMarkers() {
     _recentRequestOwner = _owner();
     late final Future<void> request;
-    request = _fetchRecentMarkers(loadRatings: loadRatings).whenComplete(() {
+    request = _fetchRecentMarkers().whenComplete(() {
       if (identical(_recentRequest, request)) _recentRequest = null;
     });
     _recentRequest = request;
     return request;
   }
 
-  // loadRecentMarkers() 안에 _loadRatings() 호출 유지
-  Future<void> _fetchRecentMarkers({required bool loadRatings}) async {
+  Future<void> _fetchRecentMarkers() async {
     if (_disposed) return;
     final revision = ++_markerRevision;
     final owner = _owner();
@@ -144,9 +120,6 @@ class HomeDashboardViewModel extends ChangeNotifier {
       recentMarkersError = null;
       _hasRecentData = true;
       _recentLoadedOwner = owner;
-      if (loadRatings) {
-        unawaited(_loadRatings(List.of(_recentMarkers), revision, owner));
-      }
     } catch (_) {
       if (!_disposed && revision == _markerRevision && owner == _owner()) {
         recentMarkersError = '저장한 장소를 불러오지 못했어요.';
@@ -157,35 +130,6 @@ class HomeDashboardViewModel extends ChangeNotifier {
         notifyListeners();
       }
     }
-  }
-
-  Future<void> _loadRatings(
-      List<MarkerModel> markers, int revision, String? owner) async {
-    for (final marker in markers) {
-      if (_disposed || revision != _markerRevision || owner != _owner()) return;
-      final key = _getQueryKey(marker);
-      if (_ratingCache.containsKey(key)) continue;
-      final pending = _ratingPending.putIfAbsent(
-          key, () => (_ratingLoader ?? _getGoogleRating)(key));
-      double? rating;
-      try {
-        rating = await pending;
-      } catch (_) {/* 다음 조회 때 다시 시도합니다. */} finally {
-        if (identical(_ratingPending[key], pending)) _ratingPending.remove(key);
-      }
-      if (_disposed || owner != _owner()) return;
-      if (rating != null) _ratingCache[key] = rating;
-      if (revision == _markerRevision) notifyListeners();
-    }
-  }
-
-  Future<void> ensureRating(MarkerModel marker) =>
-      _loadRatings([marker], _markerRevision, _owner());
-
-  Future<double?> _getGoogleRating(String query) async {
-    final details =
-        await PlaceLookupRepository.shared.lookup(query, 'id,rating');
-    return (details?['rating'] as num?)?.toDouble();
   }
 
   // 공유 링크 불러오는 함수 추가

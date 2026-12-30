@@ -5,15 +5,23 @@ import 'package:http/testing.dart';
 import 'package:fluttertrip/services/places/address_photo_preview_service.dart';
 
 void main() {
-  test('Gallery selects matching place and returns at most five unique photos', () async {
-    final service = AddressPhotoPreviewService(client: MockClient((request) async {
-      expect(jsonDecode(request.body)['textQuery'], '테스트 공원, 서울 성동구');
-      return http.Response(jsonEncode({'places': [
-        {'displayName': {'text': '다른 장소'}, 'formattedAddress': '부산',
-          'photos': [{'name': 'wrong'}]},
-        {'displayName': {'text': '테스트 공원'}, 'formattedAddress': '서울 성동구',
-          'photos': [for (var i = 0; i < 7; i++) {'name': 'places/test/photos/$i'}]},
-      ]}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+  test('Gallery finds the place ID first and returns at most five photos',
+      () async {
+    final service =
+        AddressPhotoPreviewService(client: MockClient((request) async {
+      if (request.method == 'POST') {
+        expect(jsonDecode(request.body)['textQuery'], '테스트 공원, 서울 성동구');
+        return http.Response('{"places":[{"id":"test"}]}', 200);
+      }
+      expect(request.url.path, '/v1/places/test');
+      return http.Response(
+          jsonEncode({
+            'id': 'test',
+            'photos': [
+              for (var i = 0; i < 7; i++) {'name': 'places/test/photos/$i'}
+            ]
+          }),
+          200);
     }));
     final photos = await service.loadPhotos('서울 성동구', '테스트 공원');
     expect(photos, hasLength(5));

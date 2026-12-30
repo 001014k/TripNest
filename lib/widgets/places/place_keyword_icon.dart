@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../design/tripnest_tokens.dart';
 import '../../models/markers/place_keywords.dart';
 
 /// 지도 키워드 칩과 키워드 시트에서 쓰는 아이콘입니다. 순서는 [placeKeywords]와 같아요.
@@ -36,3 +37,16 @@ IconData placeKeywordIcon(String? keyword) =>
       '체험' => Icons.local_activity_outlined,
       _ => Icons.place_outlined,
     };
+
+/// 목록의 작은 칸(48pt 이하)에 사진 대신 넣는 카테고리 아이콘입니다.
+/// 작은 사진마다 Google 사진 요금이 들지 않도록 외부 요청 없이 그립니다.
+class PlaceKeywordThumbnail extends StatelessWidget {
+  const PlaceKeywordThumbnail({super.key, this.keyword});
+  final String? keyword;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+      color: TN.surfaceContainerLow,
+      child: Center(
+          child: Icon(placeKeywordIcon(keyword), size: 22, color: TN.primary)));
+}
