@@ -47,7 +47,11 @@ void main() {
     ));
     await tester.runAsync(() async {
       final context = tester.element(find.byType(CombinedLoginView));
-      for (final asset in ['assets/images/login_seoul.png', 'assets/google_signin_button.png', 'assets/kakao_icon.png']) {
+      for (final asset in [
+        'assets/images/login_seoul.png',
+        'assets/google_signin_button.png',
+        'assets/kakao_icon.png'
+      ]) {
         await precacheImage(AssetImage(asset), context);
       }
     });
@@ -58,7 +62,8 @@ void main() {
     await tester.runAsync(() async {
       final rendered = await boundary.toImage();
       final bytes = await rendered.toByteData(format: ui.ImageByteFormat.png);
-      await File('/tmp/tripnest-login-preview.png').writeAsBytes(bytes!.buffer.asUint8List());
+      await File('/tmp/tripnest-login-preview.png')
+          .writeAsBytes(bytes!.buffer.asUint8List());
       rendered.dispose();
     });
     expect(tester.widget<TextField>(find.byType(TextField).last).obscureText,
