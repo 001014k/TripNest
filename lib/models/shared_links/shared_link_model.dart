@@ -9,6 +9,9 @@ class SharedLinkModel {
   final double? placeLatitude;
   final double? placeLongitude;
 
+  /// DB에 저장된 값입니다. Google 장소면 글자 대신 장소 ID 표기입니다.
+  final String? storedTitle, storedAddress;
+
   SharedLinkModel({
     this.id, // nullable이므로 required 제거
     required this.userId,
@@ -19,7 +22,10 @@ class SharedLinkModel {
     this.placeAddress,
     this.placeLatitude,
     this.placeLongitude,
-  });
+    String? storedTitle,
+    String? storedAddress,
+  })  : storedTitle = storedTitle ?? placeTitle,
+        storedAddress = storedAddress ?? placeAddress;
 
   factory SharedLinkModel.fromMap(Map<String, dynamic> map) {
     return SharedLinkModel(
@@ -32,6 +38,8 @@ class SharedLinkModel {
       placeAddress: map['place_address'] as String?,
       placeLatitude: (map['place_latitude'] as num?)?.toDouble(),
       placeLongitude: (map['place_longitude'] as num?)?.toDouble(),
+      storedTitle: map['place_title_ref'] as String?,
+      storedAddress: map['place_address_ref'] as String?,
     );
   }
 
@@ -42,8 +50,8 @@ class SharedLinkModel {
       'url': url,
       'platform': platform,
       'created_at': createdAt.toIso8601String(),
-      'place_title': placeTitle,
-      'place_address': placeAddress,
+      'place_title': storedTitle,
+      'place_address': storedAddress,
       'place_latitude': placeLatitude,
       'place_longitude': placeLongitude,
     };

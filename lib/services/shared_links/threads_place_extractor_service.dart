@@ -134,12 +134,7 @@ class ThreadsPlaceExtractorService {
       ].join(' '));
       if (matches.isEmpty) continue;
       final best = matches.first;
-      places['${best.title}|${best.address}'] = LinkPlacePreview(
-          url: url,
-          title: best.title,
-          address: best.address,
-          latitude: best.latitude,
-          longitude: best.longitude);
+      places['${best.title}|${best.address}'] = best.copyWith(url: url);
     }
     return places.values.toList();
   }

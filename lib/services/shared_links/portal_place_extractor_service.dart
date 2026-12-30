@@ -145,13 +145,7 @@ class PortalPlaceExtractorService {
         if (verified.isEmpty) continue;
         final p = verified.first;
         results.putIfAbsent(
-            '${p.title}|${p.address}',
-            () => LinkPlacePreview(
-                url: url,
-                title: p.title,
-                address: p.address,
-                latitude: p.latitude,
-                longitude: p.longitude));
+            '${p.title}|${p.address}', () => p.copyWith(url: url));
       }
       if (results.isEmpty) {
         throw const FormatException(

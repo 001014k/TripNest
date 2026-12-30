@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../../services/places/place_reference.dart';
 import '../../models/shared_links/link_preview_data.dart';
 import '../../models/shared_links/shared_link_model.dart';
 import '../../services/shared_links/link_preview_service.dart';
@@ -120,7 +121,8 @@ class SharedLinkDetailViewModel extends ChangeNotifier {
 
   Future<void> _loadRating(SharedLinkModel place) async {
     final title = place.placeTitle?.trim() ?? '';
-    final address = place.placeAddress?.trim() ?? '';
+    // 장소 ID 표기를 넘기면 검색 없이 바로 그 장소를 조회합니다.
+    final address = place.storedAddress?.trim() ?? '';
     if (title.isEmpty || address.isEmpty) return;
     try {
       final result = await _ratingLoader('$title $address');
@@ -143,7 +145,12 @@ class SharedLinkDetailViewModel extends ChangeNotifier {
   String _normalized(String? value) => (value ?? '').trim().toLowerCase();
 
   bool _matchesSavedMarker(Map<String, dynamic> marker, SharedLinkModel place) {
-    final title = _normalized(place.placeTitle);
+    // 비교용 저장 장소는 이름을 조회하지 않으므로 저장된 값끼리 비교합니다.
+    final placeId = PlaceReference.idOf(place.storedAddress);
+    if (placeId != null && placeId == PlaceReference.idOf(marker['address'])) {
+      return true;
+    }
+    final title = _normalized(place.storedTitle);
     final titleMatches =
         title.isNotEmpty && title == _normalized(marker['title']?.toString());
     final lat = (marker['lat'] as num?)?.toDouble();
@@ -154,7 +161,7 @@ class SharedLinkDetailViewModel extends ChangeNotifier {
         lng != null &&
         (place.placeLatitude! - lat).abs() < 0.00005 &&
         (place.placeLongitude! - lng).abs() < 0.00005;
-    final address = _normalized(place.placeAddress);
+    final address = _normalized(place.storedAddress);
     final addressMatches = address.isNotEmpty &&
         address == _normalized(marker['address']?.toString());
     return (titleMatches && (coordinatesMatch || addressMatches)) ||

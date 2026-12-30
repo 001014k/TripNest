@@ -1,3 +1,5 @@
+import '../places/place_reference.dart';
+import '../places/place_text_resolver.dart';
 import 'instagram_extraction_cache.dart';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -8,6 +10,11 @@ class SharedLinkService {
   SharedLinkService({SupabaseClient? client})
       : _client = client ?? Supabase.instance.client;
   final SupabaseClient _client;
+
+  static Future<List<Map<String, dynamic>>> _withPlaceText(
+          Iterable<Map<String, dynamic>> rows) =>
+      PlaceTextResolver.shared.fill(rows,
+          titles: const ['place_title'], addresses: const ['place_address']);
 
   Future<void> saveSharedLinkPlace(
     String url,
@@ -26,8 +33,8 @@ class SharedLinkService {
       'p_places': [
         for (final place in places)
           {
-            'title': place.title,
-            'address': place.address,
+            'title': place.storedTitle,
+            'address': place.storedAddress,
             'latitude': place.latitude,
             'longitude': place.longitude,
           }
@@ -65,7 +72,9 @@ class SharedLinkService {
         .order('created_at', ascending: false)
         .order('id', ascending: false)
         .limit(40);
-    return response.map(SharedLinkModel.fromMap).toList();
+    return (await _withPlaceText(response))
+        .map(SharedLinkModel.fromMap)
+        .toList();
   }
 
   /// 하나의 공유 원본 URL에서 추출된 모든 장소를 반환합니다.
@@ -81,7 +90,9 @@ class SharedLinkService {
         .eq('url', url)
         .order('created_at', ascending: true);
 
-    return response.map((e) => SharedLinkModel.fromMap(e)).toList();
+    return (await _withPlaceText(response))
+        .map(SharedLinkModel.fromMap)
+        .toList();
   }
 
   Future<List<LinkPlacePreview>> loadInstagramPlaceResults(String url) async {
@@ -97,18 +108,22 @@ class SharedLinkService {
         .eq('user_id', user.id)
         .eq('platform', 'Instagram')
         .like('url', '%/$code%');
-    return rows
-        .where((r) =>
-            InstagramExtractionCache.canonicalUrl(r['url'] as String) ==
-                canonical &&
-            (r['place_title'] as String? ?? '').trim().isNotEmpty &&
-            (r['place_address'] as String? ?? '').trim().isNotEmpty)
+    final matched = rows.where((r) =>
+        InstagramExtractionCache.canonicalUrl(r['url'] as String) ==
+            canonical &&
+        (r['place_title'] as String? ?? '').trim().isNotEmpty &&
+        (r['place_address'] as String? ?? '').trim().isNotEmpty);
+    return (await _withPlaceText(matched))
+        // 주소를 받지 못한 장소가 있으면 빈 주소로 보여 주지 않습니다.
+        .where((r) => (r['place_address'] as String).isNotEmpty)
         .map((r) => LinkPlacePreview(
             url: url,
             title: r['place_title'] as String,
             address: r['place_address'] as String,
             latitude: (r['place_latitude'] as num?)?.toDouble(),
-            longitude: (r['place_longitude'] as num?)?.toDouble()))
+            longitude: (r['place_longitude'] as num?)?.toDouble(),
+            placeId: PlaceReference.idOf(r['place_address_ref']),
+            googleTitle: r['place_title_ref'] != null))
         .toList();
   }
 
@@ -147,7 +162,7 @@ class SharedLinkService {
       return false;
     }
 
-    final address = placePreview.address.trim();
+    final address = placePreview.storedAddress.trim();
 
     if (address.isNotEmpty) {
       final response = await _client
@@ -166,7 +181,7 @@ class SharedLinkService {
         .select('id')
         .eq('user_id', user.id)
         .eq('url', url)
-        .eq('place_title', placePreview.title.trim())
+        .eq('place_title', placePreview.storedTitle.trim())
         .limit(1);
 
     return response.isNotEmpty;
@@ -212,8 +227,8 @@ class SharedLinkService {
       if (existing != null) {
         if (placePreview != null && existing['place_address'] == null) {
           await _client.from('shared_links').update({
-            'place_title': placePreview.title,
-            'place_address': placePreview.address,
+            'place_title': placePreview.storedTitle,
+            'place_address': placePreview.storedAddress,
             'place_latitude': placePreview.latitude,
             'place_longitude': placePreview.longitude,
           }).eq('id', existing['id']);
@@ -228,8 +243,8 @@ class SharedLinkService {
         'url': url,
         'platform': platform,
         'created_at': DateTime.now().toIso8601String(),
-        'place_title': placePreview?.title,
-        'place_address': placePreview?.address,
+        'place_title': placePreview?.storedTitle,
+        'place_address': placePreview?.storedAddress,
         'place_latitude': placePreview?.latitude,
         'place_longitude': placePreview?.longitude,
       };

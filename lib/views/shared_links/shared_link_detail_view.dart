@@ -3,6 +3,7 @@ import '../../models/places/place_photo.dart';
 import '../../widgets/places/lazy_place_photo.dart';
 import '../../widgets/common/visible_load_gate.dart';
 import '../../widgets/places/place_star_rating.dart';
+import '../../services/places/place_reference.dart';
 import '../../navigation/app_page_route.dart';
 import '../../widgets/common/app_overlays.dart';
 import '../../widgets/common/reference_design.dart';
@@ -259,6 +260,7 @@ class _SharedLinkDetailViewState extends State<SharedLinkDetailView> {
             initialLatLng: position,
             initialTitle: link.placeTitle,
             initialAddress: address,
+            initialPlaceId: PlaceReference.idOf(link.storedAddress),
           ),
         ),
       );
@@ -278,7 +280,7 @@ class _SharedLinkDetailViewState extends State<SharedLinkDetailView> {
             snippet: result['snippet'] as String?,
             position: position,
             keyword: keyword,
-            address: result['address'] as String? ?? address,
+            address: result['address'] as String? ?? '',
             listId: result['listId'] as String?,
             onTapCallback: (_) {},
           );
