@@ -340,8 +340,9 @@ class _ScheduleEditViewState extends State<ScheduleEditView> {
                 endTime: _end,
                 colorValue: _color,
                 placeId: _placeId,
-                latitude: _latitude,
-                longitude: _longitude,
+                // 저장한 장소를 고르면 위치는 그 장소에서 읽습니다.
+                latitude: _placeId == null ? _latitude : null,
+                longitude: _placeId == null ? _longitude : null,
                 collaboratorIds: _participants),
             expectedRevision: old?.revision);
       }

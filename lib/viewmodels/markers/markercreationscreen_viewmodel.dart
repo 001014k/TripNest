@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import '../../models/markers/place_keywords.dart';
 import '../../services/lists/list_service.dart';
 import '../../services/places/geocoding_service.dart';
+import '../../services/places/place_lookup_repository.dart';
 
 class MarkerCreationScreenViewModel extends ChangeNotifier {
   MarkerCreationScreenViewModel({ListService? listService})
@@ -45,16 +46,20 @@ class MarkerCreationScreenViewModel extends ChangeNotifier {
 
   // 장소 저장은 MapSampleViewModel.addMarker → create_user_marker_atomic RPC로만 합니다.
 
-  Future<String> getAddressFromCoordinates(
+  /// 지도에서 찍은 위치의 주소입니다. 찾지 못하면 null입니다.
+  Future<GeocodedAddress?> getAddressFromCoordinates(
       double latitude, double longitude) async {
     try {
-      return await _geocodingService.findAddress(latitude, longitude) ??
-          '주소 정보를 불러올 수 없어요';
+      return await _geocodingService.findAddress(latitude, longitude);
     } catch (e) {
       debugPrint('Exception during reverse geocoding: $e');
-      return '주소 정보를 불러올 수 없어요';
+      return null;
     }
   }
+
+  /// 이름·주소에 맞는 Google 장소 ID입니다. ID만 요청하므로 무료입니다.
+  Future<String?> findPlaceId(String title, String address) =>
+      PlaceLookupRepository.shared.findId('$title $address'.trim());
 
   @override
   void dispose() {

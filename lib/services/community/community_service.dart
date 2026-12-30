@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../places/place_text_resolver.dart';
 
 /// 이야기 게시판(게시물·좋아요·댓글·장소 공유)을 Supabase에서 다룹니다.
 class CommunityService {
@@ -13,6 +14,12 @@ class CommunityService {
   String? get currentUserId => _client.auth.currentUser?.id;
 
   // ── 게시물 목록 ──
+
+  static Future<List<Map<String, dynamic>>> _withPlaceText(
+          Iterable<Map<String, dynamic>> posts) =>
+      PlaceTextResolver.shared.fill(posts,
+          titles: const ['place_title'],
+          addresses: const ['place_address', 'destination']);
 
   /// 최신순 게시물입니다. [after]를 넘기면 그 게시물 다음부터 이어서 가져옵니다.
   Future<List<Map<String, dynamic>>> fetchRecentPosts(
@@ -40,10 +47,10 @@ class CommunityService {
       query = query.or(
           'created_at.lt.$date,and(created_at.eq.$date,id.lt.${after['id']})');
     }
-    return await query
+    return _withPlaceText(await query
         .order('created_at', ascending: false)
         .order('id', ascending: false)
-        .limit(postPageSize);
+        .limit(postPageSize));
   }
 
   /// 인기순·주제·거리 정렬은 서버의 스냅샷 피드로 가져옵니다.
@@ -55,16 +62,23 @@ class CommunityService {
     double? longitude,
     String? snapshot,
     int after = 0,
-  }) async =>
-      Map<String, dynamic>.from(
-          await _client.rpc('community_feed_page', params: {
-        'p_sort': sort,
-        'p_topic': topic,
-        'p_lat': latitude,
-        'p_lng': longitude,
-        'p_snapshot': snapshot,
-        'p_after': after,
-      }));
+  }) async {
+    final page = Map<String, dynamic>.from(
+        await _client.rpc('community_feed_page', params: {
+      'p_sort': sort,
+      'p_topic': topic,
+      'p_lat': latitude,
+      'p_lng': longitude,
+      'p_snapshot': snapshot,
+      'p_after': after,
+    }));
+    return {
+      ...page,
+      'items': await _withPlaceText((page['items'] as List? ?? [])
+          .whereType<Map>()
+          .map(Map<String, dynamic>.from))
+    };
+  }
 
   /// [postIds] 가운데 내가 좋아요한 게시물 ID입니다.
   Future<Set<String>> fetchLikedPostIds(
@@ -113,7 +127,9 @@ class CommunityService {
       for (final row in page) {
         rows[row['id'].toString()] = row;
       }
-      if (page.length < myMarkerPageSize) return rows.values.toList();
+      if (page.length < myMarkerPageSize) {
+        return PlaceTextResolver.shared.fill(rows.values);
+      }
     }
   }
 

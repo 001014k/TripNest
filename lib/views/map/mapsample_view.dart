@@ -195,6 +195,9 @@ class _MapSampleViewState extends State<MapSampleView> {
             initialLatLng: marker.position,
             initialTitle: marker.infoWindow.title,
             initialAddress: marker.infoWindow.snippet,
+            initialPlaceId: _viewModel
+                .searchPlaceMetadata[marker.markerId.value]?['id']
+                ?.toString(),
           ),
         ),
       );
@@ -1453,7 +1456,8 @@ class _MarkerInfoBottomSheetState extends State<MarkerInfoBottomSheet> {
   @override
   void initState() {
     super.initState();
-    _title = widget.marker.infoWindow.title ?? '저장한 장소';
+    final pinTitle = widget.marker.infoWindow.title ?? '';
+    _title = pinTitle.isEmpty ? '저장한 장소' : pinTitle;
     _keyword = widget.keyword;
     _fetchMarkerDetail();
   }

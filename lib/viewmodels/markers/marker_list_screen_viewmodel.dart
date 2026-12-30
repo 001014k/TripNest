@@ -93,6 +93,10 @@ class MarkerListViewModel extends ChangeNotifier {
   Future<bool> renameMarker(String id, String title) async {
     final owner = _currentUserId;
     if (owner == null || title.trim().isEmpty) return false;
+    // 바꾸지 않은 이름을 저장하면 Google에서 받은 이름이 DB에 남습니다.
+    if (markers.any((m) => m['id'] == id && m['title'] == title.trim())) {
+      return true;
+    }
     try {
       final renamed = await _service.renameOwnMarker(owner, id, title.trim());
       if (_accountDisposed || _currentUserId != owner) {

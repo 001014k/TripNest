@@ -26,13 +26,14 @@ void main() {
     expect(result.map((s) => s.placeId), ['place-0', 'place-1', 'place-2']);
     expect(result.map((s) => s.id).toSet().length, 3);
     expect(result.first.startTime, start);
-    expect(result.first.toJson()['start_time'], start.toUtc().toIso8601String());
+    expect(
+        result.first.toJson()['start_time'], start.toUtc().toIso8601String());
     expect(result.last.toJson()['end_time'], end.toUtc().toIso8601String());
     expect(result.last.endTime, end);
     for (var i = 0; i < result.length; i++) {
-      expect(result[i].latitude, places[i].lat);
-      expect(result[i].longitude, places[i].lng);
-      expect(result[i].title, '여행 · 장소 $i');
+      expect(result[i].latitude, isNull);
+      expect(result[i].longitude, isNull);
+      expect(result[i].title, '여행 · ${i + 1}번째 장소');
       expect(result[i].userId, 'owner');
       expect(result[i].collaboratorIds, ['friend']);
       if (i > 0) expect(result[i].startTime, result[i - 1].endTime);

@@ -310,6 +310,8 @@ class MapSampleViewModel extends ChangeNotifier {
     final Map<MarkerId, String> newKeywords = {};
 
     for (final model in markerModels) {
+      // 좌표를 다시 받을 수 없게 된 장소는 지도에 놓지 않습니다.
+      if (model.lat == 0 && model.lng == 0) continue;
       if (model.ownerId == _currentUserId) {
         _ownPlaceIds.add(model.id);
       } else {
@@ -500,7 +502,9 @@ class MapSampleViewModel extends ChangeNotifier {
         userId, place.position.latitude, place.position.longitude);
     final title = (place.infoWindow.title ?? '').trim().toLowerCase();
     for (final row in rows) {
-      if ((row['title']?.toString() ?? '').trim().toLowerCase() == title) {
+      // 저장된 값이 장소 ID 표기면 이름과 표기 가운데 하나만 같아도 같은 장소입니다.
+      if ([row['title'], row['title_ref']].any((value) =>
+          value != null && value.toString().trim().toLowerCase() == title)) {
         return row['id'].toString();
       }
     }
@@ -586,6 +590,7 @@ class MapSampleViewModel extends ChangeNotifier {
     final Map<MarkerId, Marker> uniqueMarkersMap = {};
 
     for (var data in response) {
+      if (data['lat'] == null || data['lng'] == null) continue;
       final String keyword = data['keyword'] ?? 'default';
       // 별칭(맛집·숙소 등)도 같은 핀 그림으로 맞춥니다.
       final markerImagePath = placeMarkerAsset(keyword);
@@ -709,7 +714,9 @@ class MapSampleViewModel extends ChangeNotifier {
     if (revision != _listLoadRevision) return;
     final rowIds = <String, String>{};
 
-    final markers = await Future.wait(response.map((doc) async {
+    final markers = await Future.wait(response
+        .where((doc) => doc['lat'] != null && doc['lng'] != null)
+        .map((doc) async {
       final String rowId = doc['id']?.toString() ?? '';
       final String markerIdStr = doc['marker_id']?.toString() ?? '';
       if (rowId.isNotEmpty && markerIdStr.isNotEmpty) {

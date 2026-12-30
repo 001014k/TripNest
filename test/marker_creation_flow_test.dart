@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:provider/provider.dart';
 import 'package:fluttertrip/views/markers/markercreationscreen_view.dart';
 import 'package:fluttertrip/viewmodels/markers/markercreationscreen_viewmodel.dart';
 
 class FakeCreationModel extends MarkerCreationScreenViewModel {
   @override
   Future<void> fetchUserLists() async {}
+  @override
+  Future<String?> findPlaceId(String title, String address) async => null;
   @override
   List<Map<String, dynamic>> get lists => [
         {'id': 'list-1', 'name': '서울 여행', 'list_bookmarks': <dynamic>[]}
@@ -23,24 +24,21 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     Map<String, dynamic>? result;
-    await tester
-        .pumpWidget(ChangeNotifierProvider<MarkerCreationScreenViewModel>(
-      create: (_) => FakeCreationModel(),
-      child: MaterialApp(
-          home: Builder(
-              builder: (context) => Scaffold(
-                  body: TextButton(
-                      onPressed: () async {
-                        result = await Navigator.push<Map<String, dynamic>>(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) => const MarkerCreationScreen(
-                                    initialLatLng: LatLng(37.5, 127),
-                                    initialTitle: '테스트 장소',
-                                    initialAddress: '서울 성동구')));
-                      },
-                      child: const Text('열기'))))),
-    ));
+    await tester.pumpWidget(MaterialApp(
+        home: Builder(
+            builder: (context) => Scaffold(
+                body: TextButton(
+                    onPressed: () async {
+                      result = await Navigator.push<Map<String, dynamic>>(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const MarkerCreationScreen(
+                                  initialLatLng: LatLng(37.5, 127),
+                                  initialTitle: '테스트 장소',
+                                  initialAddress: '서울 성동구',
+                                  createViewModel: FakeCreationModel.new)));
+                    },
+                    child: const Text('열기'))))));
     await tester.tap(find.text('열기'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, '수정한 장소');
@@ -49,7 +47,7 @@ void main() {
     expect(find.text('카테고리 선택'), findsOneWidget);
     await tester.tap(find.text('다음'));
     await tester.pump();
-    expect(find.text('카테고리를 선택해주세요.'), findsOneWidget);
+    expect(find.text('카테고리를 선택해 주세요.'), findsOneWidget);
     await tester.tap(find.text('카페'));
     await tester.tap(find.text('다음'));
     await tester.pumpAndSettle();

@@ -1,4 +1,6 @@
 import '../notifications/notification_service.dart';
+import '../places/place_reference.dart';
+import '../places/place_text_resolver.dart';
 import 'package:flutter/foundation.dart';
 import '../infrastructure/database_helper.dart';
 import '../infrastructure/paged_rows.dart';
@@ -21,44 +23,45 @@ class MarkerService {
 
   /// 내 저장 장소를 모두 가져옵니다. 리스트에 담을 장소를 고를 때 씁니다.
   Future<List<Map<String, dynamic>>> fetchOwnMarkersForPicker(String userId,
-          {bool Function()? isCancelled}) =>
-      loadRowsById(
+          {bool Function()? isCancelled}) async =>
+      PlaceTextResolver.shared.fill(await loadRowsById(
           () => supabase
               .from('user_markers')
               .select('id,title,address,keyword,lat,lng')
               .eq('user_id', userId),
-          isCancelled: isCancelled);
+          isCancelled: isCancelled));
 
-  /// 같은 좌표(약 1m 이내)에 있는 내 저장 장소입니다. (id, title)
+  /// 같은 좌표(약 1m 이내)에 있는 내 저장 장소입니다. (id, title, address)
   Future<List<Map<String, dynamic>>> findOwnMarkersAt(
-          String userId, double lat, double lng) =>
-      supabase
+          String userId, double lat, double lng) async =>
+      PlaceTextResolver.shared.fill(await supabase
           .from('user_markers')
-          .select('id, title')
+          .select('id, title, address')
           .eq('user_id', userId)
           .gte('lat', lat - .00001)
           .lte('lat', lat + .00001)
           .gte('lng', lng - .00001)
-          .lte('lng', lng + .00001);
+          .lte('lng', lng + .00001));
 
   /// 지도 시트에 보여 줄 장소 정보와 주인 ID입니다.
-  Future<Map<String, dynamic>?> loadMarkerWithOwner(String markerId) => supabase
-      .from('user_markers')
-      .select('title, address, keyword, user_id')
-      .eq('id', markerId)
-      .maybeSingle();
+  Future<Map<String, dynamic>?> loadMarkerWithOwner(String markerId) async =>
+      PlaceTextResolver.shared.fillOne(await supabase
+          .from('user_markers')
+          .select('title, address, keyword, user_id')
+          .eq('id', markerId)
+          .maybeSingle());
 
   /// 저장한 장소 화면에 보여 줄 내 장소(삭제되지 않은 것)입니다.
   Future<List<Map<String, dynamic>>> fetchOwnMarkers(String userId,
-          {bool Function()? isCancelled}) =>
-      loadRowsById(
+          {bool Function()? isCancelled}) async =>
+      PlaceTextResolver.shared.fill(await loadRowsById(
           () => supabase
               .from('user_markers')
               .select(
                   'id, title, address, keyword, created_at, lat, lng, marker_image_path')
               .eq('user_id', userId)
               .isFilter('deleted_at', null),
-          isCancelled: isCancelled);
+          isCancelled: isCancelled));
 
   /// 내 장소를 지우고, 실제로 지워진 행이 있으면 true를 돌려줍니다.
   Future<bool> deleteOwnMarker(String userId, String markerId) async {
@@ -101,11 +104,14 @@ class MarkerService {
     return unique.values.toList();
   }
 
-  Future<Map<String, dynamic>?> loadMarkerDetail(String markerId) => supabase
-      .from('user_markers')
-      .select('title, address, keyword, snippet')
-      .eq('id', markerId)
-      .maybeSingle();
+  Future<Map<String, dynamic>?> loadMarkerDetail(String markerId) async =>
+      PlaceTextResolver.shared.fillOne(
+          await supabase
+              .from('user_markers')
+              .select('title, address, keyword, snippet')
+              .eq('id', markerId)
+              .maybeSingle(),
+          addresses: const ['address', 'snippet']);
 
   Future<void> deleteUserMarker(String markerId) async {
     final user = supabase.auth.currentUser;
@@ -146,12 +152,13 @@ class MarkerService {
     });
     // 데이터베이스 저장이 완료된 뒤 알림 전송을 시도합니다.
     if (listId != null) {
+      final notifiedTitle = PlaceReference.visible(title, fallback: '장소');
       try {
         if (_notifyAdded != null) {
-          await _notifyAdded(listId, id, title ?? '장소');
+          await _notifyAdded(listId, id, notifiedTitle);
         } else {
           await NotificationService(supabase: supabase).notifyMarkerAddedToList(
-              listId: listId, markerId: id, markerTitle: title ?? '장소');
+              listId: listId, markerId: id, markerTitle: notifiedTitle);
         }
       } catch (_) {
         debugPrint('장소 저장 완료, 알림 전송 실패');
@@ -215,7 +222,9 @@ class MarkerService {
           .limit(limit);
 
       // response는 List<Map<String, dynamic>> 타입임
-      return (response as List).cast<Map<String, dynamic>>();
+      return await PlaceTextResolver.shared.fill(
+          (response as List).cast<Map<String, dynamic>>(),
+          addresses: const ['address', 'snippet']);
     } catch (_) {
       rethrow;
     }

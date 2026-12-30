@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../services/places/geocoding_service.dart';
+import '../../services/places/place_reference.dart';
 import '../../navigation/app_page_route.dart';
 import '../../views/markers/markercreationscreen_view.dart';
 import '../../models/community/community_post_model.dart';
@@ -54,6 +55,8 @@ Future<bool> createMarkerFromStory(
                 initialLatLng: position,
                 initialTitle: post.placeTitle ?? post.title,
                 initialAddress: post.placeAddress,
+                initialPlaceId: PlaceReference.idOf(post.storedPlaceAddress) ??
+                    PlaceReference.idOf(post.storedPlaceTitle),
               )),
     );
     if (!context.mounted || result == null) return false;
@@ -77,7 +80,7 @@ Future<bool> createMarkerFromStory(
       snippet: result['snippet'] as String?,
       position: position,
       keyword: keyword,
-      address: result['address'] as String? ?? post.placeAddress ?? '',
+      address: result['address'] as String? ?? '',
       listId: result['listId'] as String?,
       onTapCallback: (id) => map.onMarkerTapped(id),
     );

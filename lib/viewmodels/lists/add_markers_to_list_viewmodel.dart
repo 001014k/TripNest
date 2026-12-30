@@ -1,3 +1,5 @@
+import '../../services/places/place_reference.dart';
+import '../../services/places/place_text_resolver.dart';
 import '../../services/lists/list_bookmark_service.dart';
 import '../../services/map/map_route_repository.dart';
 import '../../services/lists/list_access_service.dart';
@@ -66,6 +68,15 @@ class AddMarkersToListViewModel extends ChangeNotifier {
           isCancelled: () => _accountDisposed);
       if (_accountDisposed || _currentUserId != userId) return;
       _markerKeywords.clear();
+      _stored
+        ..clear()
+        ..addAll({
+          for (final row in data)
+            row['id'].toString(): (
+              title: PlaceTextResolver.stored(row, 'title') ?? '',
+              address: PlaceTextResolver.stored(row, 'address') ?? ''
+            )
+        });
 
       final loadedMarkers = data
           .map((json) {
@@ -120,6 +131,15 @@ class AddMarkersToListViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// DB에 저장된 이름·주소입니다. 리스트에 담을 때 화면의 글자 대신 보냅니다.
+  final _stored = <String, ({String title, String address})>{};
+  String _storedTitle(Marker marker) =>
+      _stored[marker.markerId.value]?.title ?? marker.infoWindow.title ?? '';
+  String _storedAddress(Marker marker) =>
+      _stored[marker.markerId.value]?.address ??
+      marker.infoWindow.snippet ??
+      '';
+
   /// 서버 함수(add_markers_to_list)가 한 번에 받는 최대 장소 수입니다.
   static const _batchLimit = 200;
 
@@ -161,8 +181,8 @@ class AddMarkersToListViewModel extends ChangeNotifier {
               'marker_id': m.markerId.value,
               'lat': m.position.latitude,
               'lng': m.position.longitude,
-              'title': m.infoWindow.title ?? '',
-              'snippet': m.infoWindow.snippet ?? '',
+              'title': _storedTitle(m),
+              'snippet': _storedAddress(m),
               'keyword': _markerKeywords[m.markerId] ?? '',
             },
         ]);
@@ -171,7 +191,9 @@ class AddMarkersToListViewModel extends ChangeNotifier {
           break;
         }
         final titles = {
-          for (final m in chunk) m.markerId.value: m.infoWindow.title,
+          for (final m in chunk)
+            m.markerId.value:
+                PlaceReference.visible(_storedTitle(m), fallback: '장소'),
         };
         final inList = _markersInLists.putIfAbsent(listId, () => <String>{});
         for (final id in result.added) {
@@ -268,8 +290,8 @@ class AddMarkersToListViewModel extends ChangeNotifier {
         markerId: marker.markerId.value,
         lat: marker.position.latitude,
         lng: marker.position.longitude,
-        title: marker.infoWindow.title ?? '',
-        snippet: marker.infoWindow.snippet ?? '',
+        title: _storedTitle(marker),
+        snippet: _storedAddress(marker),
         keyword: _markerKeywords[marker.markerId] ?? '',
       );
 
@@ -277,7 +299,8 @@ class AddMarkersToListViewModel extends ChangeNotifier {
         _notificationService.notifyMarkerAddedToList(
           listId: listId,
           markerId: marker.markerId.value,
-          markerTitle: marker.infoWindow.title ?? '장소',
+          markerTitle:
+              PlaceReference.visible(_storedTitle(marker), fallback: '장소'),
         ),
       );
 

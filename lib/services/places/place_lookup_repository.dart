@@ -1,4 +1,5 @@
 import 'place_id_store.dart';
+import 'place_reference.dart';
 import '../../models/places/place_photo.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -104,6 +105,16 @@ class PlaceLookupRepository {
   Future<Map<String, dynamic>?> lookup(String query, String fields) async {
     final key = queryKey(query);
     if (key.isEmpty) return null;
+    // 저장된 장소 ID가 있으면 검색 없이 바로 조회합니다.
+    final known = PlaceReference.idIn(query);
+    if (known != null) {
+      try {
+        return await _details(known, fields);
+      } on PlacesLookupException catch (error) {
+        if (error.statusCode == 404) return null;
+        rethrow;
+      }
+    }
     var id = _ids[key] ?? await _idStore?.read(key);
     id ??= _ids[key];
     if (id != null) _ids[key] = id;
@@ -146,6 +157,18 @@ class PlaceLookupRepository {
         }
         return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
       });
+
+  /// 저장해 둔 장소 ID로 주소와 좌표를 다시 받습니다.
+  Future<Map<String, dynamic>?> basics(String id) =>
+      _details(id, 'id,formattedAddress,location');
+
+  /// 화면에 보여 줄 이름·주소입니다. 주소만 필요하면 더 싼 항목만 요청합니다.
+  Future<Map<String, dynamic>?> texts(String id, {bool includeName = true}) =>
+      _details(
+          id,
+          includeName
+              ? 'id,displayName,formattedAddress'
+              : 'id,formattedAddress');
 
   static List<PlacePhoto> photos(Map<String, dynamic>? place,
       {int width = 600}) {

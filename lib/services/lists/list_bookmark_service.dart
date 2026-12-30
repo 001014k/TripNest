@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../infrastructure/paged_rows.dart';
+import '../places/place_text_resolver.dart';
 
 /// 여행 리스트에 담긴 장소(`list_bookmarks`)와 그 장소 정보를 다룹니다.
 class ListBookmarkService {
@@ -48,7 +49,7 @@ class ListBookmarkService {
           .inFilter('id', markerIds.skip(offset).take(100).toList())
           .isFilter('deleted_at', null));
     }
-    return rows;
+    return PlaceTextResolver.shared.fill(rows);
   }
 
   /// 리스트에서 장소를 빼고, 되돌리기에 쓸 수 있게 삭제된 행을 돌려줍니다.
@@ -113,17 +114,21 @@ class ListBookmarkService {
   }
 
   /// 지도에 그릴 리스트 장소를 순서대로 가져옵니다.
-  Future<List<Map<String, dynamic>>> fetchListPlaces(String listId) => _client
-      .from('list_bookmarks')
-      .select('id, marker_id, title, snippet, lat, lng, keyword, sort_order')
-      .eq('list_id', listId)
-      .isFilter('deleted_at', null)
-      .order('sort_order', ascending: true)
-      .withConverter<List<Map<String, dynamic>>>((data) => data);
+  Future<List<Map<String, dynamic>>> fetchListPlaces(String listId) async =>
+      PlaceTextResolver.shared.fill(
+          await _client
+              .from('list_bookmarks')
+              .select(
+                  'id, marker_id, title, snippet, lat, lng, keyword, sort_order')
+              .eq('list_id', listId)
+              .isFilter('deleted_at', null)
+              .order('sort_order', ascending: true),
+          addresses: const ['snippet']);
 
-  Future<Map<String, dynamic>?> fetchMarkerSummary(String markerId) => _client
-      .from('user_markers')
-      .select('title, address, keyword')
-      .eq('id', markerId)
-      .maybeSingle();
+  Future<Map<String, dynamic>?> fetchMarkerSummary(String markerId) async =>
+      PlaceTextResolver.shared.fillOne(await _client
+          .from('user_markers')
+          .select('title, address, keyword')
+          .eq('id', markerId)
+          .maybeSingle());
 }
