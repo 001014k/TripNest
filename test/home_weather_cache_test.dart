@@ -68,7 +68,7 @@ void main() {
     pending = Completer<void>();
     temperature = 25;
     final refresh = model.reload();
-    await model.reload(); // A concurrent lifecycle refresh must be coalesced.
+    await model.reload(); // 생명주기 때문에 동시에 들어온 새로고침은 하나로 합쳠져야 해요.
     await tester.pump();
     expect(calls, initialCalls * 2);
     expect(find.text('22°'), findsOneWidget);
@@ -84,7 +84,7 @@ void main() {
     await tester.runAsync(() => model.reload());
     await tester.pumpAndSettle();
     expect(find.text('25°'), findsOneWidget);
-    expect(find.text('재시도'), findsOneWidget);
+    expect(find.text('다시 시도'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

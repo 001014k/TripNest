@@ -51,7 +51,7 @@ void main() {
                       : Future.error(Exception('offline'));
                 }))));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('예보를 불러오지 못했어요 · 재시도'));
+    await tester.tap(find.text('예보를 불러오지 못했어요 · 다시 시도'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('맑음'), findsOneWidget);

@@ -29,7 +29,9 @@ void main() {
         clock: () => DateTime.utc(2026, 10, 9, 16),
         client: MockClient((request) async {
           if (request.url.path.endsWith('getMidLandFcst')) {
-            expect(request.url.queryParameters['serviceKey'], 'mid-test');
+            // 키는 서버 프록시가 관리하므로 단기·중기 예보가 같은 키를 씁니다.
+            // (이 기대값이 틀리면 예외가 삼켜져 중기예보가 비어 보입니다.)
+            expect(request.url.queryParameters['serviceKey'], 'test');
             expect(request.url.queryParameters['tmFc'], '202610091800');
             return response([
               {'wf5Am': '맑음', 'wf5Pm': '구름많음', 'rnSt5Am': 10, 'rnSt5Pm': 30}
@@ -215,7 +217,7 @@ void main() {
                     onRegion: () => picked = true,
                     onRetry: () => retried = true)))));
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('재시도'));
+    await tester.tap(find.text('다시 시도'));
     expect(retried, isTrue);
     await tester.tap(find.text('서울 · 기본 지역'));
     expect(picked, isTrue);
