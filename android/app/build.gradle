@@ -13,6 +13,16 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+// 지도 키는 Git에 올리지 않는 android/secrets.properties에서 읽습니다.
+def secretProperties = new Properties()
+def secretPropertiesFile = rootProject.file('secrets.properties')
+if (secretPropertiesFile.exists()) {
+    secretPropertiesFile.withInputStream { secretProperties.load(it) }
+}
+if (!secretProperties.getProperty('MAPS_API_KEY')) {
+    logger.warn('android/secrets.properties에 MAPS_API_KEY가 없어 지도가 표시되지 않아요.')
+}
+
 def localProperties = new Properties()
 def localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
@@ -60,6 +70,7 @@ android {
         targetSdk = 34
         versionCode = 2
         versionName = "1.0.1"
+        manifestPlaceholders += [MAPS_API_KEY: secretProperties.getProperty('MAPS_API_KEY', '')]
     }
 
     signingConfigs {
