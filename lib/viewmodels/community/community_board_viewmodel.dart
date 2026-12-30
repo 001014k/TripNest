@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 
 import '../../models/community/community_post_model.dart';
 import '../../services/community/community_service.dart';
+import '../../services/places/place_reference.dart';
 
 class CommunityBoardViewModel extends ChangeNotifier {
   CommunityBoardViewModel({SupabaseClient? client, CommunityService? service})
@@ -276,14 +277,15 @@ class CommunityBoardViewModel extends ChangeNotifier {
       final message = content?.trim();
       await _service.createPost({
         'author_id': userId,
-        'title': marker.title,
+        // 화면은 place_title을 먼저 보여 주고, 이 제목은 그 값이 없을 때만 씁니다.
+        'title': PlaceReference.visible(marker.storedTitle, fallback: '공유된 장소'),
         'content': message == null || message.isEmpty
-            ? '${marker.title}을(를) 추천해요.'
+            ? '${PlaceReference.visible(marker.storedTitle, fallback: '이 장소')}을(를) 추천해요.'
             : message,
-        'destination': marker.address,
+        'destination': marker.storedAddress,
         'marker_id': marker.id,
-        'place_title': marker.title,
-        'place_address': marker.address,
+        'place_title': marker.storedTitle,
+        'place_address': marker.storedAddress,
         'place_category': marker.category,
         'place_lat': marker.latitude,
         'place_lng': marker.longitude,

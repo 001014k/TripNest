@@ -25,14 +25,13 @@ List<ScheduleModel> buildListSchedules({
       ScheduleModel(
         id: scheduleIds?[i] ?? const Uuid().v4(),
         userId: userId,
-        title: '${title.trim()} · ${places[i].title}',
+        // 장소 이름·위치는 저장하지 않고, 연결된 장소에서 읽어 보여 줍니다.
+        title: '${title.trim()} · ${i + 1}번째 장소',
         startTime: start.add(Duration(minutes: minutes * i ~/ places.length)),
         endTime: i == places.length - 1
             ? end
             : start.add(Duration(minutes: minutes * (i + 1) ~/ places.length)),
         placeId: places[i].id,
-        latitude: places[i].lat,
-        longitude: places[i].lng,
         colorValue: colorValue,
         collaboratorIds: List.of(participants),
       ),

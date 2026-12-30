@@ -5,12 +5,14 @@ import 'dart:convert';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
 
+typedef GeocodedAddress = ({String address, String? placeId});
+
 class GeocodingService {
   const GeocodingService({http.Client? client}) : _client = client;
   final http.Client? _client;
   static final _coordinates = AsyncTtlCache<String, LatLng?>(
       ttl: const Duration(hours: 24), isEmpty: (value) => value == null);
-  static final _addresses = AsyncTtlCache<String, String?>(
+  static final _addresses = AsyncTtlCache<String, GeocodedAddress?>(
       ttl: const Duration(hours: 24), isEmpty: (value) => value == null);
 
   Future<LatLng?> findCoordinates(String address) {
@@ -21,7 +23,7 @@ class GeocodingService {
         : _findCoordinates(key);
   }
 
-  Future<String?> findAddress(double latitude, double longitude) {
+  Future<GeocodedAddress?> findAddress(double latitude, double longitude) {
     final key = '$latitude,$longitude';
     return _client == null
         ? _addresses.get(key, () => _findAddress(latitude, longitude))
@@ -52,7 +54,8 @@ class GeocodingService {
     return lat == null || lng == null ? null : LatLng(lat, lng);
   }
 
-  Future<String?> _findAddress(double latitude, double longitude) async {
+  Future<GeocodedAddress?> _findAddress(
+      double latitude, double longitude) async {
     final response = await (_client?.get ?? ServerApiClient().get)(
       Uri.https('maps.googleapis.com', '/maps/api/geocode/json', {
         'latlng': '$latitude,$longitude',
@@ -68,6 +71,10 @@ class GeocodingService {
     if (data['status'] != 'OK') throw StateError('주소 조회 실패: ${data['status']}');
     final results = data['results'] as List?;
     if (results == null || results.isEmpty) return null;
-    return results.first['formatted_address'] as String?;
+    final first = results.first as Map;
+    final address = first['formatted_address'] as String?;
+    return address == null
+        ? null
+        : (address: address, placeId: first['place_id'] as String?);
   }
 }

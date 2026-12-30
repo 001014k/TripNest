@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../places/place_text_resolver.dart';
 
 /// 알림 목록의 종류 필터입니다. 화면의 칩 순서(전체·장소·리스트·친구)와 같습니다.
 enum NotificationFilter { all, place, list, friend }
@@ -58,18 +59,26 @@ class NotificationInboxService {
       Iterable<String> ids) async {
     final unique = ids.toSet().toList();
     if (unique.isEmpty) return const {};
-    final rows = await _client
-        .from('user_markers')
-        .select('id, title, address, keyword, snippet')
-        .inFilter('id', unique);
+    final rows = await PlaceTextResolver.shared.fill(
+        await _client
+            .from('user_markers')
+            .select('id, title, address, keyword, snippet')
+            .inFilter('id', unique),
+        addresses: const ['address', 'snippet']);
     return {for (final row in rows) row['id'].toString(): row};
   }
 
   Future<Map<String, dynamic>?> fetchProfile(String id) =>
       _client.from('profiles').select('id,nickname').eq('id', id).maybeSingle();
 
-  Future<Map<String, dynamic>?> fetchPlace(String id) =>
-      _client.from('user_markers').select().eq('id', id).maybeSingle();
+  Future<Map<String, dynamic>?> fetchPlace(String id) async =>
+      PlaceTextResolver.shared.fillOne(
+          await _client
+              .from('user_markers')
+              .select()
+              .eq('id', id)
+              .maybeSingle(),
+          addresses: const ['address', 'snippet']);
 
   Future<Map<String, dynamic>?> fetchList(String id) =>
       _client.from('lists').select().eq('id', id).maybeSingle();
@@ -82,7 +91,10 @@ class NotificationInboxService {
         .eq('list_id', listId)
         .order('created_at')
         .limit(1);
-    return rows.isEmpty ? null : rows.first;
+    return rows.isEmpty
+        ? null
+        : PlaceTextResolver.shared
+            .fillOne(rows.first, addresses: const ['snippet']);
   }
 
   /// 내가 받은 친구 요청만 조회합니다.

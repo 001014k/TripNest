@@ -107,8 +107,9 @@ class MarkerDetailViewModel extends ChangeNotifier {
 
   // 리뷰 플랫폼 리스트 반환 (길찾기와 분리)
   List<Map<String, String>> get reviewLinks {
-    final title = _marker.infoWindow.title ?? _title ?? '';
-    final address = _marker.infoWindow.snippet ?? _address ?? ''; // 주소 필드 사용
+    // 지도 핀에는 이름을 싣지 않으므로 불러온 값을 먼저 씁니다.
+    final title = _title ?? _marker.infoWindow.title ?? '';
+    final address = _address ?? _marker.infoWindow.snippet ?? '';
 
     // 검색어 조합 (이름 + 주소)
     final searchQuery = title.isNotEmpty && address.isNotEmpty

@@ -1,3 +1,5 @@
+import '../../services/places/place_reference.dart';
+
 class MarkerModel {
   final String id;
   final String? ownerId;
@@ -32,9 +34,10 @@ class MarkerModel {
           .map((row) => row['list_id']?.toString())
           .whereType<String>()
           .toSet(),
-      title: data['title'] ?? 'No Title',
+      // 이름을 조회하지 않은 행이면 장소 ID가 화면에 보이지 않게 비웁니다.
+      title: PlaceReference.visible(data['title'] ?? 'No Title'),
       keyword: data['keyword'] ?? 'default',
-      address: data['address'] ?? 'No Address',
+      address: PlaceReference.visible(data['address'] ?? 'No Address'),
       lat: (data['lat'] ?? 0.0).toDouble(),
       lng: (data['lng'] ?? 0.0).toDouble(),
       markerImagePath: data['marker_image_path'] ?? '',

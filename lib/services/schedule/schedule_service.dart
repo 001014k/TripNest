@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../places/place_text_resolver.dart';
 import '../../models/schedule/schedule_model.dart';
 import '../infrastructure/paged_rows.dart';
 
@@ -99,11 +100,11 @@ class ScheduleService {
   Future<Map<String, String>> loadPlaceTitles(Iterable<String> ids) async {
     final unique = ids.toSet().toList();
     if (unique.isEmpty) return const {};
-    final rows = await _supabase
+    final rows = await PlaceTextResolver.shared.fill(await _supabase
         .from('user_markers')
         .select('id, title')
         .inFilter('id', unique)
-        .isFilter('deleted_at', null);
+        .isFilter('deleted_at', null));
     return {
       for (final row in rows)
         if ((row['title']?.toString().trim() ?? '').isNotEmpty)

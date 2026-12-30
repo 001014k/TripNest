@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/community/community_post_model.dart';
+import '../places/place_reference.dart';
 
 class StorySavedPlaces {
   static final revision = ValueNotifier<int>(0);
@@ -38,7 +39,12 @@ class StorySavedPlaces {
 
   static bool matches(CommunityPost post, Map<String, dynamic> marker) {
     if (post.markerId != null && post.markerId == marker['id']) return true;
-    if (_normalize(post.placeTitle ?? post.title) !=
+    // 내 장소는 이름을 조회하지 않으므로 저장된 값끼리 비교합니다.
+    final placeId = PlaceReference.idOf(post.storedPlaceAddress);
+    if (placeId != null && placeId == PlaceReference.idOf(marker['address'])) {
+      return true;
+    }
+    if (_normalize(post.storedPlaceTitle ?? post.title) !=
         _normalize(marker['title']?.toString())) {
       return false;
     }
@@ -51,7 +57,7 @@ class StorySavedPlaces {
       return (lat - post.placeLatitude!).abs() <= .00001 &&
           (lng - post.placeLongitude!).abs() <= .00001;
     }
-    final address = _normalize(post.placeAddress);
+    final address = _normalize(post.storedPlaceAddress);
     return address.isNotEmpty &&
         address == _normalize(marker['address']?.toString());
   }

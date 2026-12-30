@@ -14,7 +14,10 @@ class CommunityPost {
     this.placeLatitude,
     this.placeLongitude,
     this.placeImagePath,
-  });
+    String? storedPlaceTitle,
+    String? storedPlaceAddress,
+  })  : storedPlaceTitle = storedPlaceTitle ?? placeTitle,
+        storedPlaceAddress = storedPlaceAddress ?? placeAddress;
 
   final String id;
   final String title;
@@ -30,6 +33,9 @@ class CommunityPost {
   final double? placeLatitude;
   final double? placeLongitude;
   final String? placeImagePath;
+
+  /// DB에 저장된 값입니다. Google 장소면 글자 대신 장소 ID 표기입니다.
+  final String? storedPlaceTitle, storedPlaceAddress;
 
   static bool _isSourceTitle(String value) =>
       RegExp(r'^(Threads의|Instagram의)\s+.+님$').hasMatch(value.trim());
@@ -71,6 +77,8 @@ class CommunityPost {
       placeLatitude: (data['place_lat'] as num?)?.toDouble(),
       placeLongitude: (data['place_lng'] as num?)?.toDouble(),
       placeImagePath: data['place_image_path']?.toString(),
+      storedPlaceTitle: data['place_title_ref']?.toString(),
+      storedPlaceAddress: data['place_address_ref']?.toString(),
     );
   }
 }
@@ -84,7 +92,10 @@ class CommunityMarker {
     this.latitude,
     this.longitude,
     this.imagePath,
-  });
+    String? storedTitle,
+    String? storedAddress,
+  })  : storedTitle = storedTitle ?? title,
+        storedAddress = storedAddress ?? address;
 
   final String id;
   final String title;
@@ -93,6 +104,9 @@ class CommunityMarker {
   final double? latitude;
   final double? longitude;
   final String? imagePath;
+
+  /// DB에 저장된 값입니다. Google 장소면 글자 대신 장소 ID 표기입니다.
+  final String storedTitle, storedAddress;
 
   factory CommunityMarker.fromMap(Map<String, dynamic> data) {
     return CommunityMarker(
@@ -103,6 +117,8 @@ class CommunityMarker {
       latitude: (data['lat'] as num?)?.toDouble(),
       longitude: (data['lng'] as num?)?.toDouble(),
       imagePath: data['marker_image_path']?.toString(),
+      storedTitle: data['title_ref']?.toString(),
+      storedAddress: data['address_ref']?.toString(),
     );
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/markers/markercreationscreen_viewmodel.dart';
+import '../../services/places/place_reference.dart';
 import '../../widgets/places/address_photo_preview.dart';
 import '../../widgets/places/place_keyword_icon.dart';
 import '../../widgets/common/app_overlays.dart';
@@ -13,12 +14,16 @@ class MarkerCreationScreen extends StatelessWidget {
   final String? initialTitle;
   final String? initialAddress;
 
+  /// 이미 알고 있는 Google 장소 ID입니다. 없으면 이름·주소로 찾습니다.
+  final String? initialPlaceId;
+
   /// 테스트에서 가짜 ViewModel을 넣을 때 씁니다.
   final MarkerCreationScreenViewModel Function()? createViewModel;
   const MarkerCreationScreen(
       {required this.initialLatLng,
       this.initialTitle,
       this.initialAddress,
+      this.initialPlaceId,
       this.createViewModel,
       super.key});
 
@@ -29,7 +34,8 @@ class MarkerCreationScreen extends StatelessWidget {
         child: _MarkerCreationBody(
             initialLatLng: initialLatLng,
             initialTitle: initialTitle,
-            initialAddress: initialAddress),
+            initialAddress: initialAddress,
+            initialPlaceId: initialPlaceId),
       );
 }
 
@@ -37,8 +43,12 @@ class _MarkerCreationBody extends StatefulWidget {
   final LatLng initialLatLng;
   final String? initialTitle;
   final String? initialAddress;
+  final String? initialPlaceId;
   const _MarkerCreationBody(
-      {required this.initialLatLng, this.initialTitle, this.initialAddress});
+      {required this.initialLatLng,
+      this.initialTitle,
+      this.initialAddress,
+      this.initialPlaceId});
   @override
   State<_MarkerCreationBody> createState() => _MarkerCreationScreenState();
 }
@@ -54,6 +64,56 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
   bool _loadingLists = true;
   bool _listError = false;
   bool _creating = false;
+  bool _saving = false;
+
+  /// 지도에서 직접 찍은 위치의 주소 ID입니다.
+  String? _pinAddressId;
+
+  String get _suggestedTitle => widget.initialTitle?.trim() ?? '';
+
+  /// 검색·공유로 들어온 장소면 그 Google 장소 ID입니다.
+  Future<String?> _findPlaceId() async {
+    if (widget.initialPlaceId != null) return widget.initialPlaceId;
+    if (_suggestedTitle.isEmpty) return null;
+    return context
+        .read<MarkerCreationScreenViewModel>()
+        .findPlaceId(_suggestedTitle, widget.initialAddress?.trim() ?? '');
+  }
+
+  /// Google에서 받은 이름·주소 대신 장소 ID를 돌려줍니다.
+  /// 사용자가 직접 고친 이름은 그대로 저장합니다.
+  Future<void> _finish() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    final typed = _title.text.trim();
+    final String? placeId;
+    try {
+      placeId = await _findPlaceId();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appSnackBar('장소를 확인하지 못했어요. 다시 시도해 주세요.'));
+      return;
+    }
+    if (!mounted) return;
+    final pinAddressId = _pinAddressId;
+    Navigator.pop(context, <String, dynamic>{
+      'title': placeId != null && typed == _suggestedTitle
+          ? PlaceReference.place(placeId)
+          : typed,
+      'displayTitle': typed,
+      'snippet': _memo.text.trim(),
+      'keyword': _keyword,
+      'image': null,
+      'listId': _listId,
+      'address': placeId != null
+          ? PlaceReference.place(placeId)
+          : pinAddressId != null
+              ? PlaceReference.address(pinAddressId)
+              : widget.initialAddress?.trim() ?? '',
+    });
+  }
 
   @override
   void initState() {
@@ -69,7 +129,11 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
     final vm = context.read<MarkerCreationScreenViewModel>();
     final address = await vm.getAddressFromCoordinates(
         widget.initialLatLng.latitude, widget.initialLatLng.longitude);
-    if (mounted) setState(() => _address = address);
+    if (!mounted) return;
+    setState(() {
+      _address = address?.address ?? '주소 정보를 불러올 수 없어요';
+      _pinAddressId = address?.placeId;
+    });
   }
 
   Future<void> _loadLists() async {
@@ -101,14 +165,7 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
       setState(() => _step++);
       _scroll.jumpTo(0);
     } else {
-      Navigator.pop(context, <String, dynamic>{
-        'title': _title.text.trim(),
-        'snippet': _memo.text.trim(),
-        'keyword': _keyword,
-        'image': null,
-        'listId': _listId,
-        'address': _address,
-      });
+      _finish();
     }
   }
 
@@ -168,7 +225,7 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
             child: FilledButton(
-                onPressed: _creating ? null : _next,
+                onPressed: _creating || _saving ? null : _next,
                 style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFF191919),
                     foregroundColor: Colors.white,
@@ -363,8 +420,10 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
                             child: SizedBox(
                                 width: 48,
                                 height: 48,
-                                child: AddressPhotoPreview(
-                                    address: '', title: '', size: 48))),
+                                child: const ColoredBox(
+                                    color: Color(0xFFF3F3F4),
+                                    child: Icon(Icons.list_alt_outlined,
+                                        color: Color(0xFF6D7079))))),
                         onTap: () =>
                             setState(() => _listId = list['id'].toString()));
                   }),

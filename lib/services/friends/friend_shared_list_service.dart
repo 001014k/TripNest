@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../places/place_text_resolver.dart';
 
 /// 나와 친구가 함께 쓰는 여행 리스트를 조회합니다.
 class FriendSharedListService {
@@ -31,8 +32,14 @@ class FriendSharedListService {
         .select(
             'id, name, user_id, list_bookmarks(title), list_members(user_id)')
         .inFilter('id', ids.toList());
-    return lists
+    return Future.wait(lists
         .where((x) => sharedIds.contains(x['id']) || x['user_id'] == friendId)
-        .toList();
+        .map((x) async => {
+              ...x,
+              'list_bookmarks': await PlaceTextResolver.shared.fill(
+                  (x['list_bookmarks'] as List? ?? [])
+                      .whereType<Map>()
+                      .map(Map<String, dynamic>.from))
+            }));
   }
 }
