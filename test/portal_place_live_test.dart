@@ -1,5 +1,5 @@
 // ignore_for_file: avoid_print
-// Opt-in integration test: uses live public pages and configured API credentials.
+// 직접 켜야 돌아가는 통합 테스트입니다. 실제 공개 페이지와 설정된 API 인증 정보를 사용해요.
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';

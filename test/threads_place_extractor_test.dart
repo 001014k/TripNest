@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'package:fluttertrip/services/shared_links/social_extraction_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -64,32 +64,23 @@ void main() {
             ]),
         throwsFormatException);
   });
-  test('Calls Threads actor and reads completed dataset', () async {
-    final paths = <String>[];
-    final client = MockClient((request) async {
-      paths.add(request.url.path);
-      if (request.method == 'POST') {
-        expect(request.url.path, '/v2/acts/memo23~threads-scraper/runs');
-        final body = jsonDecode(request.body);
-        expect(body['postUrls'], ['https://www.threads.com/@travel/post/ABC']);
-        expect(body['includeReplies'], true);
-        return http.Response(
-            jsonEncode({
-              'data': {'id': 'run', 'defaultDatasetId': 'dataset'}
-            }),
-            201);
-      }
-      if (request.url.path.contains('actor-runs')) {
-        return http.Response('{"data":{"status":"SUCCEEDED"}}', 200);
-      }
-      return http.Response('[{"code":"ABC","text":"post"}]', 200);
-    });
-    final rows =
-        await ThreadsPlaceExtractorService(client: client, token: 'test')
-            .fetch(url);
-    expect(rows.single['code'], 'ABC');
-    expect(paths.length, 3);
-    client.close();
+  test('Threads uses authenticated extraction gateway', () async {
+    final calls = <Map<String, dynamic>>[];
+    final service = ThreadsPlaceExtractorService(
+        extraction: SocialExtractionService(invoke: (body) async {
+      calls.add(body);
+      if (body['action'] == 'start') return {'jobId': 'job'};
+      return {
+        'status': 'SUCCEEDED',
+        'rows': [
+          {'code': 'ABC', 'text': 'post'}
+        ]
+      };
+    }));
+    expect((await service.fetch(url)).single['code'], 'ABC');
+    expect(calls.first['platform'], 'Threads');
+    expect(calls.first['url'], 'https://www.threads.com/@travel/post/ABC');
+    expect(calls.last, {'action': 'poll', 'jobId': 'job'});
   });
   test('App share URL resolves before actor request and author matching',
       () async {
@@ -105,22 +96,23 @@ void main() {
         return http.Response('', 302,
             headers: {'location': '$canonical?xmt=tracking'});
       }
-      if (request.method == 'POST') {
-        actorCalled = true;
-        expect(jsonDecode(request.body)['postUrls'], [canonical]);
-        return http.Response(
-            '{"data":{"id":"run","defaultDatasetId":"dataset"}}', 201);
-      }
-      if (request.url.path.contains('actor-runs')) {
-        return http.Response('{"data":{"status":"SUCCEEDED"}}', 200);
-      }
-      return http.Response(
-          jsonEncode([
-            {'code': 'De6cWV8kVb8', 'text': '서울숲'}
-          ]),
-          200, headers: {'content-type': 'application/json; charset=utf-8'});
+      throw StateError('Unexpected external request');
     });
-    final service = ThreadsPlaceExtractorService(client: client, token: 'test');
+    final service = ThreadsPlaceExtractorService(
+        client: client,
+        extraction: SocialExtractionService(invoke: (body) async {
+          if (body['action'] == 'start') {
+            actorCalled = true;
+            expect(body['url'], canonical);
+            return {'jobId': 'job'};
+          }
+          return {
+            'status': 'SUCCEEDED',
+            'rows': [
+              {'code': 'De6cWV8kVb8', 'text': '서울숲'}
+            ]
+          };
+        }));
     final resolved = await service.resolvePostUri(shared);
     final rows = await service.fetch(shared);
     expect(actorCalled, true);
@@ -144,15 +136,10 @@ void main() {
       client.close();
     }
   });
-  test('Failed actor produces actionable error', () async {
-    final client = MockClient((request) async => http.Response(
-        request.method == 'POST'
-            ? '{"data":{"id":"run","defaultDatasetId":"dataset"}}'
-            : '{"data":{"status":"FAILED"}}',
-        200));
-    await expectLater(
-        ThreadsPlaceExtractorService(client: client, token: 'test').fetch(url),
-        throwsFormatException);
-    client.close();
+  test('Extraction failure is passed to caller', () async {
+    final service = ThreadsPlaceExtractorService(
+        extraction: SocialExtractionService(
+            invoke: (_) async => throw const FormatException('수집 실패')));
+    await expectLater(service.fetch(url), throwsFormatException);
   });
 }

@@ -17,8 +17,8 @@ class _Service extends SharedLinkService {
   }
 
   @override
-  Future<void> saveSharedLinkPlace(
-      String url, String platform, LinkPlacePreview preview) async {}
+  Future<void> saveSharedLinkPlaces(
+      String url, String platform, List<LinkPlacePreview> previews) async {}
 }
 
 void main() {

@@ -35,15 +35,15 @@ class FakeFriends extends FriendManagementViewModel {
             ]
           : [];
   @override
-  Future<String> sendFriendRequest(String nickname) async {
+  Future<FriendActionResult> sendFriendRequest(String nickname) async {
     sent = nickname;
-    return '친구 요청이 전송되었습니다.';
+    return const FriendActionResult.success('친구 요청을 보냈어요.');
   }
 
   @override
-  Future<String> acceptFriendRequest(String id) async {
+  Future<FriendActionResult> acceptFriendRequest(String id) async {
     accepted = id;
-    return '친구 요청을 수락했습니다.';
+    return const FriendActionResult.success('친구 요청을 수락했어요.');
   }
 }
 
@@ -151,7 +151,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '친구 요청 보내기'));
     await tester.pumpAndSettle();
     expect(vm.sent, '지은');
-    expect(find.text('친구 요청이 전송되었습니다.'), findsOneWidget);
+    expect(find.text('친구 요청을 보냈어요.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets('collaboration members and invite tabs fit a narrow screen',
@@ -162,21 +162,24 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(MultiProvider(
         providers: [
-          ChangeNotifierProvider<CollaboratorViewModel>(
-              create: (_) => FakeCollaborators()),
           ChangeNotifierProvider<ListViewModel>(create: (_) => ListViewModel()),
         ],
         child: MaterialApp(
             theme: ThemeData(fontFamily: 'SocialKorean'),
-            home: const ListCollaborationView(listId: 'list'))));
+            home: const ListCollaborationView(
+                listId: 'list', createViewModel: FakeCollaborators.new))));
     await tester.pumpAndSettle();
     expect(find.text('리스트 소유자'), findsOneWidget);
     expect(find.text('편집자'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('친구 초대'));
+    // '친구 초대하기'는 친구·역할을 고르는 초대 시트를 엽니다.
+    await tester.tap(find.text('친구 초대하기'));
     await tester.pumpAndSettle();
     expect(find.text('민수'), findsOneWidget);
-    expect(find.text('초대'), findsOneWidget);
+    expect(find.text('초대할 친구를 골라 주세요'), findsOneWidget);
+    await tester.tap(find.text('민수'));
+    await tester.pumpAndSettle();
+    expect(find.text('민수님 초대'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
