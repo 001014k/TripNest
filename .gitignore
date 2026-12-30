@@ -43,4 +43,37 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
-/.env
+/supabase/functions/TripNest/.env
+
+# 개인 인증 정보와 앱 서명 키
+*.p8
+*.jks
+*.keystore
+.env
+.env.*
+!.env.example
+/lib/env.dart
+*.p12
+*.mobileprovision
+key.properties
+
+# 지도 키 (형식은 .example 파일 참고)
+/android/secrets.properties
+/ios/Flutter/Secrets.xcconfig
+
+# Firebase 앱 설정
+/android/app/google-services.json
+/ios/Runner/GoogleService-Info.plist
+
+# 빌드와 테스트 결과물
+/android/app/build/
+/android/build/
+/build_outputs/
+/coverage/
+/test/failures/
+/ios/fastlane/report.xml
+*.ipa
+*.dSYM.zip
+
+# 공개하지 않는 보안 점검 문서
+/docs/security-*.md
