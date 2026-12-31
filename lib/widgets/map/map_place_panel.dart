@@ -153,7 +153,7 @@ class _MapPlacePanelState extends State<MapPlacePanel> {
 }
 
 /// [marker]가 카메라 중심보다 [pixelsAbove]만큼 위에 보이게 하는 카메라 중심입니다.
-/// 지도 여백을 바꾸면 지도가 한 번 튀므로, 여백은 두고 중심만 옮깁니다.
+/// 핀이 여백을 뺀 지도 한가운데와 다른 높이에 놓여야 할 때 씁니다.
 LatLng cameraTargetBelow(LatLng marker, double zoom, double pixelsAbove) {
   final world = 256 * math.pow(2, zoom).toDouble();
   final sine =

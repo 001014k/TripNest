@@ -93,6 +93,10 @@ class _MapSampleViewState extends State<MapSampleView>
   _PlacePanel? _panel;
   bool _panelOpen = false;
   double _panelHeight = 0;
+  // 지금 지도 여백이 장소 패널에 맞춰져 있는지입니다.
+  bool _panelPadded = false;
+  // 여백이 바뀌어 지도가 밀린 만큼 되돌릴 거리(위로 밀리면 양수)입니다.
+  double _mapShift = 0;
   // 패널이 열린 뒤 지도를 직접 움직였으면 카메라를 다시 옮기지 않습니다.
   bool _mapTouched = false;
   Size _mapSize = Size.zero;
@@ -178,11 +182,27 @@ class _MapSampleViewState extends State<MapSampleView>
   }
 
   void _onPanelHeight(double height) {
-    final first = _panelHeight == 0;
-    final grown = (height - _panelHeight).abs() > 24;
-    if (!first && !grown) return;
-    _panelHeight = height;
-    if (first || !_mapTouched) _focusPanelMarker();
+    if (!_panelOpen) return;
+    final focus = _panelHeight == 0 || !_mapTouched;
+    // 새 높이로 지도 여백을 다시 잡아 Google 로고가 패널 위로 올라오게 합니다.
+    setState(() => _panelHeight = height);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _holdMap();
+      if (focus) await _focusPanelMarker();
+    });
+  }
+
+  /// 여백만 바꾸면 지도가 한 번 튀므로, 밀린 만큼 되돌려 제자리에 보이게 합니다.
+  Future<void> _holdMap() async {
+    final controller = _controller;
+    final shift = _mapShift;
+    _mapShift = 0;
+    if (!mounted || controller == null || shift == 0) return;
+    try {
+      await controller.moveCamera(CameraUpdate.scrollBy(0, -shift));
+    } catch (error) {
+      debugPrint('지도 위치 유지 실패: $error');
+    }
   }
 
   /// 패널에 가려지지 않는 지도 한가운데에 고른 핀이 오도록 옮깁니다.
@@ -1365,14 +1385,29 @@ class _MapSampleViewState extends State<MapSampleView>
             final safeBottom = view.viewPadding.bottom / view.devicePixelRatio;
             // 아래 버튼과 시트만큼 비워 지도 중심과 Google 로고가 보이게 합니다.
             // 저장한 장소 목록을 여닫을 때는 여백을 그대로 둬 지도가 움직이지 않아요.
+            // 장소 패널이 열리면 패널 높이만큼 비우고, 높이를 재는 동안은 그대로 둡니다.
+            final oldPadding = _mapPadding;
+            final forPanel = _panelOpen || _panelPadded;
+            _panelPadded = _panelOpen;
             _mapPadding = EdgeInsets.only(
                 top: MediaQuery.paddingOf(context).top +
                     (searchResults.isEmpty ? 116 : 72),
-                bottom: searchResults.isNotEmpty
-                    ? mapConstraints.maxHeight * _searchSheetSize
-                    : _listOpen && vm.selectedListId != null
-                        ? mapConstraints.maxHeight * .5
-                        : navigationClearance + 72);
+                bottom: _panelOpen
+                    ? (_panelHeight > 0 ? _panelHeight : oldPadding.bottom)
+                    : searchResults.isNotEmpty
+                        ? mapConstraints.maxHeight * _searchSheetSize
+                        : _listOpen && vm.selectedListId != null
+                            ? mapConstraints.maxHeight * .5
+                            : navigationClearance + 72);
+            if (forPanel && _mapPadding != oldPadding) {
+              _mapShift += (_mapPadding.bottom -
+                      oldPadding.bottom -
+                      _mapPadding.top +
+                      oldPadding.top) /
+                  2;
+              WidgetsBinding.instance
+                  .addPostFrameCallback((_) => _holdMap());
+            }
             return Stack(
                 children: [
                   Consumer<MapSampleViewModel>(
