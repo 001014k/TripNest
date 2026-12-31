@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../../models/markers/place_keywords.dart';
+import '../../services/places/place_hours.dart';
 import '../../services/places/place_reference.dart';
 import '../../models/shared_links/link_preview_data.dart';
 import '../../models/shared_links/shared_link_model.dart';
@@ -15,6 +17,13 @@ import '../../services/places/geocoding_service.dart';
 
 typedef PlaceRating = ({double score, int? count});
 
+/// 장소 하나를 내 지도에 저장하는 함수입니다. 저장에 성공하면 true입니다.
+typedef PlaceSaver = Future<bool> Function(
+    {required String title,
+    required String address,
+    required LatLng position,
+    required String keyword});
+
 class SharedLinkDetailViewModel extends ChangeNotifier {
   SharedLinkDetailViewModel(this.link,
       {Future<Map<String, dynamic>?> Function(String)? ratingLoader,
@@ -22,7 +31,8 @@ class SharedLinkDetailViewModel extends ChangeNotifier {
       : _placeLookup = placeLookup,
         _ratingLoader = ratingLoader ??
             ((query) => PlaceLookupRepository.shared
-                .lookup(query, 'id,photos,rating,userRatingCount'));
+                .lookup(query,
+                    'id,photos,rating,userRatingCount,types,primaryTypeDisplayName'));
   final Future<Map<String, dynamic>?> Function(String) _ratingLoader;
 
   final SharedLinkModel link;
@@ -48,6 +58,9 @@ class SharedLinkDetailViewModel extends ChangeNotifier {
   bool savedMarkerLookupFailed = false;
   bool isAdding = false;
   final Set<String> _savedPlaceKeys = {};
+
+  /// 이 화면에서 방금 저장한 장소입니다.
+  final Set<String> _savedHere = {};
   final Map<String, PlaceRating> _ratings = {};
 
   PlaceRating? ratingFor(SharedLinkModel place) => _ratings[placeKey(place)];
@@ -83,8 +96,24 @@ class SharedLinkDetailViewModel extends ChangeNotifier {
     }
   }
 
-  final _photos = <String, PlacePhoto>{};
-  PlacePhoto? photoFor(SharedLinkModel place) => _photos[placeKey(place)];
+  final _photos = <String, List<PlacePhoto>>{};
+  PlacePhoto? photoFor(SharedLinkModel place) => photosFor(place).firstOrNull;
+  List<PlacePhoto> photosFor(SharedLinkModel place) =>
+      _photos[placeKey(place)] ?? const [];
+
+  final _typeLabels = <String, String>{};
+  final _keywords = <String, String>{};
+  final _infoDone = <String>{};
+  final _infoRequests = <String, Future<void>>{};
+
+  /// 화면에 보여 줄 장소 종류입니다. (예: 카페, 한식당)
+  String? typeLabelFor(SharedLinkModel place) => _typeLabels[placeKey(place)];
+
+  /// 저장할 때 쓰는 키워드입니다. 조회 전이면 null입니다.
+  String? keywordFor(SharedLinkModel place) => _keywords[placeKey(place)];
+
+  /// 사진·종류·별점 조회가 끝났는지(실패 포함) 알려 줍니다.
+  bool isInfoDone(SharedLinkModel place) => _infoDone.contains(placeKey(place));
 
   final _ratingQueued = <String>{};
   final _ratingQueue = <SharedLinkModel>[];
@@ -119,27 +148,102 @@ class SharedLinkDetailViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadRating(SharedLinkModel place) async {
+  /// 같은 장소의 조회가 진행 중이면 그 요청을 함께 기다립니다.
+  Future<void> _loadRating(SharedLinkModel place) =>
+      _infoRequests[placeKey(place)] ??= _fetchInfo(place);
+
+  Future<void> _fetchInfo(SharedLinkModel place) async {
     final title = place.placeTitle?.trim() ?? '';
     // 장소 ID 표기를 넘기면 검색 없이 바로 그 장소를 조회합니다.
     final address = place.storedAddress?.trim() ?? '';
-    if (title.isEmpty || address.isEmpty) return;
+    if (title.isEmpty || address.isEmpty) {
+      _infoDone.add(placeKey(place));
+      _notify();
+      return;
+    }
     try {
       final result = await _ratingLoader('$title $address');
       final score = (result?['rating'] as num?)?.toDouble();
       if (_disposed) return;
       final photos = PlaceLookupRepository.photos(result);
-      if (photos.isNotEmpty) _photos[placeKey(place)] = photos.first;
+      if (photos.isNotEmpty) _photos[placeKey(place)] = photos;
+      final label =
+          (result?['primaryTypeDisplayName'] as Map?)?['text']?.toString();
+      if (label != null && label.isNotEmpty) {
+        _typeLabels[placeKey(place)] = label;
+      }
+      _keywords[placeKey(place)] = placeKeywordFromGoogle(
+          ((result?['types'] as List?) ?? const []).whereType<String>(), label);
       if (score != null) {
         _ratings[placeKey(place)] = (
           score: score,
           count: (result?['userRatingCount'] as num?)?.toInt()
         );
       }
-      _notify();
     } catch (_) {
-      // 실패를 성공 캐시로 남기지 않고 다음 진입에서 재시도합니다.
+      // 실패를 성공 캐시로 남기지 않고 저장할 때나 다음 진입에서 재시도합니다.
+      _infoRequests.remove(placeKey(place));
+    } finally {
+      _infoDone.add(placeKey(place));
+      _notify();
     }
+  }
+
+  final _hours = <String, String?>{};
+
+  /// 미리보기를 열 때만 조회하는 오늘 영업 시간입니다. 정보가 없으면 null입니다.
+  Future<String?> loadTodayHours(SharedLinkModel place) async {
+    final key = placeKey(place);
+    if (_hours.containsKey(key)) return _hours[key];
+    final title = place.placeTitle?.trim() ?? '';
+    final address = place.storedAddress?.trim() ?? '';
+    if (title.isEmpty || address.isEmpty) return null;
+    try {
+      final result = await PlaceLookupRepository.shared.lookup(
+          '$title $address', 'id,currentOpeningHours,regularOpeningHours');
+      return _hours[key] = PlaceHours.todayLabel(result);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 고른 장소를 차례로 한 번에 저장하고 저장한 개수를 돌려줍니다.
+  /// 실패한 장소는 건너뛰고 나머지를 계속 저장해요.
+  Future<int> savePlaces(
+      List<SharedLinkModel> targets, PlaceSaver save) async {
+    var count = 0;
+    for (final place in targets) {
+      try {
+        if (await _savePlace(place, save)) {
+          count++;
+          markSaved(place);
+        }
+      } catch (error) {
+        debugPrint('공유 장소 저장 실패: $error');
+      }
+    }
+    return count;
+  }
+
+  Future<bool> _savePlace(SharedLinkModel place, PlaceSaver save) async {
+    final title = place.placeTitle?.trim() ?? '';
+    final address = place.placeAddress?.trim() ?? '';
+    if (address.isEmpty) return false;
+    final position = await resolvePosition(place);
+    if (position == null) return false;
+    // 키워드를 정하려면 장소 종류가 필요하므로, 아직이면 여기서 조회합니다.
+    await _loadRating(place);
+    // Google에서 받은 이름·주소 대신 장소 ID를 저장합니다.
+    var placeId = PlaceReference.idOf(place.storedAddress);
+    if (placeId == null && title.isNotEmpty) {
+      placeId = await PlaceLookupRepository.shared.findId('$title $address');
+    }
+    final reference = placeId == null ? null : PlaceReference.place(placeId);
+    return save(
+        title: reference ?? (title.isEmpty ? address : title),
+        address: reference ?? address,
+        position: position,
+        keyword: keywordFor(place) ?? '기타');
   }
 
   String _normalized(String? value) => (value ?? '').trim().toLowerCase();
@@ -168,6 +272,26 @@ class SharedLinkDetailViewModel extends ChangeNotifier {
         (coordinatesMatch && addressMatches);
   }
 
+  bool _sameSpot(Map<String, dynamic> marker, SharedLinkModel place) {
+    final lat = (marker['lat'] as num?)?.toDouble();
+    final lng = (marker['lng'] as num?)?.toDouble();
+    return lat != null &&
+        lng != null &&
+        place.placeLatitude != null &&
+        place.placeLongitude != null &&
+        (place.placeLatitude! - lat).abs() < 0.00005 &&
+        (place.placeLongitude! - lng).abs() < 0.00005;
+  }
+
+  /// 이 장소로 저장해 둔 내 장소입니다. 찾지 못하면 null입니다.
+  Future<Map<String, dynamic>?> findSavedMarker(SharedLinkModel place) async {
+    final markers = await _placeLookup.loadSavedMarkers();
+    return markers
+            .where((marker) => _matchesSavedMarker(marker, place))
+            .firstOrNull ??
+        markers.where((marker) => _sameSpot(marker, place)).firstOrNull;
+  }
+
   Future<void> refreshSavedMarkers() async {
     isCheckingSavedMarkers = true;
     _notify();
@@ -178,7 +302,11 @@ class SharedLinkDetailViewModel extends ChangeNotifier {
         ..addAll(places
             .where(
               (place) =>
-                  markers.any((marker) => _matchesSavedMarker(marker, place)),
+                  markers.any((marker) => _matchesSavedMarker(marker, place)) ||
+                  // 방금 저장한 장소는 이름 표기가 달라 못 찾을 수 있어 위치로 확인해요.
+                  (_savedHere.contains(placeKey(place)) &&
+                      (place.placeLatitude == null ||
+                          markers.any((marker) => _sameSpot(marker, place)))),
             )
             .map(placeKey));
       savedMarkerLookupFailed = false;
@@ -198,6 +326,7 @@ class SharedLinkDetailViewModel extends ChangeNotifier {
 
   void markSaved(SharedLinkModel place) {
     _savedPlaceKeys.add(placeKey(place));
+    _savedHere.add(placeKey(place));
     _notify();
   }
 

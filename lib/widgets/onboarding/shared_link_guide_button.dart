@@ -2,6 +2,8 @@ import 'screen_guide_target.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../services/onboarding/onboarding_service.dart';
+import '../../design/tripnest_tokens.dart';
+import '../common/tn_parts.dart';
 
 class SharedLinkGuideButton extends StatefulWidget {
   const SharedLinkGuideButton(
@@ -86,26 +88,29 @@ class _SharedLinkGuideButtonState extends State<SharedLinkGuideButton> {
 
   @override
   Widget build(BuildContext context) => widget.floating
-      ? FloatingActionButton(
+      ? FloatingActionButton.extended(
           key: _anchor,
           heroTag: 'shared-link-add',
-          tooltip: '링크 추가하기',
           elevation: 3,
-          shape: const CircleBorder(),
+          highlightElevation: 4,
+          shape: const StadiumBorder(),
           onPressed: widget.enabled ? widget.onPressed : null,
-          backgroundColor: widget.enabled
-              ? Colors.white
-              : Theme.of(context).colorScheme.surfaceContainerHighest,
-          foregroundColor: widget.enabled
-              ? const Color(0xFF202020)
-              : Theme.of(context).disabledColor,
-          child: const Icon(Icons.add, size: 27),
+          backgroundColor:
+              widget.enabled ? TN.primary : const Color(0xFFE8E8E9),
+          foregroundColor: widget.enabled ? Colors.white : TN.outline,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('링크 추가하기',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
         )
-      : FilledButton.icon(
+      : FilledButton(
           key: _anchor,
+          style: tnPrimaryButton(),
           onPressed: widget.enabled ? widget.onPressed : null,
-          icon: const Icon(Icons.add, size: 18),
-          label: const Text('링크 추가하기'));
+          child: const Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.add_rounded, size: 18),
+            SizedBox(width: 6),
+            Text('링크 추가하기'),
+          ]));
 }
 
 class _SharedLinkCoach extends StatefulWidget {
@@ -126,90 +131,123 @@ class _SharedLinkCoachState extends State<_SharedLinkCoach> {
       child: LayoutBuilder(builder: (context, constraints) {
         final rect = widget.rect.inflate(6);
         final above = rect.center.dy > constraints.maxHeight / 2;
+        final safe = MediaQuery.paddingOf(context);
         final top = above
-            ? MediaQuery.paddingOf(context).top + 12
-            : math.max(MediaQuery.paddingOf(context).top + 12,
+            ? safe.top + 12
+            : math.max(safe.top + 12,
                 math.min(rect.bottom + 18, constraints.maxHeight * .45));
         return Stack(children: [
           Positioned.fill(
               child: GestureDetector(
                   onTap: () => Navigator.pop(context, false),
-                  child: CustomPaint(painter: _Spotlight(rect)))),
-          Positioned(
-              left: rect.left,
-              top: rect.top,
-              width: rect.width,
-              height: rect.height,
-              child: Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: widget.floating
-                          ? BoxShape.circle
-                          : BoxShape.rectangle,
-                      borderRadius:
-                          widget.floating ? null : BorderRadius.circular(16)),
-                  child: widget.floating
-                      ? const Icon(Icons.add,
-                          size: 27, color: Color(0xFF202020))
-                      : const Text('+  링크 추가하기',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF222222))))),
-          Positioned(
-              left: rect.center.dx.clamp(36.0, constraints.maxWidth - 36) - 7,
-              top: above ? rect.top - 25 : top - 7,
-              child: Transform.rotate(
-                  angle: math.pi / 4,
-                  child:
-                      Container(width: 14, height: 14, color: Colors.white))),
+                  child: CustomPaint(
+                      painter: _Spotlight(rect, round: widget.floating)))),
           Positioned(
               left: 20,
               right: 20,
               top: top,
               bottom: above
-                  ? constraints.maxHeight - rect.top + 18
-                  : MediaQuery.paddingOf(context).bottom + 20,
+                  ? constraints.maxHeight - rect.top + 16
+                  : safe.bottom + 20,
               child: Align(
                   alignment:
                       above ? Alignment.bottomCenter : Alignment.topCenter,
                   child: SingleChildScrollView(
                       child: Container(
-                          padding: const EdgeInsets.all(22),
+                          padding: const EdgeInsets.fromLTRB(20, 12, 12, 16),
                           decoration: BoxDecoration(
                               color: Colors.white,
-                              borderRadius: BorderRadius.circular(20)),
+                              borderRadius:
+                                  BorderRadius.circular(TN.radiusLg + 4),
+                              boxShadow: const [
+                                BoxShadow(
+                                    color: Color(0x291A1C1D),
+                                    blurRadius: 24,
+                                    offset: Offset(0, 8))
+                              ]),
                           child: Column(
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                    _step == 0
-                                        ? '링크로 장소를 가져오세요'
-                                        : '다른 앱에서 바로 공유해도 돼요',
-                                    style: const TextStyle(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w700)),
-                                const SizedBox(height: 14),
-                                Text(
-                                    _step == 0
-                                        ? '인스타그램·Threads·블로그 글을\n붙여넣으면 장소를 찾아드려요.'
-                                        : '게시물의 공유 버튼을 누르고\nTripNest를 선택해 보세요.',
-                                    style: const TextStyle(
-                                        fontSize: 15,
-                                        height: 1.6,
-                                        color: Color(0xFF77777D))),
-                                const SizedBox(height: 22),
                                 Row(children: [
                                   Text('${_step + 1} / 2',
-                                      style: const TextStyle(
-                                          color: Color(0xFF77777D))),
+                                      style: TN.monoMd(
+                                              color: TN.onSurfaceVariant)
+                                          .copyWith(fontSize: 12)),
                                   const Spacer(),
-                                  TextButton(
+                                  IconButton(
+                                      tooltip: '안내 닫기',
                                       onPressed: () =>
                                           Navigator.pop(context, false),
-                                      child: const Text('닫기')),
+                                      icon: const Icon(Icons.close_rounded,
+                                          size: 20)),
+                                ]),
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        if (_step == 1) ...[
+                                          TNInner(
+                                            padding: const EdgeInsets.all(12),
+                                            child: Row(children: [
+                                              const Icon(Icons.ios_share_rounded,
+                                                  color: TN.primary),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Text.rich(
+                                                    TextSpan(
+                                                        style: TN.bodySm,
+                                                        children: const [
+                                                          TextSpan(
+                                                              text: '게시물 공유 → '),
+                                                          TextSpan(
+                                                              text: 'TripNest',
+                                                              style: TextStyle(
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w600,
+                                                                  color: TN
+                                                                      .onSurface)),
+                                                          TextSpan(text: ' 선택'),
+                                                        ])),
+                                              ),
+                                            ]),
+                                          ),
+                                          const SizedBox(height: 12),
+                                        ],
+                                        Text(
+                                            _step == 0
+                                                ? '링크로 장소를 가져오세요'
+                                                : '다른 앱에서 바로 공유해도 돼요',
+                                            style: TN.headlineSm),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                            _step == 0
+                                                ? '인스타그램·Threads·블로그 글을 붙여넣으면 장소를 찾아드려요.'
+                                                : '게시물의 공유 버튼을 누르고 TripNest를 선택해 보세요.',
+                                            style: TN.bodyMd),
+                                      ]),
+                                ),
+                                const SizedBox(height: 12),
+                                Row(children: [
+                                  TextButton(
+                                      style: TextButton.styleFrom(
+                                          foregroundColor: TN.onSurfaceVariant,
+                                          textStyle: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600)),
+                                      onPressed: () => _step == 0
+                                          ? Navigator.pop(context, false)
+                                          : setState(() => _step = 0),
+                                      child: Text(_step == 0 ? '닫기' : '이전')),
+                                  const Spacer(),
                                   FilledButton(
+                                      style: tnPillButton().copyWith(
+                                          minimumSize:
+                                              const WidgetStatePropertyAll(
+                                                  Size(0, 40))),
                                       onPressed: () {
                                         if (_step == 0) {
                                           setState(() => _step = 1);
@@ -221,7 +259,7 @@ class _SharedLinkCoachState extends State<_SharedLinkCoach> {
                                           ? '다음'
                                           : widget.replay
                                               ? '다음 화면'
-                                              : '링크 추가'))
+                                              : '링크 추가')),
                                 ]),
                               ]))))),
         ]);
@@ -229,17 +267,28 @@ class _SharedLinkCoachState extends State<_SharedLinkCoach> {
 }
 
 class _Spotlight extends CustomPainter {
-  const _Spotlight(this.rect);
+  const _Spotlight(this.rect, {this.round = false});
   final Rect rect;
+  final bool round;
   @override
   void paint(Canvas canvas, Size size) {
+    final r = RRect.fromRectAndRadius(
+        rect, Radius.circular(round ? rect.height / 2 : 16));
     final path = Path()
       ..fillType = PathFillType.evenOdd
       ..addRect(Offset.zero & size)
-      ..addRRect(RRect.fromRectAndRadius(rect, const Radius.circular(16)));
+      ..addRRect(r);
     canvas.drawPath(path, Paint()..color = Colors.black.withValues(alpha: .48));
+    // 강조 대상 둘레의 연한 파란 링.
+    canvas.drawRRect(
+        r.inflate(2),
+        Paint()
+          ..color = const Color(0xFFA0CDE1)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4);
   }
 
   @override
-  bool shouldRepaint(_Spotlight oldDelegate) => rect != oldDelegate.rect;
+  bool shouldRepaint(_Spotlight oldDelegate) =>
+      rect != oldDelegate.rect || round != oldDelegate.round;
 }

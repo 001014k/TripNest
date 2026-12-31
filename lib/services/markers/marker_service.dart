@@ -38,6 +38,7 @@ class MarkerService {
           .from('user_markers')
           .select('id, title, address')
           .eq('user_id', userId)
+          .isFilter('deleted_at', null)
           .gte('lat', lat - .00001)
           .lte('lat', lat + .00001)
           .gte('lng', lng - .00001)
@@ -133,7 +134,7 @@ class MarkerService {
       PlaceTextResolver.shared.fillOne(
           await supabase
               .from('user_markers')
-              .select('title, address, keyword, snippet, user_id')
+              .select('title, address, keyword, snippet, user_id, lat, lng')
               .eq('id', markerId)
               .maybeSingle(),
           addresses: const ['address', 'snippet']);

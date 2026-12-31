@@ -1,18 +1,18 @@
 import '../../widgets/onboarding/shared_link_guide_button.dart';
 import '../../services/shared_links/shared_link_platform.dart';
 import '../../widgets/common/app_overlays.dart';
-import '../../widgets/common/press_scale.dart';
-import '../../widgets/common/reference_design.dart';
-import '../../widgets/navigation/tripnest_navigation.dart';
+import '../../widgets/common/tn_parts.dart';
+import '../../design/tripnest_tokens.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:provider/provider.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import '../../models/shared_links/link_place_preview_model.dart';
 import '../../models/shared_links/link_preview_data.dart';
 import '../../models/shared_links/shared_link_model.dart';
 import '../../viewmodels/shared_links/shared_link_viewmodel.dart';
-import '../../design/app_design.dart';
 import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class SharedLinkView extends StatefulWidget {
@@ -34,6 +34,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
   bool _isProcessingSharedLink = false;
   String _query = '';
   Timer? _searchDebounce;
+  final _linkInput = TextEditingController();
   String? _platform;
   bool _incomingShare = false;
 
@@ -128,6 +129,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _linkInput.dispose();
     _intentStreamSub?.cancel();
     _fadeAnimationController.dispose();
     super.dispose();
@@ -158,7 +160,8 @@ class _SharedLinkViewState extends State<SharedLinkView>
     final dialog = DialogRoute<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _LinkProgressDialog(progress: progress),
+      builder: (_) => _LinkProgressDialog(
+          progress: progress, platform: _viewModel.detectPlatformFromUrl(url)),
     );
     unawaited(navigator.push(dialog));
     String? failure;
@@ -261,22 +264,49 @@ class _SharedLinkViewState extends State<SharedLinkView>
   Future<void> _showExtractionFailedDialog(String message) {
     return showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('장소를 찾지 못했어요'),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('확인'),
-          ),
-        ],
+      builder: (_) => TNInfoDialog(
+        icon: Icons.link_off_rounded,
+        destructive: true,
+        title: '장소를 찾지 못했어요',
+        message: message,
       ),
     );
+  }
+
+  Future<void> _submitInlineLink() async {
+    final url = _linkInput.text.trim();
+    if (url.isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appSnackBar('게시물 링크를 붙여넣어 주세요.'));
+      return;
+    }
+    if (!_isValidLink(url)) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appSnackBar('올바른 링크를 입력해 주세요.'));
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    _linkInput.clear();
+    await _processSharedUrl(url);
+  }
+
+  bool _isValidLink(String url) {
+    final uri = Uri.tryParse(url);
+    return uri != null &&
+        ['http', 'https'].contains(uri.scheme) &&
+        uri.host.isNotEmpty;
+  }
+
+  Future<void> _selectPlatform(String? platform) async {
+    if (_platform == platform) return;
+    setState(() => _platform = platform);
+    await _viewModel.filterLinks(_query, _platform);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: TN.canvas,
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       floatingActionButton: Consumer<SharedLinkViewModel>(
         builder: (context, vm, child) => SharedLinkGuideButton(
@@ -287,111 +317,179 @@ class _SharedLinkViewState extends State<SharedLinkView>
           onPressed: _addLink,
         ),
       ),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: AppDesign.backgroundGradient,
-        ),
-        child: SafeArea(
-          child: Consumer<SharedLinkViewModel>(
-            builder: (context, vm, child) {
-              // 원본 링크 하나에 여러 장소가 추출될 수 있습니다.
-              // 요약에서는 URL당 카드 하나만 표시하고 장소는 상세 화면에서 보여줍니다.
-              final linksByUrl = <String, SharedLinkModel>{};
-              for (final link in vm.sharedLinks) {
-                linksByUrl.putIfAbsent(link.url, () => link);
-              }
-              final sourceLinks = linksByUrl.values.toList();
+      body: SafeArea(
+        child: Consumer<SharedLinkViewModel>(
+          builder: (context, vm, child) {
+            // 원본 링크 하나에 여러 장소가 추출될 수 있습니다.
+            // 목록에서는 URL당 한 줄만 표시하고 장소는 상세 화면에서 보여줍니다.
+            final linksByUrl = <String, SharedLinkModel>{};
+            for (final link in vm.sharedLinks) {
+              linksByUrl.putIfAbsent(link.url, () => link);
+            }
+            final sourceLinks = linksByUrl.values.toList();
+            final platforms = <String>{
+              'Instagram',
+              'Threads',
+              'Naver',
+              ...vm.sharedLinks.map((e) => e.platform),
+              if (_platform != null) _platform!,
+            }.where((p) => p != 'unknown').toList();
+            final busy = _incomingShare || _isProcessingSharedLink;
 
-              return FadeTransition(
-                opacity: _fadeAnimation,
-                child: CustomScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  slivers: [
-                    const SliverToBoxAdapter(child: _SharedLinkHeader()),
+            return FadeTransition(
+              opacity: _fadeAnimation,
+              child: CustomScrollView(
+                physics: const BouncingScrollPhysics(),
+                slivers: [
+                  const SliverToBoxAdapter(child: TNSubAppBar()),
+                  const SliverToBoxAdapter(
+                      child: TNPageTitle('공유 링크',
+                          subtitle: '블로그·SNS 글 속 장소를 찾아 정리해 드려요.')),
+                  SliverToBoxAdapter(child: _buildLinkInput(busy)),
+                  if (sourceLinks.isNotEmpty || _platform != null)
                     SliverToBoxAdapter(
-                        child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: ReferenceSearch(
-                                onChanged: (value) {
-                                  _query = value;
-                                  _searchDebounce?.cancel();
-                                  _searchDebounce = Timer(
-                                      const Duration(milliseconds: 350),
-                                      () => _viewModel.filterLinks(
-                                          _query, _platform));
-                                },
-                                onFilter: _choosePlatform))),
-                    const SliverToBoxAdapter(child: SizedBox(height: 12)),
-                    SliverToBoxAdapter(
-                      child: const SizedBox.shrink(),
-                    ),
-
-                    // 메인 컨텐츠
-                    if (vm.isLoadingLinks && sourceLinks.isEmpty)
-                      const SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                              vertical: AppDesign.spacing48),
-                          child: Center(child: CircularProgressIndicator()),
-                        ),
-                      )
-                    else if (vm.errorMessage != null)
-                      SliverToBoxAdapter(
-                        child: _buildErrorState(vm.errorMessage!),
-                      )
-                    else if (sourceLinks.isEmpty)
-                      SliverToBoxAdapter(
-                        child: _buildEmptyState(),
-                      )
-                    else ...[
-                      // 통계 카드
-
-                      // 링크 그리드
-                      SliverPadding(
-                        padding: const EdgeInsets.all(AppDesign.spacing20),
-                        sliver: SliverList(
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) {
-                              final link = sourceLinks[index];
-                              return Padding(
-                                  key: ValueKey(link.url),
-                                  padding: const EdgeInsets.only(bottom: 12),
-                                  child: _PremiumLinkCard(
-                                    link: link,
-                                    index: index,
-                                    onDelete: () {
-                                      vm.deleteLinkGroup(link.url);
-                                    },
-                                  ));
-                            },
-                            childCount: sourceLinks.length,
-                          ),
-                        ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 20),
+                        child: TNChipRow(children: [
+                          TNChip(
+                              label: _platform == null
+                                  ? '전체 ${sourceLinks.length}${vm.hasMoreLinks ? '+' : ''}'
+                                  : '전체',
+                              selected: _platform == null,
+                              onTap: () => _selectPlatform(null)),
+                          for (final p in platforms)
+                            TNChip(
+                                label: _platformLabel(p),
+                                selected: _platform == p,
+                                onTap: () => _selectPlatform(p)),
+                        ]),
                       ),
-                    ],
-
+                    ),
+                  if (vm.isLoadingLinks && sourceLinks.isEmpty)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 48),
+                        child: Center(
+                            child: CircularProgressIndicator(
+                                color: TN.primary)),
+                      ),
+                    )
+                  else if (vm.errorMessage != null && sourceLinks.isEmpty)
+                    SliverToBoxAdapter(
+                        child: _buildErrorState(vm.errorMessage!))
+                  else if (sourceLinks.isEmpty)
+                    SliverToBoxAdapter(child: _buildEmptyState())
+                  else ...[
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(
+                          TN.pageMargin, 16, TN.pageMargin, 0),
+                      sliver: SliverToBoxAdapter(
+                        child: TNCard(children: [
+                          for (var i = 0; i < sourceLinks.length; i++)
+                            _LinkRow(
+                              key: ValueKey(sourceLinks[i].url),
+                              link: sourceLinks[i],
+                              onDelete: () =>
+                                  _confirmDelete(vm, sourceLinks[i]),
+                            ),
+                        ]),
+                      ),
+                    ),
                     if (vm.hasMoreLinks)
                       SliverToBoxAdapter(
-                          child: Center(
-                              child: TextButton(
-                                  onPressed: vm.loadingMoreLinks
-                                      ? null
-                                      : vm.loadMoreLinks,
-                                  child: Text(vm.loadingMoreLinks
-                                      ? '불러오는 중…'
-                                      : '이전 링크 더 보기')))),
-                    // 하단 여백
-                    const SliverToBoxAdapter(
-                      child: SizedBox(height: 96),
+                          child: Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Center(
+                            child: TextButton(
+                                style: TextButton.styleFrom(
+                                    foregroundColor: TN.primary),
+                                onPressed: vm.loadingMoreLinks
+                                    ? null
+                                    : vm.loadMoreLinks,
+                                child: Text(vm.loadingMoreLinks
+                                    ? '불러오는 중…'
+                                    : '이전 링크 더 보기'))),
+                      )),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                            TN.pageMargin, 20, TN.pageMargin, 0),
+                        child: TNInner(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: const [
+                                Text('다른 앱에서 공유하면 자동으로 저장돼요',
+                                    style: TN.labelLg),
+                                SizedBox(height: 12),
+                                TNHintRow(
+                                    icon: Icons.public_rounded,
+                                    leadBackground: Colors.white,
+                                    text: '브라우저에서 웹페이지 공유 버튼을 눌러 보세요'),
+                                SizedBox(height: 12),
+                                TNHintRow(
+                                    icon: Icons.share_outlined,
+                                    leadBackground: Colors.white,
+                                    text: '인스타그램·Threads 또는 공개 블로그·카페 글을 공유하세요'),
+                              ]),
+                        ),
+                      ),
                     ),
                   ],
-                ),
-              );
-            },
-          ),
+                  // FAB에 가리지 않도록 하단 여백을 둡니다.
+                  const SliverToBoxAdapter(child: SizedBox(height: 112)),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );
+  }
+
+  Widget _buildLinkInput(bool busy) => Padding(
+        padding: const EdgeInsets.fromLTRB(TN.pageMargin, 20, TN.pageMargin, 0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const TNFieldLabel('새 링크 가져오기'),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _linkInput,
+                enabled: !busy,
+                keyboardType: TextInputType.url,
+                textInputAction: TextInputAction.go,
+                style: const TextStyle(fontSize: 15, color: TN.onSurface),
+                onSubmitted: (_) => _submitInlineLink(),
+                decoration: tnInputDecoration(
+                    hint: '게시물 링크를 붙여넣어 주세요', icon: Icons.link_rounded),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              style: tnPrimaryButton(height: 52),
+              onPressed: busy ? null : _submitInlineLink,
+              child: const Text('가져오기'),
+            ),
+          ]),
+        ]),
+      );
+
+  Future<void> _confirmDelete(
+      SharedLinkViewModel vm, SharedLinkModel link) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AppConfirmDialog(
+        title: '링크를 삭제할까요?',
+        message: '이 링크에서 찾은 장소 정보도 함께 지워져요.',
+        confirmLabel: '삭제',
+        destructive: true,
+        icon: Icons.delete_outline_rounded,
+        detail: AppDialogDetail(
+            title: link.placeTitle ?? link.url,
+            subtitle: _platformLabel(link.platform)),
+      ),
+    );
+    if (ok == true) await vm.deleteLinkGroup(link.url);
   }
 
   Future<void> _addLink() async {
@@ -403,12 +501,10 @@ class _SharedLinkViewState extends State<SharedLinkView>
             hint: 'https://…',
             submitLabel: '가져오기',
             keyboardType: TextInputType.url,
+            showPaste: true,
             icon: Icons.link_rounded));
     if (url == null || url.isEmpty || !mounted) return;
-    final uri = Uri.tryParse(url);
-    if (uri == null ||
-        !['http', 'https'].contains(uri.scheme) ||
-        uri.host.isEmpty) {
+    if (!_isValidLink(url)) {
       ScaffoldMessenger.of(context)
           .showSnackBar(appSnackBar('올바른 링크를 입력해 주세요.'));
       return;
@@ -416,457 +512,90 @@ class _SharedLinkViewState extends State<SharedLinkView>
     await _processSharedUrl(url);
   }
 
-  Future<void> _choosePlatform() async {
-    final platforms = {
-      'Instagram',
-      'Threads',
-      'YouTube',
-      'Naver',
-      'Daum',
-      'Blogger',
-      'TikTok',
-      'Facebook',
-      'Twitter',
-      'Google Maps',
-      'Google',
-      'Kakao',
-      '기타',
-      ..._viewModel.sharedLinks.map((e) => e.platform)
-    }.toList();
-    final choice = await showAppSheet<String>(
-      context: context,
-      builder: (sheet) => AppSheet(
-        title: '플랫폼 선택',
-        subtitle: '원하는 플랫폼의 저장한 링크만 모아보세요.',
-        children: [
-          for (final name in ['전체', ...platforms])
-            AppSheetOption(
-              title: name,
-              icon: Icons.link_rounded,
-              selected: (_platform ?? '전체') == name,
-              onTap: () => Navigator.pop(sheet, name),
-            )
-        ],
-      ),
-    );
-    if (choice != null && mounted) {
-      setState(() => _platform = choice == '전체' ? null : choice);
-      _searchDebounce?.cancel();
-      await _viewModel.filterLinks(_query, _platform);
-    }
-  }
-
-  Widget _buildEmptyState() {
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.all(AppDesign.spacing32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          // 애니메이션 아이콘
-          TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0.0, end: 1.0),
-            duration: const Duration(milliseconds: 1000),
-            builder: (context, value, child) {
-              return Transform.scale(
-                scale: value,
-                child: Container(
-                  width: 140,
-                  height: 140,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        AppDesign.travelBlue.withValues(alpha: 0.1),
-                        AppDesign.travelPurple.withValues(alpha: 0.1),
-                      ],
-                    ),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.share_outlined,
-                    color: AppDesign.travelBlue,
-                    size: 70,
-                  ),
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: AppDesign.spacing32),
-          Text(
-            '아직 공유된 링크가 없어요',
-            style: AppDesign.headingLarge,
-          ),
-          const SizedBox(height: AppDesign.spacing12),
-          Text(
-            '다른 앱에서 링크를 공유하면\n여기에 자동으로 저장돼요',
-            style: AppDesign.bodyLarge.copyWith(
-              color: AppDesign.secondaryText,
-              height: 1.5,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppDesign.spacing40),
-
-          // 가이드 카드들
-          _GuideCard(
-            icon: Icons.web,
-            title: '브라우저에서',
-            description: '웹페이지 공유 버튼을 눌러 보세요',
-            color: AppDesign.travelBlue,
-          ),
-          const SizedBox(height: AppDesign.spacing12),
-          _GuideCard(
-            icon: Icons.photo_library_outlined,
-            title: 'SNS에서',
-            description: '인스타그램·Threads 또는 공개 블로그·카페 글을 공유하세요',
-            color: AppDesign.sunsetGradientStart,
-          ),
-          const SizedBox(height: AppDesign.spacing12),
-          _GuideCard(
-            icon: Icons.bookmark_outline,
-            title: '자동 저장',
-            description: '공유한 링크를 자동으로 정리해 드려요',
-            color: AppDesign.travelGreen,
-          ),
-
-          // 화면 끝에 여백 확보 (스크롤이 자연스럽게 끝나도록)
-          const SizedBox(height: AppDesign.spacing80),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildErrorState(String error) {
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.5,
-      padding: const EdgeInsets.all(AppDesign.spacing32),
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.all(AppDesign.spacing32),
-          decoration: BoxDecoration(
-            color: AppDesign.cardBg,
-            borderRadius: BorderRadius.circular(AppDesign.radiusLarge),
-            boxShadow: AppDesign.elevatedShadow,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.red.shade400,
-                      Colors.orange.shade400,
-                    ],
-                  ),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.error_outline_rounded,
-                  color: Colors.white,
-                  size: 40,
-                ),
-              ),
-              const SizedBox(height: AppDesign.spacing24),
-              Text(
-                '문제가 발생했어요',
-                style: AppDesign.headingMedium,
-              ),
-              const SizedBox(height: AppDesign.spacing8),
-              Text(
-                error,
-                style: AppDesign.bodyMedium.copyWith(
-                  color: AppDesign.secondaryText,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppDesign.spacing24),
-              ElevatedButton.icon(
-                onPressed: () =>
-                    context.read<SharedLinkViewModel>().loadSharedLinks(),
-                icon: const Icon(
-                  Icons.refresh_rounded,
-                  size: 20,
-                  color: Colors.white,
-                ),
-                label: const Text('다시 시도'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppDesign.primaryText,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppDesign.spacing24,
-                    vertical: AppDesign.spacing12,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppDesign.radiusXL),
-                  ),
-                ),
-              ),
-            ],
-          ),
+  Widget _buildEmptyState() => Padding(
+        padding: const EdgeInsets.fromLTRB(TN.pageMargin, 28, TN.pageMargin, 0),
+        child: TNEmptyCard(
+          icon: Icons.link_rounded,
+          title: _platform == null ? '아직 공유된 링크가 없어요' : '이 플랫폼의 링크가 없어요',
+          message: '다른 앱에서 링크를 공유하면\n여기에 자동으로 저장돼요',
+          children: const [
+            TNHintRow(
+                icon: Icons.public_rounded,
+                title: '브라우저에서',
+                text: '웹페이지 공유 버튼을 눌러 보세요'),
+            TNHintRow(
+                icon: Icons.share_outlined,
+                title: 'SNS에서',
+                text: '인스타그램·Threads 또는 공개 블로그·카페 글을 공유하세요'),
+            TNHintRow(
+                icon: Icons.bolt_rounded,
+                title: '자동 저장',
+                text: '공유한 링크를 자동으로 정리해 드려요'),
+          ],
         ),
-      ),
-    );
-  }
-}
-
-class _InstagramPlaceSelectionPage extends StatefulWidget {
-  final List<LinkPlacePreview> previews;
-
-  const _InstagramPlaceSelectionPage({
-    required this.previews,
-  });
-
-  @override
-  State<_InstagramPlaceSelectionPage> createState() =>
-      _InstagramPlaceSelectionPageState();
-}
-
-class _InstagramPlaceSelectionPageState
-    extends State<_InstagramPlaceSelectionPage> {
-  late List<bool> _selected;
-
-  @override
-  void initState() {
-    super.initState();
-
-    // 기본값: 모든 장소 선택
-    _selected = List<bool>.filled(
-      widget.previews.length,
-      true,
-    );
-  }
-
-  List<LinkPlacePreview> get _selectedPlaces {
-    final result = <LinkPlacePreview>[];
-
-    for (var i = 0; i < widget.previews.length; i++) {
-      if (_selected[i]) {
-        result.add(widget.previews[i]);
-      }
-    }
-
-    return result;
-  }
-
-  void _togglePlace(int index) {
-    setState(() {
-      _selected[index] = !_selected[index];
-    });
-  }
-
-  void _saveSelectedPlaces() {
-    final selectedPlaces = _selectedPlaces;
-
-    if (selectedPlaces.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        appSnackBar('최소 하나의 장소를 선택해 주세요.'),
       );
-      return;
-    }
 
-    Navigator.of(context).pop(selectedPlaces);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final selectedCount = _selectedPlaces.length;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Instagram 장소 선택'),
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: widget.previews.length,
-              itemBuilder: (context, index) {
-                final preview = widget.previews[index];
-                final isSelected = _selected[index];
-
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => _togglePlace(index),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Checkbox(
-                            value: isSelected,
-                            onChanged: (_) => _togglePlace(index),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  preview.title,
-                                  style: const TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                if (preview.address.isNotEmpty) ...[
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    preview.address,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: Colors.grey.shade600,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
+  Widget _buildErrorState(String error) => Padding(
+        padding: const EdgeInsets.fromLTRB(TN.pageMargin, 28, TN.pageMargin, 0),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),
+          decoration: TN.card(),
+          child: Column(children: [
+            const TNLead(Icons.error_outline_rounded,
+                size: 56,
+                circle: true,
+                background: tnErrorContainer,
+                foreground: tnOnErrorContainer),
+            const SizedBox(height: 16),
+            const Text('링크를 불러오지 못했어요', style: TN.headlineSm),
+            const SizedBox(height: 6),
+            Text(error, textAlign: TextAlign.center, style: TN.bodyMd),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              style: tnPrimaryButton(),
+              onPressed: () =>
+                  context.read<SharedLinkViewModel>().loadSharedLinks(),
+              icon: const Icon(Icons.refresh_rounded, size: 20),
+              label: const Text('다시 시도'),
             ),
-          ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                16,
-                8,
-                16,
-                16,
-              ),
-              child: SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: selectedCount == 0 ? null : _saveSelectedPlaces,
-                  child: Text(
-                    '$selectedCount개 장소 저장',
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SharedLinkHeader extends StatelessWidget {
-  const _SharedLinkHeader();
-
-  @override
-  Widget build(BuildContext context) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        // 뒤로가기 위치는 다른 하위 화면과 같은 왼쪽 8에 둡니다.
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
-          child: TripNestHeader(onBack: () => tripNestBack(context)),
-        ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 20, 20, 20),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('공유 링크', style: AppDesign.headingLarge),
-            SizedBox(height: 6),
-            Text('저장한 링크에서 장소를 확인해 보세요.', style: AppDesign.bodySmall),
           ]),
         ),
-      ]);
+      );
 }
 
-// 통계 카드 위젯
-class _GuideCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String description;
-  final Color color;
+String _platformLabel(String platform) => switch (platform) {
+      'Naver' => '네이버 블로그',
+      'Daum' => '티스토리·다음',
+      'Blogger' => '블로그',
+      'Google Maps' => '구글 지도',
+      'Kakao' => '카카오',
+      'unknown' => '기타',
+      _ => platform,
+    };
 
-  const _GuideCard({
-    required this.icon,
-    required this.title,
-    required this.description,
-    required this.color,
-  });
+(IconData, TNTone) _platformThumb(String platform) => switch (platform) {
+      'Instagram' => (Icons.photo_camera_outlined, TNTone.warm),
+      'Threads' => (Icons.alternate_email_rounded, TNTone.neutral),
+      'Naver' || 'Daum' || 'Blogger' => (Icons.article_outlined, TNTone.primary),
+      'YouTube' || 'TikTok' => (Icons.play_circle_outline_rounded, TNTone.warm),
+      _ => (Icons.link_rounded, TNTone.neutral),
+    };
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppDesign.spacing16),
-      decoration: BoxDecoration(
-        color: AppDesign.cardBg,
-        borderRadius: BorderRadius.circular(AppDesign.radiusMedium),
-        boxShadow: AppDesign.softShadow,
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(AppDesign.spacing12),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(AppDesign.radiusSmall),
-            ),
-            child: Icon(
-              icon,
-              color: color,
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: AppDesign.spacing16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: AppDesign.bodyMedium.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: AppDesign.spacing4),
-                Text(
-                  description,
-                  style: AppDesign.caption.copyWith(
-                    color: AppDesign.secondaryText,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// 프리미엄 링크 카드 위젯
-class _PremiumLinkCard extends StatefulWidget {
+/// 공유 링크 한 줄: 썸네일 64 · 제목 · "플랫폼 · 장소 N개" · 날짜 · ›
+/// 길게 누르면 원본 보기/삭제 메뉴가 열려요.
+class _LinkRow extends StatefulWidget {
+  const _LinkRow({super.key, required this.link, required this.onDelete});
   final SharedLinkModel link;
-  final int index;
   final VoidCallback onDelete;
 
-  const _PremiumLinkCard({
-    required this.link,
-    required this.index,
-    required this.onDelete,
-  });
-
   @override
-  State<_PremiumLinkCard> createState() => _PremiumLinkCardState();
+  State<_LinkRow> createState() => _LinkRowState();
 }
 
-class _PremiumLinkCardState extends State<_PremiumLinkCard> {
+class _LinkRowState extends State<_LinkRow> {
   LinkPreviewData? _previewData;
-  bool _loading = true;
+  Offset _pressAt = Offset.zero;
 
   @override
   void initState() {
@@ -879,226 +608,103 @@ class _PremiumLinkCardState extends State<_PremiumLinkCard> {
       final data = await context
           .read<SharedLinkViewModel>()
           .loadPreview(widget.link.url);
-      if (mounted) {
-        setState(() {
-          _previewData = data;
-          _loading = false;
-        });
-      }
+      if (mounted) setState(() => _previewData = data);
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          debugPrint('링크 미리보기 로드 실패: $e');
-          _loading = false;
-        });
+      debugPrint('링크 미리보기 로드 실패: $e');
+    }
+  }
+
+  Future<void> _openMenu() async {
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox;
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+          _pressAt & const Size(1, 1), Offset.zero & overlay.size),
+      color: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: tnMenuTheme.shape,
+      items: [
+        tnMenuItem('open', Icons.open_in_new_rounded, '원본 링크 보기'),
+        const PopupMenuDivider(height: 1),
+        tnMenuItem('delete', Icons.delete_outline_rounded, '링크 삭제',
+            destructive: true),
+      ],
+    );
+    if (!mounted) return;
+    if (choice == 'open') {
+      final uri = Uri.tryParse(widget.link.url);
+      if (uri == null ||
+          !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(appSnackBar('원본 링크를 열지 못했어요.'));
+        }
       }
+    } else if (choice == 'delete') {
+      widget.onDelete();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return SizedBox(height: 170, child: _buildLoadingCard());
-    }
-
-    final platformColors = {
-      'Instagram': AppDesign.sunsetGradientStart,
-      'Threads': const Color(0xFF222222),
-      'YouTube': Colors.red,
-      'Twitter': AppDesign.travelBlue,
-      'Facebook': const Color(0xFF1877F2),
-      'LinkedIn': const Color(0xFF0A66C2),
-    };
-
-    final platformColor =
-        platformColors[widget.link.platform] ?? AppDesign.travelPurple;
-
-    return InkPressScale(
-        builder: (context, onHighlight) => Material(
-              color: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  side: const BorderSide(color: AppDesign.borderColor)),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onHighlightChanged: onHighlight,
-                onTap: () => Navigator.pushNamed(context, '/shared_link_detail',
-                    arguments: widget.link),
-                child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: SizedBox(
-                                  width: 84,
-                                  height: 94,
-                                  child: _previewData?.image != null
-                                      ? Image.network(_previewData!.image!,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) =>
-                                              _buildImagePlaceholder(
-                                                  platformColor))
-                                      : _buildImagePlaceholder(platformColor))),
-                          const SizedBox(width: 12),
-                          Expanded(
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                ReferencePlatform(
-                                    platform: widget.link.platform),
-                                const SizedBox(height: 5),
-                                Text(
-                                    _previewData?.title ??
-                                        widget.link.placeTitle ??
-                                        widget.link.url,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppDesign.bodyMedium
-                                        .copyWith(fontWeight: FontWeight.w700)),
-                                const SizedBox(height: 6),
-                                Text(widget.link.url,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppDesign.caption),
-                                const SizedBox(height: 8),
-                                Text(_savedAge(widget.link.createdAt),
-                                    style: AppDesign.caption),
-                                const SizedBox(height: 10),
-                                Builder(builder: (context) {
-                                  final places = context
-                                      .watch<SharedLinkViewModel>()
-                                      .sharedLinks
-                                      .where((item) =>
-                                          item.url == widget.link.url &&
-                                          (item.placeAddress?.isNotEmpty ??
-                                              false))
-                                      .toList();
-                                  return Wrap(
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      spacing: 4,
-                                      runSpacing: 5,
-                                      children: [
-                                        const Icon(Icons.place_outlined,
-                                            size: 14,
-                                            color: AppDesign.secondaryText),
-                                        Text('장소 ${places.length}개 추출됨  ›',
-                                            style: const TextStyle(
-                                                fontSize: 10,
-                                                color:
-                                                    AppDesign.secondaryText)),
-                                      ]);
-                                }),
-                              ])),
-                          SizedBox(
-                              width: 24,
-                              child: PopupMenuButton<String>(
-                                  padding: EdgeInsets.zero,
-                                  icon: const Icon(Icons.more_vert,
-                                      size: 20, color: AppDesign.secondaryText),
-                                  onSelected: (_) => widget.onDelete(),
-                                  itemBuilder: (_) => [
-                                        const PopupMenuItem(
-                                            value: 'delete',
-                                            child: Text('링크 삭제'))
-                                      ])),
-                        ])),
-              ),
-            ));
-  }
-
-  Widget _buildLoadingCard() {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppDesign.cardBg,
-        borderRadius: BorderRadius.circular(AppDesign.radiusLarge),
-        boxShadow: AppDesign.softShadow,
-      ),
-      child: Column(
-        children: [
-          Expanded(
-            flex: 3,
-            child: Container(
-              decoration: BoxDecoration(
-                color: AppDesign.lightGray,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(AppDesign.radiusLarge),
-                ),
-              ),
-              child: const Center(
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    valueColor:
-                        AlwaysStoppedAnimation<Color>(AppDesign.travelBlue),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 2,
-            child: Padding(
-              padding: const EdgeInsets.all(AppDesign.spacing12),
+    final link = widget.link;
+    final (icon, tone) = _platformThumb(link.platform);
+    final places = context
+        .watch<SharedLinkViewModel>()
+        .sharedLinks
+        .where((item) =>
+            item.url == link.url && (item.placeAddress?.isNotEmpty ?? false))
+        .length;
+    final title = _previewData?.title ?? link.placeTitle ?? link.url;
+    final meta = places > 0
+        ? '${_platformLabel(link.platform)} · 장소 $places개'
+        : _platformLabel(link.platform);
+    return Semantics(
+      customSemanticsActions: {
+        const CustomSemanticsAction(label: '링크 메뉴 열기'): _openMenu,
+      },
+      child: InkWell(
+        onTap: () => Navigator.pushNamed(context, '/shared_link_detail',
+            arguments: link),
+        onTapDown: (d) => _pressAt = d.globalPosition,
+        onLongPress: _openMenu,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            TNThumb(icon: icon, tone: tone, imageUrl: _previewData?.image),
+            const SizedBox(width: 12),
+            Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    height: 12,
-                    width: 60,
-                    decoration: BoxDecoration(
-                      color: AppDesign.lightGray,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    height: 14,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: AppDesign.lightGray,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                ],
-              ),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TN.titleMd),
+                    const SizedBox(height: 4),
+                    Text(meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TN.bodySm),
+                    const SizedBox(height: 4),
+                    Text(tnMonthDay(link.createdAt), style: TN.bodySm),
+                  ]),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildImagePlaceholder(Color color) {
-    return Container(
-      color: color.withValues(alpha: 0.1),
-      child: Center(
-        child: Icon(
-          Icons.link_rounded,
-          color: color,
-          size: 32,
+            const SizedBox(width: 4),
+            const Icon(Icons.chevron_right_rounded, color: TN.outline),
+          ]),
         ),
       ),
     );
   }
 }
 
-String _savedAge(DateTime date) {
-  final difference = DateTime.now().difference(date.toLocal());
-  if (difference.inMinutes < 1) return '방금 저장함';
-  if (difference.inHours < 1) return '${difference.inMinutes}분 전 저장함';
-  if (difference.inDays < 1) return '${difference.inHours}시간 전 저장함';
-  if (difference.inDays == 1) return '어제 저장함';
-  return '${date.month}월 ${date.day}일 저장함';
-}
-
+/// 링크 처리 진행: 플랫폼 태그 · 현재 단계 문구 · 얇은 진행 막대 · 3단계 목록.
 class _LinkProgressDialog extends StatelessWidget {
-  const _LinkProgressDialog({required this.progress});
+  const _LinkProgressDialog({required this.progress, required this.platform});
   final ValueNotifier<int> progress;
+  final String platform;
 
   static const labels = ['링크 확인', '장소 추출', '저장'];
   static const messages = [
@@ -1109,83 +715,89 @@ class _LinkProgressDialog extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => PopScope(
-        canPop: false,
-        child: Dialog(
-          backgroundColor: AppDesign.homeSurface,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          insetPadding:
-              const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+  Widget build(BuildContext context) {
+    final (icon, _) = _platformThumb(platform);
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return PopScope(
+      canPop: false,
+      child: Dialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(22),
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
             child: ValueListenableBuilder<int>(
               valueListenable: progress,
               builder: (context, count, _) => Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(children: [
-                    Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                            color: const Color(0xfff1f1f3),
-                            borderRadius: BorderRadius.circular(10)),
-                        child: const Icon(Icons.link_rounded,
-                            color: AppDesign.homeForeground)),
-                    const SizedBox(width: 10),
-                    const Text('공유 링크 저장',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: AppDesign.homeForeground)),
-                  ]),
-                  const SizedBox(height: 16),
+                  TNTag(_platformLabel(platform), icon: icon),
+                  const SizedBox(height: 12),
                   Semantics(
                       liveRegion: true,
-                      child: Text(messages[count],
-                          style: const TextStyle(
-                              fontSize: 21,
-                              fontWeight: FontWeight.w800,
-                              color: AppDesign.homeForeground))),
-                  const SizedBox(height: 18),
-                  Row(children: [
-                    const Expanded(child: Text('진행 상황')),
-                    Text('$count/3단계 완료',
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                  ]),
-                  const SizedBox(height: 8),
+                      child: Text(messages[count], style: TN.headlineSm)),
+                  const SizedBox(height: 12),
                   TweenAnimationBuilder<double>(
-                      tween:
-                          Tween<double>(begin: 0, end: count / labels.length),
-                      duration: MediaQuery.disableAnimationsOf(context)
+                      tween: Tween<double>(
+                          begin: 0,
+                          end: count >= labels.length
+                              ? 1
+                              : (count + .5) / labels.length),
+                      duration: reduce
                           ? Duration.zero
                           : const Duration(milliseconds: 220),
                       builder: (_, value, __) => LinearProgressIndicator(
                           value: value,
-                          minHeight: 10,
-                          borderRadius: BorderRadius.circular(12),
-                          color: AppDesign.homeForeground,
-                          backgroundColor: AppDesign.homeSurfaceBorder,
+                          minHeight: 4,
+                          borderRadius: BorderRadius.circular(2),
+                          color: TN.primary,
+                          backgroundColor: const Color(0xFFE8E8E9),
                           semanticsLabel: '공유 링크 저장 진행 상황',
                           semanticsValue: '$count/3단계 완료')),
-                  const SizedBox(height: 12),
-                  Wrap(spacing: 12, runSpacing: 6, children: [
-                    for (var i = 0; i < labels.length; i++)
-                      Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(
-                            i < count
-                                ? Icons.check_circle_rounded
-                                : Icons.radio_button_unchecked,
-                            size: 17,
-                            color: AppDesign.homeForeground),
-                        const SizedBox(width: 4),
-                        Text(labels[i], style: const TextStyle(fontSize: 12)),
+                  const SizedBox(height: 8),
+                  for (var i = 0; i < labels.length; i++)
+                    SizedBox(
+                      height: 40,
+                      child: Row(children: [
+                        if (i < count)
+                          const Icon(Icons.check_circle_rounded,
+                              size: 22, color: TN.primary)
+                        else if (i == count)
+                          const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: Padding(
+                                padding: EdgeInsets.all(2),
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2.4, color: TN.primary),
+                              ))
+                        else
+                          const Icon(Icons.radio_button_unchecked_rounded,
+                              size: 22, color: TN.outlineVariant),
+                        const SizedBox(width: 12),
+                        Text(labels[i],
+                            style: i == count
+                                ? TN.labelLg
+                                : TN.bodyMd.copyWith(
+                                    color: i < count
+                                        ? TN.onSurface
+                                        : TN.onSurfaceVariant)),
+                        if (i == count) ...[
+                          const Spacer(),
+                          const Text('진행 중', style: TN.bodySm),
+                        ],
                       ]),
-                  ]),
+                    ),
                 ],
               ),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
