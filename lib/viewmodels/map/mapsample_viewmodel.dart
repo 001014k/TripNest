@@ -815,11 +815,6 @@ class MapSampleViewModel extends ChangeNotifier {
 
     final response = await _bookmarks.fetchListPlaces(listId);
 
-    debugPrint('DB에서 불러온 마커 ID 및 순서:');
-    for (final item in response) {
-      debugPrint('ID: ${item['id']}, sort_order: ${item['sort_order']}');
-    }
-
     if (revision != _listLoadRevision) return;
     final rowIds = <String, String>{};
 
@@ -854,8 +849,6 @@ class MapSampleViewModel extends ChangeNotifier {
       );
     }).toList());
 
-    debugPrint(
-        'ViewModel _orderedMarkers ID 순서: ${markers.map((m) => m.markerId.value).toList()}');
     if (revision != _listLoadRevision) return;
     _listBookmarkRowIdByMarkerId
       ..clear()
@@ -983,7 +976,6 @@ class MapSampleViewModel extends ChangeNotifier {
 
   void onSinglePlaceTap(Place place) {
     // 여기서 place에 대한 상세 처리 구현
-    debugPrint('단일 마커 클릭됨: ${place.title}');
     // 예: _selectedPlace = place; notifyListeners(); 등
   }
 
@@ -1163,7 +1155,6 @@ class MapSampleViewModel extends ChangeNotifier {
       if (_isDisposed) return;
 
       _currentLocation = LatLng(position.latitude, position.longitude);
-      debugPrint('✅ 현재 위치: $_currentLocation');
 
       if (controller != null) {
         moveToCurrentLocation();
@@ -1383,7 +1374,7 @@ class MapSampleViewModel extends ChangeNotifier {
         _orderedMarkers.firstWhereOrNull((m) => m.markerId == markerId);
 
     if (marker == null) {
-      debugPrint("클릭된 마커를 찾을 수 없음: ${markerId.value}");
+      debugPrint("클릭된 마커를 찾을 수 없음");
       return;
     }
 
@@ -1392,8 +1383,6 @@ class MapSampleViewModel extends ChangeNotifier {
     notifyListeners();
 
     if (marker.markerId.value.startsWith('search_')) {
-      debugPrint("검색 마커 클릭됨: ${markerId.value} -> 생성 화면 이동");
-
       onSearchMarkerTapped?.call(marker);
     } else {
       onMarkerTappedCallback?.call(marker);

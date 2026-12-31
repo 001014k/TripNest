@@ -79,7 +79,7 @@ class PlacesService {
         return places;
       }
     } else {
-      debugPrint('Failed to search for places: ${response.body}');
+      debugPrint('Failed to search for places: ${response.statusCode}');
     }
     return [];
   }

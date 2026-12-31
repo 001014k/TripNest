@@ -323,8 +323,6 @@ class MarkerDetailViewModel extends ChangeNotifier {
       _walkTime = walkMinutes < 60
           ? '도보 $walkMinutes분'
           : '도보 ${(walkMinutes / 60).toStringAsFixed(1)}시간';
-
-      debugPrint('거리 계산 완료: $_distance, $_walkTime');
     } catch (e) {
       debugPrint('거리 계산 오류: $e');
       _distance = '–';

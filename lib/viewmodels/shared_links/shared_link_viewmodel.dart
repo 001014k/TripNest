@@ -328,7 +328,7 @@ class SharedLinkViewModel extends ChangeNotifier {
 
   // ✅ 공유 링크 삭제
   Future<void> _deleteLink(String id) async {
-    debugPrint('🔹 [deleteLink] 호출됨: id=$id');
+    debugPrint('🔹 [deleteLink] 호출됨');
     errorMessage = null;
     final previousLinks = List<SharedLinkModel>.of(sharedLinks);
     SharedLinkModel? deletedLink;

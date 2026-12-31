@@ -333,8 +333,6 @@ class _MapSampleViewState extends State<MapSampleView>
 
     // 검색 마커 클릭 처리
     _viewModel.onSearchMarkerTapped = (Marker marker) async {
-      debugPrint("✅ [Search Marker Tap] 클릭됨 → ${marker.markerId.value}");
-
       if (widget.initialPlace?.markerId == marker.markerId) {
         final lookup = _viewModel.findSavedPlace(marker);
         final proceed = await _showPlacePanel<bool>(

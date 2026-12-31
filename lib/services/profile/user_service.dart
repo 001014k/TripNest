@@ -151,9 +151,6 @@ class UserService {
         .eq('nickname', nickname.trim()) // trim() 추가 권장
         .limit(1);
 
-    // debug print 추가
-    debugPrint('닉네임 중복 검사 결과: $response');
-
     return (response as List).isEmpty; // 결과가 비어있으면 사용 가능(true)
   }
 

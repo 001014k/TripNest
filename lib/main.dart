@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'services/auth/secure_session_storage.dart';
 import 'widgets/auth/account_scope.dart';
 import 'views/onboarding/app_guide_view.dart';
@@ -67,10 +67,13 @@ GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
-  debugPrint('백그라운드 메시지 수신: ${message.messageId}');
 }
 
 Future<void> main() async {
+  // 오류 메시지에는 사용자 ID나 닉네임이 든 조회 주소가 섞일 수 있어,
+  // 배포한 앱에서는 debugPrint 로그를 기기에 남기지 않습니다.
+  if (kReleaseMode) debugPrint = (String? message, {int? wrapWidth}) {};
+
   WidgetsFlutterBinding.ensureInitialized();
 
   // ==================== Firebase 초기화 ====================

@@ -69,7 +69,6 @@ class SplashViewModel extends ChangeNotifier {
     final userId = session.user.id;
 
     debugPrint('✅ [Splash] 로그인 상태');
-    debugPrint('👤 [Splash] userId: $userId');
 
     try {
       // 3. 닉네임 확인

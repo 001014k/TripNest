@@ -144,7 +144,6 @@ class ProfileViewModel extends ChangeNotifier {
       final response = await _auth.requestAccountDeletion();
 
       debugPrint("Edge Function Status: ${response.status}");
-      debugPrint("Edge Function Response Data: ${response.data}");
       debugPrint("Response Data Type: ${response.data.runtimeType}");
 
       final data = response.data;

@@ -181,8 +181,6 @@ class NotificationService {
     if (user == null) return;
 
     try {
-      debugPrint('🔔 notifyMarkerAddedToList 호출 - Sender: ${user.id}');
-
       final result = await _supabase.rpc(
         'notify_list_marker_added',
         params: {
@@ -193,7 +191,7 @@ class NotificationService {
       );
 
       final notificationIds = _extractNotificationIds(result);
-      debugPrint('📋 생성된 notification_ids: $notificationIds');
+      debugPrint('📋 생성된 알림: ${notificationIds.length}개');
 
       if (notificationIds.isEmpty) {
         debugPrint('⚠️ notification_ids가 비어있음');

@@ -169,8 +169,6 @@ class MarkerInfoViewModel extends ChangeNotifier {
       // 삭제된 행을 돌려받아 되돌리기에 씁니다.
       final response = await _service.removeMarker(listId, markerId);
 
-      debugPrint('삭제 결과: $response');
-
       // 삭제가 제대로 됐는지 체크
       if (response.isEmpty) throw StateError('장소를 삭제하지 못했어요.');
 
