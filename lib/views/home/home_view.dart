@@ -5,6 +5,7 @@ import '../../widgets/common/press_scale.dart';
 import 'dart:async';
 import '../../widgets/home/home_skeleton.dart';
 import '../../widgets/home/home_date_strip.dart';
+import '../../widgets/home/home_schedule_card.dart';
 
 import '../../navigation/app_tab_shell.dart';
 import '../../widgets/common/app_photo_hero.dart';
@@ -105,7 +106,12 @@ class _HomeDashboardViewState extends State<_HomeDashboardBody>
       _fadeAnimationController.value = 1;
     }
     final active = AppTabVisibility.maybeOf(context)?.active ?? true;
-    if (active && !_tabWasActive) _home.load();
+    if (active && !_tabWasActive) {
+      // 화면을 그리는 중에는 변경 알림을 보낼 수 없어, 그린 뒤에 다시 불러옵니다.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _home.load();
+      });
+    }
     _tabWasActive = active;
   }
 
@@ -177,23 +183,6 @@ class _HomeDashboardViewState extends State<_HomeDashboardBody>
     );
   }
 
-  Widget _scheduleSectionHeader() {
-    final date = context.watch<HomeScheduleViewModel>().date;
-    final today = DateUtils.isSameDay(date, DateTime.now());
-    final weekday = const ['월', '화', '수', '목', '금', '토', '일'][date.weekday - 1];
-    return Row(children: [
-      Expanded(
-          child: Semantics(
-              header: true,
-              child: Text(
-                  today ? '오늘 일정' : '${date.month}월 ${date.day}일 ($weekday) 일정',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TN.headlineMd))),
-      _ViewAllButton(onPressed: _openSchedule),
-    ]);
-  }
-
   Future<void> _openSchedule() async {
     await AppTabController.open(context, '/schedule');
     if (mounted) _home.load();
@@ -210,7 +199,8 @@ class _HomeDashboardViewState extends State<_HomeDashboardBody>
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.dark,
+        // 진한 상단바 위라 시계와 배터리를 흰색으로 보여 줍니다.
+        value: SystemUiOverlayStyle.light,
         child: Scaffold(
           extendBody: true,
           backgroundColor: TN.canvas,
@@ -220,7 +210,10 @@ class _HomeDashboardViewState extends State<_HomeDashboardBody>
           body: SafeArea(
               top: false,
               bottom: false,
-              child: Consumer<HomeDashboardViewModel>(
+              child: Column(children: [
+                _topBar(),
+                Expanded(
+                    child: Consumer<HomeDashboardViewModel>(
                 builder: (context, viewModel, child) => FadeTransition(
                     opacity: _fadeAnimation,
                     // 대시보드는 소수의 정해진 섹션으로 구성되므로 위젯을 유지합니다.
@@ -234,24 +227,15 @@ class _HomeDashboardViewState extends State<_HomeDashboardBody>
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Padding(
-                                  padding: EdgeInsets.fromLTRB(
-                                      TN.pageMargin,
-                                      MediaQuery.paddingOf(context).top + 8,
-                                      TN.pageMargin,
-                                      0),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: TN.pageMargin),
                                   child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.stretch,
                                       children: [
-                                        const TripNestHeader(
-                                            serifLogo: true,
-                                            foregroundColor: TN.onSurface,
-                                            trailing: TripNestSocialActions(
-                                                outlined: true)),
-                                        const SizedBox(height: 16),
-                                        _greeting(),
                                         _failureBanner(viewModel),
                                         const SizedBox(height: 20),
+                                        // 제목·날씨·날짜·일정 카드를 한 묶음으로 보여 줍니다.
                                         Consumer<HomeScheduleViewModel>(
                                           builder: (context, home, _) =>
                                               HomeDateStrip(
@@ -261,11 +245,11 @@ class _HomeDashboardViewState extends State<_HomeDashboardBody>
                                             eventDates: home.eventDates,
                                             onSelect: home.selectDate,
                                             onPickMonth: home.jumpToMonth,
+                                            trailing: HomeWeatherCard(
+                                                pill: true, date: home.date),
                                           ),
                                         ),
-                                        const SizedBox(height: TN.sectionGap),
-                                        _scheduleSectionHeader(),
-                                        const SizedBox(height: 4),
+                                        const SizedBox(height: 12),
                                         _scheduleCard(),
                                         const SizedBox(height: TN.sectionGap),
                                         SectionHeader(
@@ -287,36 +271,23 @@ class _HomeDashboardViewState extends State<_HomeDashboardBody>
                                   onViewAll: _navigateToSharedLinks),
                             ]))),
               )),
+              ])),
         ),
       );
 
-  /// 날짜·제목은 왼쪽, 날씨 알약은 오른쪽에 둡니다.
-  /// 글자가 커져 한 줄에 들어가지 않으면 날씨를 아래 줄로 내립니다.
-  Widget _greeting() => Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.end,
-        runSpacing: 10,
-        spacing: 12,
-        children: [
-          Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(_todayLabel(), style: TN.bodyMd),
-                const SizedBox(height: 2),
-                Semantics(
-                    header: true,
-                    child: const Text('오늘의 여행', style: TN.headlineLg)),
-              ]),
-          const HomeWeatherCard(pill: true),
-        ],
+  /// 로고와 친구·알림 버튼이 있는 상단바입니다. 화면을 내려도 위에 고정되며,
+  /// 색은 상태바까지 이어집니다.
+  Widget _topBar() => ColoredBox(
+        color: TN.primary,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(TN.pageMargin,
+              MediaQuery.paddingOf(context).top + 8, TN.pageMargin, 12),
+          child: const TripNestHeader(
+              serifLogo: true,
+              foregroundColor: TN.onPrimary,
+              trailing: TripNestSocialActions(onDark: true)),
+        ),
       );
-
-  String _todayLabel() {
-    final date = DateTime.now();
-    const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
-    return '${date.month}월 ${date.day}일 ${weekdays[date.weekday - 1]}요일';
-  }
 
   Widget _travelListCard() =>
       Consumer<ListViewModel>(builder: (context, vm, _) {
@@ -324,11 +295,11 @@ class _HomeDashboardViewState extends State<_HomeDashboardBody>
             padding: const EdgeInsets.symmetric(horizontal: TN.pageMargin),
             child: child);
         if (vm.isLoading && vm.lists.isEmpty) {
-          return padded(const HomeSkeleton(height: 190));
+          return const HomeListSkeleton();
         }
         if (vm.errorMessage != null && vm.lists.isEmpty) {
           // 실패는 상단 배너가 알려요. 보여줄 내용이 없으면 자리만 지켜요.
-          return padded(const HomeSkeleton(height: 190));
+          return const HomeListSkeleton(loading: false);
         }
         if (vm.lists.isEmpty) {
           return padded(_summaryCard(Icons.add, '첫 여행 리스트 만들기',
@@ -435,12 +406,12 @@ class _HomeDashboardViewState extends State<_HomeDashboardBody>
 
   Widget _scheduleCard() =>
       Consumer<HomeScheduleViewModel>(builder: (context, home, _) {
-        if (home.loading) return const HomeSkeleton();
+        if (home.loading) return const HomeScheduleSkeleton();
         final date = home.date;
         final data = home.day;
         if (data == null) {
           // 실패는 상단 배너가 알려요. 이전 내용이 없으면 자리만 지켜요.
-          return const HomeSkeleton();
+          return const HomeScheduleSkeleton(loading: false);
         }
         final now = DateTime.now();
         final isToday = DateUtils.isSameDay(date, now);
@@ -448,64 +419,21 @@ class _HomeDashboardViewState extends State<_HomeDashboardBody>
             .where((item) => !isToday || !item.endTime.isBefore(now))
             .toList()
           ..sort((a, b) => a.startTime.compareTo(b.startTime));
-        if (items.isEmpty) {
-          return _summaryCard(Icons.calendar_today_outlined, '선택한 날짜에 일정이 없어요',
-              '${date.month}월 ${date.day}일 · 새 일정을 추가해 보세요', _addSchedule,
-              shrinkTitle: true);
-        }
-        final places = data.places;
-        final shown = items.take(3).toList();
-        final label = isToday
-            ? '오늘 남은 일정 ${items.length}개'
-            : '${date.month}월 ${date.day}일 일정 ${items.length}개';
-        return Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: TN.card(),
-          child: Material(
-            type: MaterialType.transparency,
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding:
-                        const EdgeInsets.fromLTRB(TN.cardPadding, 10, 8, 4),
-                    child: Row(children: [
-                      Expanded(
-                          child: Text(label,
-                              style: TN.labelMd.copyWith(
-                                  color: TN.primary,
-                                  fontWeight: FontWeight.w600))),
-                      TextButton.icon(
-                          onPressed: _addSchedule,
-                          style: TextButton.styleFrom(
-                              foregroundColor: TN.primary,
-                              minimumSize: const Size(48, 40),
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 10),
-                              shape: const StadiumBorder(),
-                              textStyle: const TextStyle(
-                                  fontSize: 13, fontWeight: FontWeight.w600)),
-                          icon: const Icon(Icons.add_rounded, size: 18),
-                          label: const Text('일정 추가')),
-                    ]),
-                  ),
-                  for (final item in shown)
-                    _timelineRow(item, places, now: now),
-                  if (items.length > shown.length) ...[
-                    const Divider(
-                        height: 1, thickness: 1, color: Color(0xFFE8E8E9)),
-                    TextButton(
-                        onPressed: _openSchedule,
-                        style: TextButton.styleFrom(
-                            foregroundColor: TN.onSurfaceVariant,
-                            minimumSize: const Size.fromHeight(44),
-                            shape: const RoundedRectangleBorder()),
-                        child: Text('외 ${items.length - shown.length}개 일정 더 보기',
-                            style: TN.labelMd)),
-                  ] else
-                    const SizedBox(height: 8),
-                ]),
-          ),
+        final weekday =
+            const ['월', '화', '수', '목', '금', '토', '일'][date.weekday - 1];
+        return HomeScheduleCard(
+          dateLabel:
+              isToday ? '오늘' : '${date.month}월 ${date.day}일 ($weekday)',
+          today: isToday,
+          count: items.length,
+          // 오늘 일정이 있었는데 모두 지났으면 빈 날과 다르게 안내합니다.
+          finished: isToday && items.isEmpty && data.items.isNotEmpty,
+          onAdd: _addSchedule,
+          onViewAll: _openSchedule,
+          children: [
+            for (final item in items.take(HomeScheduleCard.visibleItems))
+              _timelineRow(item, data.places, now: now),
+          ],
         );
       });
 
@@ -536,7 +464,7 @@ class _HomeDashboardViewState extends State<_HomeDashboardBody>
           constraints: const BoxConstraints(minHeight: 52),
           child: Padding(
             padding: const EdgeInsets.symmetric(
-                horizontal: TN.cardPadding, vertical: 10),
+                horizontal: TN.cardPadding, vertical: 7),
             child: Row(children: [
               SizedBox(
                   width: 44,
@@ -577,8 +505,7 @@ class _HomeDashboardViewState extends State<_HomeDashboardBody>
   }
 
   Widget _summaryCard(
-          IconData icon, String title, String subtitle, VoidCallback onTap,
-          {bool shrinkTitle = false}) =>
+          IconData icon, String title, String subtitle, VoidCallback onTap) =>
       PressScale(
           child: Material(
         color: TN.surface,
@@ -603,17 +530,10 @@ class _HomeDashboardViewState extends State<_HomeDashboardBody>
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                        if (shrinkTitle)
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(title, maxLines: 1, style: TN.titleMd),
-                          )
-                        else
-                          Text(title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TN.titleMd),
+                        Text(title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TN.titleMd),
                         const SizedBox(height: 3),
                         Text(subtitle, style: TN.bodySm),
                       ])),
@@ -808,7 +728,10 @@ class _RecentMarkersSectionState extends State<RecentMarkersSection> {
   Widget _buildMarkersList() {
     if (context.watch<HomeDashboardViewModel>().loadingRecentMarkers &&
         widget.markers.isEmpty) {
-      return const HomePhotoSkeletons();
+      return HomePhotoSkeletons(
+          width: (MediaQuery.sizeOf(context).width * .42)
+              .clamp(140, 200)
+              .toDouble());
     }
     if (widget.markers.isEmpty) {
       if (context.watch<HomeDashboardViewModel>().recentMarkersError != null) {

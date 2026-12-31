@@ -327,7 +327,8 @@ class TripNestHeader extends StatelessWidget {
         // 로고는 본문과 같은 왼쪽 선에서 시작하고 헤더 글자색을 따릅니다.
         // 홈(Clean Minimal)은 스플래시와 같은 앱 로고를 씁니다.
         if (serifLogo)
-          const TripNestAppMark(size: 32)
+          TripNestAppMark(
+              size: 32, inverted: foregroundColor.computeLuminance() > .5)
         else
           ReferenceLogo(color: foregroundColor),
         const SizedBox(width: 10),
@@ -356,24 +357,17 @@ class TripNestHeader extends StatelessWidget {
 
 /// 지도를 제외한 주요 화면에서 친구 및 알림 버튼을 동일하게 제공합니다.
 class TripNestSocialActions extends StatelessWidget {
-  const TripNestSocialActions(
-      {super.key, this.onDark = false, this.outlined = false});
-  final bool onDark;
+  const TripNestSocialActions({super.key, this.onDark = false});
 
-  /// 밝은 화면에서 헤어라인 원형 버튼으로 표시합니다.
-  final bool outlined;
+  /// 진한 상단바 위에서 반투명한 흰 원과 흰 아이콘으로 표시합니다.
+  final bool onDark;
   ButtonStyle? get actionStyle => onDark
       ? IconButton.styleFrom(
-          backgroundColor: const Color(0xFF565658),
-          minimumSize: const Size(48, 48),
+          backgroundColor: Colors.white.withValues(alpha: .14),
+          minimumSize: const Size(44, 44),
+          fixedSize: const Size(44, 44),
           shape: const CircleBorder())
-      : outlined
-          ? IconButton.styleFrom(
-              backgroundColor: TN.surface,
-              minimumSize: const Size(44, 44),
-              fixedSize: const Size(44, 44),
-              shape: const CircleBorder(side: TN.hairline))
-          : null;
+      : null;
 
   @override
   Widget build(BuildContext context) => Row(

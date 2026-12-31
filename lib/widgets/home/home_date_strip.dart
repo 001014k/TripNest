@@ -13,6 +13,7 @@ class HomeDateStrip extends StatelessWidget {
       this.onDark = false,
       this.minimal = false,
       this.pills = false,
+      this.trailing,
       this.eventDates = const {}});
   final bool showHeader;
   final bool onDark;
@@ -20,7 +21,10 @@ class HomeDateStrip extends StatelessWidget {
   /// Clean Minimal: 한 화면에 7일을 보여 주고 선택한 날짜를 틸로 채웁니다.
   final bool minimal;
 
-  /// Clean Minimal 홈: "다가오는 일정" 제목 · 월 칩 · 44×68 알약 날짜.
+  /// [pills]에서 제목 오른쪽에 놓을 위젯(날씨)입니다.
+  final Widget? trailing;
+
+  /// Clean Minimal 홈: "다가오는 일정" 제목 · 월 선택 · 44×68 알약 날짜.
   /// 선택한 날은 틸로 채우고, 일정이 있는 날은 아래 점으로 표시해요.
   final bool pills;
 
@@ -33,7 +37,7 @@ class HomeDateStrip extends StatelessWidget {
 
   static const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
 
-  Widget _monthChip() => PopupMenuButton<int>(
+  Widget _monthButton() => PopupMenuButton<int>(
         tooltip: '월 선택',
         position: PopupMenuPosition.under,
         color: TN.surface,
@@ -61,26 +65,18 @@ class HomeDateStrip extends StatelessWidget {
               ]));
         }),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Center(
-            child: Container(
-              height: 32,
-              padding: const EdgeInsets.only(left: 12, right: 8),
-              decoration: BoxDecoration(
-                  color: TN.surface,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: TN.outlineVariant)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Text('${selected.month}월',
-                    style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: TN.onSurfaceVariant)),
-                const Icon(Icons.expand_more_rounded,
-                    size: 18, color: TN.onSurfaceVariant),
-              ]),
-            ),
-          ),
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            // 연말에는 다음 해로 넘어가므로 연도까지 보여 줍니다.
+            Text('${selected.year}년 ${selected.month}월',
+                style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: TN.onSurfaceVariant)),
+            const SizedBox(width: 2),
+            const Icon(Icons.expand_more_rounded,
+                size: 18, color: TN.onSurfaceVariant),
+          ]),
         ),
       );
 
@@ -88,14 +84,29 @@ class HomeDateStrip extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (showHeader)
-        Row(children: [
-          Expanded(
-              child: Semantics(
-                  header: true,
-                  child: const Text('다가오는 일정', style: TN.headlineMd))),
-          _monthChip(),
-        ]),
-      const SizedBox(height: 4),
+        // 글자가 커져 한 줄에 들어가지 않으면 날씨를 아래 줄로 내립니다.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                      header: true,
+                      child: Text('다가오는 일정',
+                          // 좁은 화면에서도 날씨와 한 줄에 놓이게 합니다.
+                          style: MediaQuery.sizeOf(context).width < 380
+                              ? TN.headlineLg.copyWith(fontSize: 24)
+                              : TN.headlineLg)),
+                  _monthButton(),
+                ]),
+            if (trailing != null) trailing!,
+          ],
+        ),
       SizedBox(
         height: 68 * scale,
         child: ListView.separated(

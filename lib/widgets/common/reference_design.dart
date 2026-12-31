@@ -171,18 +171,21 @@ class ReferenceLogo extends StatelessWidget {
 /// 스플래시 화면과 홈 헤더가 함께 쓰는 TripNest 앱 로고입니다.
 /// 틸 배경의 둥근 사각형 안에 여행 아이콘을 둡니다.
 class TripNestAppMark extends StatelessWidget {
-  const TripNestAppMark({super.key, this.size = 64});
+  const TripNestAppMark({super.key, this.size = 64, this.inverted = false});
   final double size;
+
+  /// 진한 배경 위에서 흰 바탕에 틸 아이콘으로 뒤집어 보여 줍니다.
+  final bool inverted;
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
         child: Container(
           width: size,
           height: size,
           decoration: BoxDecoration(
-              color: TN.primary,
+              color: inverted ? TN.onPrimary : TN.primary,
               borderRadius: BorderRadius.circular(size * 20 / 64)),
           child: Icon(Icons.travel_explore_rounded,
-              size: size / 2, color: TN.onPrimary),
+              size: size / 2, color: inverted ? TN.primary : TN.onPrimary),
         ),
       );
 }

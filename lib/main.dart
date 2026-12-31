@@ -12,6 +12,7 @@ import 'views/schedule/schedule_view.dart';
 import 'viewmodels/home/home_weather_viewmodel.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:fluttertrip/design/app_design.dart';
 import 'package:fluttertrip/views/profile/profile_view.dart';
@@ -239,6 +240,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           navigatorKey: navigatorKey,
           debugShowCheckedModeBanner: false,
           theme: AppDesign.lightTheme,
+          // 홈만 진한 상단바라 흰 글자를 씁니다. 다른 화면으로 옮겼을 때
+          // 흰 글자가 남지 않도록 앱 전체의 기본값을 어두운 글자로 둡니다.
+          builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle.dark,
+              child: child ?? const SizedBox.shrink()),
           initialRoute: '/splash',
           onGenerateRoute: (settings) {
             final builders = <String, WidgetBuilder>{
