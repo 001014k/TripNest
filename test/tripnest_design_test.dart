@@ -31,7 +31,12 @@ void main() {
           autoRefreshToken: false, detectSessionInUri: false),
     );
     // 테스트 기본 글꼴은 실제보다 넓어 시간 휠이 화면에 들어가지 않습니다.
-    final fontFile = File('/System/Library/Fonts/Supplemental/AppleGothic.ttf');
+    // Mac 글꼴이 없는 GitHub Actions에서는 Flutter에 들어 있는 글꼴을 씁니다.
+    var fontFile = File('/System/Library/Fonts/Supplemental/AppleGothic.ttf');
+    if (!fontFile.existsSync()) {
+      fontFile = File('${Platform.environment['FLUTTER_ROOT']}'
+          '/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf');
+    }
     if (fontFile.existsSync()) {
       final bytes = ByteData.sublistView(fontFile.readAsBytesSync());
       for (final family in const [

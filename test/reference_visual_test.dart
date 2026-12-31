@@ -228,7 +228,7 @@ void main() {
         scrollable: find.byType(Scrollable).first);
     expect(find.text('방문자 리뷰'), findsOneWidget);
     expect(tester.takeException(), isNull);
-  });
+  }, tags: 'golden');
 
   testWidgets('Marker detail fits a narrow phone with enlarged text',
       (tester) async {
@@ -282,7 +282,7 @@ void main() {
     expect(find.text('강남 여행 리스트'), findsNothing);
     expect(find.text('성수 카페 투어'), findsOneWidget);
     expect(tester.takeException(), isNull);
-  });
+  }, tags: 'golden');
 
   testWidgets('Calendar renders Korean month, selected day and event markers',
       (tester) async {
@@ -330,7 +330,7 @@ void main() {
     expect(selected, DateTime(2025, 4, 12));
     await tester.tap(find.byTooltip('다음 달'));
     expect(nextMonth, DateTime(2025, 5));
-  });
+  }, tags: 'golden');
   testWidgets('Schedule editor matches card layout without overflow at 390px',
       (tester) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -355,7 +355,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await expectLater(find.byKey(const Key('editor-screen')),
         matchesGoldenFile('goldens/reference_editor.png'));
-  });
+  }, tags: 'golden');
 
   testWidgets('List fits 320px with enlarged text', (tester) async {
     tester.view.physicalSize = const Size(320, 740);

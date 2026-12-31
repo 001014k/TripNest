@@ -1,0 +1,4 @@
+tags:
+  # Mac 글꼴로 그린 기준 이미지와 비교합니다. macOS 버전이 다르면 결과도 달라져
+  # GitHub Actions에서는 빼고, 화면을 바꿨을 때 이 Mac에서 돌립니다.
+  golden:

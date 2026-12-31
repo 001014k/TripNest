@@ -347,5 +347,5 @@ void main() {
     expect(tester.takeException(), isNull);
     await expectLater(find.byKey(const Key('weather')),
         matchesGoldenFile('goldens/home_weather.png'));
-  });
+  }, tags: 'golden');
 }
