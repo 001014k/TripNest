@@ -1,12 +1,12 @@
-import '../../design/app_design.dart';
+import '../../design/tripnest_tokens.dart';
+import '../../widgets/common/tn_parts.dart';
+import '../../viewmodels/friends/friend_management_viewmodel.dart';
 import '../../services/notifications/notification_inbox_service.dart';
 import '../../viewmodels/notifications/notifications_viewmodel.dart';
-import '../../widgets/places/place_keyword_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../widgets/navigation/tripnest_navigation.dart';
 import '../../navigation/app_page_route.dart';
 import 'notification_detail_view.dart';
 import 'package:fluttertrip/widgets/common/app_snack.dart';
@@ -59,12 +59,6 @@ class _NotificationsViewState extends State<_NotificationsBody> {
           : n['type'].toString().startsWith('friend')
               ? 3
               : 0;
-  IconData _icon(Map<String, dynamic> n) => [
-        Icons.notifications_none,
-        Icons.location_on_outlined,
-        Icons.format_list_bulleted,
-        Icons.person_add_alt
-      ][_kind(n)];
   DateTime _date(Map<String, dynamic> n) =>
       DateTime.tryParse(n['created_at'].toString())?.toLocal() ??
       DateTime(2000);
@@ -96,276 +90,265 @@ class _NotificationsViewState extends State<_NotificationsBody> {
         AppPageRoute(builder: (_) => NotificationDetailView(item: item)));
   }
 
+  final Set<String> _responding = {};
+  final Set<String> _responded = {};
+
+  String? _actorId(Map<String, dynamic> n) {
+    final data = n['data'];
+    final id = data is Map ? data['actor_id'] : null;
+    return id?.toString();
+  }
+
+  /// 목록에서 바로 친구 요청을 수락·거절합니다.
+  Future<void> _respond(Map<String, dynamic> item, bool accept) async {
+    final key = item['id'].toString();
+    final requester = _actorId(item);
+    if (requester == null || _responding.contains(key)) return;
+    setState(() => _responding.add(key));
+    try {
+      final friends = context.read<FriendManagementViewModel>();
+      final result = accept
+          ? await friends.acceptFriendRequest(requester)
+          : await friends.declineFriendRequest(requester);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(appSnackBar(result.message));
+      if (result.ok) {
+        _responded.add(key);
+        await _read([item]);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appSnackBar('요청을 처리하지 못했어요. 다시 시도해 주세요.'));
+      }
+    } finally {
+      if (mounted) setState(() => _responding.remove(key));
+    }
+  }
+
+  static const _kindLabels = ['알림', '새 장소', '리스트 업데이트', '친구'];
+
+  IconData _rowIcon(Map<String, dynamic> n) {
+    final type = n['type'].toString();
+    if (type == 'friend_request') return Icons.person_add_alt_1_outlined;
+    if (type.startsWith('friend')) return Icons.group_add_outlined;
+    if (type == 'list_marker_added') return Icons.add_location_alt_outlined;
+    if (type == 'list_update') return Icons.checklist_rounded;
+    return Icons.notifications_none_rounded;
+  }
+
+  Widget _row(Map<String, dynamic> item) {
+    final unread = item['is_read'] != true;
+    final title = item['title']?.toString() ?? '알림';
+    final body = item['body']?.toString().trim() ?? '';
+    final sentence = body.isNotEmpty ? body : title;
+    final key = item['id'].toString();
+    final canRespond = item['type'] == 'friend_request' &&
+        unread &&
+        !_responded.contains(key) &&
+        _actorId(item) != null;
+    final responding = _responding.contains(key);
+    return Semantics(
+      label: unread ? '읽지 않은 알림' : null,
+      child: InkWell(
+        onTap: () => _open(item),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TNLead(_rowIcon(item)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(sentence,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: TN.bodyLg.copyWith(
+                            fontWeight:
+                                unread ? FontWeight.w600 : FontWeight.w400)),
+                    const SizedBox(height: 4),
+                    Text('${_time(item)} · ${_kindLabels[_kind(item)]}',
+                        style: TN.bodySm),
+                    if (canRespond) ...[
+                      const SizedBox(height: 10),
+                      Row(children: [
+                        FilledButton(
+                            style: tnPillButton().copyWith(
+                                minimumSize: const WidgetStatePropertyAll(
+                                    Size(0, 32))),
+                            onPressed:
+                                responding ? null : () => _respond(item, true),
+                            child: const Text('수락')),
+                        const SizedBox(width: 8),
+                        OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                                foregroundColor: TN.onSurface,
+                                minimumSize: const Size(0, 32),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 14),
+                                side: const BorderSide(
+                                    color: TN.outlineVariant),
+                                textStyle: const TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w600),
+                                shape: const StadiumBorder()),
+                            onPressed:
+                                responding ? null : () => _respond(item, false),
+                            child: const Text('거절')),
+                      ]),
+                    ],
+                  ]),
+            ),
+            if (unread)
+              const Padding(
+                padding: EdgeInsets.only(left: 8, top: 8),
+                child: SizedBox(
+                    width: 8,
+                    height: 8,
+                    child: DecoratedBox(
+                        decoration: BoxDecoration(
+                            color: TN.primary, shape: BoxShape.circle))),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // 목록 상태가 바뀌면 다시 그립니다.
     context.watch<NotificationsViewModel>();
     final visible =
         _items.where((n) => _filter == 0 || _kind(n) == _filter).toList();
+    final hasUnread = _items.any((n) => n['is_read'] != true);
     return Scaffold(
-        backgroundColor: AppDesign.primaryBg,
-        appBar: AppBar(
-            automaticallyImplyLeading: false,
-            backgroundColor: AppDesign.primaryBg,
-            surfaceTintColor: Colors.transparent,
-            // 뒤로가기 위치를 다른 하위 화면과 같은 왼쪽 8에 둡니다.
-            titleSpacing: 8,
-            title: TripNestHeader(
-                onBack: () => Navigator.pop(context),
-                trailing: IconButton(
-                    tooltip: '알림 설정',
-                    onPressed: () =>
-                        Navigator.pushNamed(context, '/notification_settings'),
-                    icon: const Icon(Icons.settings_outlined)))),
-        bottomNavigationBar: _hasMore && !_loading
-            ? SafeArea(
-                child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: OutlinedButton(
-                        onPressed:
-                            _loadingMore ? null : () => _load(more: true),
-                        child: Text(_loadingMore ? '불러오는 중…' : '이전 알림 더 보기'))))
-            : null,
-        body: SafeArea(
-            top: false,
-            child: Column(children: [
-              Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(children: [
-                          const Expanded(
-                              child: Text('알림',
-                                  style: TextStyle(
-                                      fontSize: 30,
-                                      fontWeight: FontWeight.w800))),
-                          TextButton(
-                              onPressed: _marking
-                                  ? null
-                                  : () => _read(_items, all: true),
-                              child: Text(_marking ? '처리 중' : '모두 읽음',
-                                  style: const TextStyle(
-                                      decoration: TextDecoration.underline,
-                                      color: Color(0xff55555d))))
-                        ]),
-                        const SizedBox(height: 6),
-                        const Text('함께하는 여행 소식을 확인해 보세요.',
-                            style: TextStyle(
-                                fontSize: 14, color: Color(0xff77777d))),
-                        const SizedBox(height: 20),
-                        Row(
-                            children: List.generate(
-                                4,
-                                (i) => Expanded(
-                                    child: Padding(
-                                        padding: EdgeInsets.only(
-                                            right: i == 3 ? 0 : 7),
-                                        child: ChoiceChip(
-                                            label: SizedBox(
-                                                width: double.infinity,
-                                                child: Text(['전체', '장소', '리스트', '친구'][i],
-                                                    textAlign:
-                                                        TextAlign.center)),
-                                            selected: _filter == i,
-                                            onSelected: (_) => _vm.setFilter(
-                                                NotificationFilter.values[i]),
-                                            showCheckmark: false,
-                                            selectedColor:
-                                                const Color(0xff222222),
-                                            backgroundColor:
-                                                const Color(0xfff0f0f2),
-                                            side: BorderSide.none,
-                                            shape: const StadiumBorder(),
-                                            labelStyle: TextStyle(
-                                                fontSize: 13,
-                                                color: _filter == i
-                                                    ? Colors.white
-                                                    : const Color(0xff77777d)))))))
-                      ])),
-              Expanded(
-                  child: RefreshIndicator(
-                      onRefresh: _load,
-                      child: _loading
-                          ? const Center(child: CircularProgressIndicator())
-                          : ListView(
-                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              children: [
-                                  if (_error != null)
-                                    Padding(
-                                        padding: const EdgeInsets.all(30),
-                                        child: Column(children: [
-                                          Text(_error!,
-                                              textAlign: TextAlign.center),
-                                          TextButton(
-                                              onPressed: _load,
-                                              child: const Text('다시 시도'))
-                                        ]))
-                                  else if (visible.isEmpty)
-                                    const Padding(
-                                        padding:
-                                            EdgeInsets.symmetric(vertical: 70),
-                                        child: Column(children: [
-                                          Icon(Icons.notifications_none,
-                                              size: 42, color: Colors.grey),
-                                          SizedBox(height: 14),
-                                          Text('아직 받은 알림이 없어요.',
-                                              style:
-                                                  TextStyle(color: Colors.grey))
-                                        ]))
-                                  else
-                                    for (final group in [
-                                      '오늘',
-                                      '어제',
-                                      '이전 알림'
-                                    ]) ...[
-                                      if (visible
-                                          .any((n) => _group(n) == group))
-                                        Padding(
-                                            padding: const EdgeInsets.fromLTRB(
-                                                4, 12, 4, 12),
-                                            child: Text(
-                                                '$group  ${visible.where((n) => _group(n) == group).length}',
-                                                style: const TextStyle(
-                                                    fontSize: 16,
-                                                    fontWeight:
-                                                        FontWeight.w700))),
-                                      for (final item in visible
-                                          .where((n) => _group(n) == group))
-                                        Padding(
-                                            padding: const EdgeInsets.only(
-                                                bottom: 8),
-                                            child: Material(
-                                                color: item['is_read'] == true
-                                                    ? Colors.white
-                                                    : const Color(0xfff5f5f7),
-                                                shape: RoundedRectangleBorder(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            18),
-                                                    side: const BorderSide(
-                                                        color:
-                                                            Color(0xffe8e8eb))),
-                                                clipBehavior: Clip.antiAlias,
-                                                child: InkWell(
-                                                    onTap: () => _open(item),
-                                                    child: Padding(
-                                                        padding:
-                                                            const EdgeInsets
-                                                                .all(13),
-                                                        child: Row(
-                                                            crossAxisAlignment:
-                                                                CrossAxisAlignment
-                                                                    .start,
-                                                            children: [
-                                                              Container(
-                                                                  width: 40,
-                                                                  height: 44,
-                                                                  decoration: BoxDecoration(
-                                                                      color: const Color(
-                                                                          0xffededf0),
-                                                                      borderRadius:
-                                                                          BorderRadius.circular(
-                                                                              12)),
-                                                                  child: Icon(
-                                                                      _icon(
-                                                                          item),
-                                                                      size:
-                                                                          24)),
-                                                              const SizedBox(
-                                                                  width: 11),
-                                                              Expanded(
-                                                                  child: Column(
-                                                                      crossAxisAlignment:
-                                                                          CrossAxisAlignment
-                                                                              .start,
-                                                                      children: [
-                                                                    Row(
-                                                                        crossAxisAlignment:
-                                                                            CrossAxisAlignment.start,
-                                                                        children: [
-                                                                          if (item['is_read'] !=
-                                                                              true)
-                                                                            const Padding(
-                                                                                padding: EdgeInsets.only(top: 6, right: 6),
-                                                                                child: Icon(Icons.circle, size: 6)),
-                                                                          Expanded(
-                                                                              child: Text(item['title']?.toString() ?? '알림', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700), maxLines: 2, overflow: TextOverflow.ellipsis))
-                                                                        ]),
-                                                                    const SizedBox(
-                                                                        height:
-                                                                            5),
-                                                                    Text(
-                                                                        item['body']?.toString() ??
-                                                                            '',
-                                                                        maxLines:
-                                                                            2,
-                                                                        overflow:
-                                                                            TextOverflow
-                                                                                .ellipsis,
-                                                                        style: const TextStyle(
-                                                                            fontSize:
-                                                                                12,
-                                                                            height:
-                                                                                1.5,
-                                                                            color:
-                                                                                Color(0xff77777d))),
-                                                                    const SizedBox(
-                                                                        height:
-                                                                            8),
-                                                                    Text(
-                                                                        '${[
-                                                                          '알림',
-                                                                          '새 장소',
-                                                                          '리스트 업데이트',
-                                                                          '친구'
-                                                                        ][_kind(item)]} · ${_time(item)}',
-                                                                        style: const TextStyle(
-                                                                            fontSize:
-                                                                                11,
-                                                                            color:
-                                                                                AppDesign.subtleText))
-                                                                  ])),
-                                                              const SizedBox(
-                                                                  width: 5),
-                                                              _NotificationThumbnail(
-                                                                  place: _vm
-                                                                          .places[
-                                                                      NotificationsViewModel
-                                                                          .markerIdOf(
-                                                                              item)]),
-                                                              const Icon(
-                                                                  Icons
-                                                                      .chevron_right,
-                                                                  size: 20,
-                                                                  color: Color(
-                                                                      0xff9999a0))
-                                                            ])))))
-                                    ],
-                                ]))),
-            ])));
-  }
-}
-
-/// ViewModel이 미리 불러온 장소로 썸네일을 그립니다. 장소가 없으면 자리를 비웁니다.
-class _NotificationThumbnail extends StatelessWidget {
-  const _NotificationThumbnail({required this.place});
-  final Map<String, dynamic>? place;
-
-  @override
-  Widget build(BuildContext context) {
-    final place = this.place;
-    if (place == null) return const SizedBox.shrink();
-    return Padding(
-        padding: const EdgeInsets.only(left: 8, right: 5),
-        child: ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: SizedBox(
-                width: 44,
-                height: 48,
-                child: PlaceKeywordThumbnail(
-                    keyword: place['keyword']?.toString()))));
+      backgroundColor: TN.canvas,
+      body: SafeArea(
+        child: RefreshIndicator(
+          color: TN.primary,
+          onRefresh: _load,
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 32),
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              TNSubAppBar(
+                onBack: () => Navigator.maybePop(context),
+                actions: [
+                  IconButton(
+                      tooltip: '알림 설정',
+                      onPressed: () => Navigator.pushNamed(
+                          context, '/notification_settings'),
+                      icon: const Icon(Icons.settings_outlined)),
+                ],
+              ),
+              TNPageTitle('알림',
+                  subtitle: '함께하는 여행 소식을 확인해 보세요.',
+                  trailing: _items.isEmpty
+                      ? null
+                      : TextButton(
+                          style: TextButton.styleFrom(
+                              foregroundColor: TN.primary,
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              textStyle: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w600)),
+                          onPressed: _marking || !hasUnread
+                              ? null
+                              : () => _read(_items, all: true),
+                          child: Text(_marking ? '처리 중' : '모두 읽음'))),
+              const SizedBox(height: 20),
+              TNChipRow(children: [
+                for (var i = 0; i < 4; i++)
+                  TNChip(
+                      label: const ['전체', '장소', '리스트', '친구'][i],
+                      selected: _filter == i,
+                      onTap: () =>
+                          _vm.setFilter(NotificationFilter.values[i])),
+              ]),
+              if (_loading)
+                const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 80),
+                    child: Center(
+                        child: CircularProgressIndicator(color: TN.primary)))
+              else if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(32, 72, 32, 0),
+                  child: Column(children: [
+                    const TNLead(Icons.error_outline_rounded,
+                        size: 56,
+                        circle: true,
+                        background: tnErrorContainer,
+                        foreground: tnOnErrorContainer),
+                    const SizedBox(height: 12),
+                    Text(_error!,
+                        textAlign: TextAlign.center, style: TN.bodyMd),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                        style: tnSecondaryButton(height: 40),
+                        onPressed: _load,
+                        child: const Text('다시 시도')),
+                  ]),
+                )
+              else if (visible.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(32, 96, 32, 0),
+                  child: Column(children: [
+                    const TNLead(Icons.notifications_none_rounded,
+                        size: 56, circle: true),
+                    const SizedBox(height: 12),
+                    const Text('아직 받은 알림이 없어요.',
+                        textAlign: TextAlign.center, style: TN.headlineSm),
+                    const SizedBox(height: 6),
+                    const Text('친구가 장소를 공유하거나 리스트가 바뀌면 알려드려요.',
+                        textAlign: TextAlign.center, style: TN.bodyMd),
+                    const SizedBox(height: 16),
+                    OutlinedButton(
+                        style: tnSecondaryButton(height: 36).copyWith(
+                            shape: const WidgetStatePropertyAll(
+                                StadiumBorder())),
+                        onPressed: () => Navigator.pushNamed(
+                            context, '/notification_settings'),
+                        child: const Text('알림 설정')),
+                  ]),
+                )
+              else ...[
+                for (final group in ['오늘', '어제', '이전 알림'])
+                  if (visible.any((n) => _group(n) == group))
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                          TN.pageMargin, 24, TN.pageMargin, 0),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TNSectionLabel(group),
+                            const SizedBox(height: 8),
+                            TNCard(dividerIndent: 16, children: [
+                              for (final item
+                                  in visible.where((n) => _group(n) == group))
+                                _row(item),
+                            ]),
+                          ]),
+                    ),
+                if (_hasMore)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Center(
+                      child: TextButton(
+                          style: TextButton.styleFrom(
+                              foregroundColor: TN.onSurfaceVariant,
+                              textStyle: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w600)),
+                          onPressed:
+                              _loadingMore ? null : () => _load(more: true),
+                          child: Text(
+                              _loadingMore ? '불러오는 중…' : '이전 알림 더 보기')),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

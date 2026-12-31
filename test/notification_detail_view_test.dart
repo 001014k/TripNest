@@ -14,7 +14,7 @@ void main() {
     await initializeDateFormatting('ko');
     await Supabase.initialize(
         url: 'https://example.supabase.co',
-        anonKey: 'test',
+        publishableKey: 'test',
         httpClient: MockClient((request) async {
           if (request.url.path.endsWith('/lists')) {
             return http.Response(

@@ -6,7 +6,8 @@ import '../../navigation/app_page_route.dart';
 import '../../viewmodels/friends/friend_management_viewmodel.dart';
 import '../../viewmodels/notifications/notification_detail_viewmodel.dart';
 import '../../widgets/common/reference_design.dart';
-import '../../widgets/common/social_design.dart';
+import '../../widgets/common/tn_parts.dart';
+import '../../design/tripnest_tokens.dart';
 import '../friends/friend_profile_view.dart';
 import '../lists/marker_info_view.dart';
 import '../markers/markerdetail_view.dart';
@@ -101,199 +102,228 @@ class _NotificationDetailViewState extends State<_NotificationDetailBody> {
     }
   }
 
-  Widget _text(String text,
-          {double size = 15, bool bold = false, bool muted = false}) =>
-      Text(text,
-          style: TextStyle(
-              fontSize: size,
-              fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
-              color: muted ? const Color(0xff77777d) : const Color(0xff202023),
-              height: 1.5));
-  Widget _card(Widget child, {bool pale = false}) => Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-          color: pale ? const Color(0xfff1f1f3) : Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xffeeeeF1))),
-      child: child);
-  Widget _pill(String text) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      decoration: BoxDecoration(
-          color: friend ? const Color(0xffe6f0f8) : const Color(0xffeeeef0),
-          borderRadius: BorderRadius.circular(30)),
-      child: _text(text, size: 13));
   Widget _photo(Map<String, dynamic> value, double height) => ReferencePhoto(
       title: value['title']?.toString() ?? '',
       address: value['address']?.toString() ?? '',
       width: double.infinity,
       height: height);
-  Widget _button(String label, VoidCallback? action,
-          {bool outlined = false, IconData? icon}) =>
-      SizedBox(
-          height: 54,
-          child: FilledButton(
-              onPressed: action,
-              style: FilledButton.styleFrom(
-                  backgroundColor:
-                      outlined ? Colors.white : const Color(0xff222222),
-                  foregroundColor:
-                      outlined ? const Color(0xff222222) : Colors.white,
-                  disabledBackgroundColor: const Color(0xffe8e8eb),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15),
-                      side: outlined
-                          ? const BorderSide(color: Color(0xff88888e))
-                          : BorderSide.none)),
-              child:
-                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                if (icon != null) ...[
-                  Icon(icon, size: 21),
-                  const SizedBox(width: 10)
-                ],
-                Flexible(
-                    child: Text(label,
-                        style: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w600)))
-              ])));
+
+  Widget _bottomButton(String label, VoidCallback? action) => FilledButton(
+      style: tnPrimaryButton(height: 52).copyWith(
+          minimumSize: const WidgetStatePropertyAll(Size.fromHeight(52))),
+      onPressed: action,
+      child: Text(label, textAlign: TextAlign.center));
+
+  Widget _missing(String text) => Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: TN.card(),
+      child: Row(children: [
+        const Icon(Icons.help_outline_rounded, color: TN.outline),
+        const SizedBox(width: 12),
+        Expanded(child: Text(text, style: TN.bodyMd)),
+      ]));
 
   List<Widget> _content() {
     if (friend) {
+      final sub = [
+        if (actor?['username'] != null) '@${actor!['username']}',
+        if (actor?['bio'] != null && actor!['bio'].toString().trim().isNotEmpty)
+          actor!['bio'].toString().trim(),
+      ];
       return [
-        _card(Column(children: [
-          const SizedBox(height: 8),
-          SocialAvatar(name: name, url: actor?['avatar_url'], size: 130),
-          const SizedBox(height: 14),
-          _text(name, size: 21, bold: true),
-          if (actor?['username'] != null)
-            _text('@${actor!['username']}', muted: true),
-          if (actor?['bio'] != null)
-            Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: _text(actor!['bio'].toString(), muted: true)),
-          const SizedBox(height: 16),
-          OutlinedButton(
-              onPressed: actor == null
-                  ? null
-                  : () => _push(FriendProfileView(friend: actor!)),
-              child: const Text('프로필 보기')),
-          const SizedBox(height: 4)
-        ])),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+          decoration: TN.card(),
+          child: Column(children: [
+            TNAvatar(
+                name: name,
+                imageUrl: actor?['avatar_url']?.toString(),
+                size: 72),
+            const SizedBox(height: 16),
+            Text(name, textAlign: TextAlign.center, style: TN.headlineSm),
+            const SizedBox(height: 4),
+            Text(sub.isEmpty ? '함께 여행하는 친구' : sub.join(' · '),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TN.bodySm),
+            const SizedBox(height: 16),
+            OutlinedButton(
+                style: tnSecondaryButton(height: 36).copyWith(
+                    shape: const WidgetStatePropertyAll(StadiumBorder()),
+                    textStyle: const WidgetStatePropertyAll(
+                        TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+                onPressed: actor == null
+                    ? null
+                    : () => _push(FriendProfileView(friend: actor!)),
+                child: const Text('프로필 보기')),
+          ]),
+        ),
         const SizedBox(height: 16),
-        _card(
-            Row(children: [
-              const Icon(Icons.people_outline, size: 28),
-              const SizedBox(width: 16),
-              Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                    _text('함께 여행을 계획해 보세요', bold: true),
-                    _text('친구와 장소를 공유하고 리스트를 함께 편집할 수 있어요.',
-                        size: 13, muted: true)
-                  ]))
-            ]),
-            pale: true),
+        const TNInner(
+          child: Row(children: [
+            Icon(Icons.diversity_3_outlined, color: TN.primary),
+            SizedBox(width: 12),
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text('함께 여행을 계획해 보세요', style: TN.labelLg),
+                  SizedBox(height: 4),
+                  Text('친구와 장소를 공유하고 리스트를 함께 편집할 수 있어요.',
+                      style: TN.bodySm),
+                ])),
+          ]),
+        ),
       ];
     }
     if (newPlace) {
       return [
-        Row(children: [
-          SocialAvatar(name: name, url: actor?['avatar_url']),
-          const SizedBox(width: 12),
-          Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                _text(name, bold: true),
-                _text('함께 여행하는 친구', size: 13, muted: true)
-              ]))
-        ]),
-        const SizedBox(height: 16),
-        if (place != null) ...[
-          _photo(place!, 230),
+        if (place != null)
+          Container(
+            decoration: TN.card(),
+            clipBehavior: Clip.antiAlias,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _photo(place!, 160),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('장소', style: TN.labelMd),
+                      const SizedBox(height: 4),
+                      Text(place!['title']?.toString() ?? '장소',
+                          style: TN.headlineSm),
+                      const SizedBox(height: 4),
+                      Row(children: [
+                        const Icon(Icons.location_on_outlined,
+                            size: 16, color: TN.onSurfaceVariant),
+                        const SizedBox(width: 4),
+                        Expanded(
+                            child: Text(
+                                place!['address']?.toString() ?? '주소 정보가 없어요',
+                                style: TN.bodyMd)),
+                      ]),
+                      if ((place!['keyword']?.toString() ?? '').isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        TNTag(place!['keyword'].toString()),
+                      ],
+                      const SizedBox(height: 12),
+                      _addedBy(),
+                    ]),
+              ),
+            ]),
+          )
+        else ...[
+          _missing('장소가 삭제되었거나 접근할 수 없어요.'),
           const SizedBox(height: 12),
-          _text(place!['title']?.toString() ?? '장소', size: 21, bold: true),
-          const SizedBox(height: 6),
-          Row(children: [
-            const Icon(Icons.location_on, size: 18, color: Color(0xff77777d)),
-            const SizedBox(width: 5),
-            Expanded(
-                child: _text(place!['address']?.toString() ?? '주소 정보가 없어요',
-                    size: 14, muted: true))
-          ]),
-          const SizedBox(height: 12),
-          Wrap(spacing: 8, runSpacing: 6, children: [
-            if ((place!['keyword']?.toString() ?? '').isNotEmpty)
-              _pill(place!['keyword'].toString())
-          ])
-        ] else
-          _card(_text('장소가 삭제되었거나 접근할 수 없어요.', muted: true)),
-        const SizedBox(height: 18),
-        if (list != null)
-          InkWell(
-              onTap: _openList,
-              child: _card(
-                  Row(children: [
-                    const Icon(Icons.list_alt_outlined),
-                    const SizedBox(width: 12),
-                    Expanded(child: _text(listName)),
-                    const Icon(Icons.chevron_right)
-                  ]),
-                  pale: true)),
+          _addedBy(),
+        ],
       ];
     }
     if (type == 'list_update') {
       return [
-        if (list != null)
-          InkWell(
-              onTap: _openList,
-              child: _card(Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (cover != null) ...[
-                      _photo(cover!, 180),
-                      const SizedBox(height: 12)
-                    ],
-                    Row(children: [
-                      Expanded(
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                            _text(listName, size: 18, bold: true),
-                            _text('함께 계획하는 여행', size: 14, muted: true)
-                          ])),
-                      const Icon(Icons.chevron_right, color: Colors.grey)
-                    ])
-                  ])))
-        else
-          _card(_text('리스트가 삭제되었거나 접근할 수 없어요.', muted: true)),
-        const SizedBox(height: 26),
-        _text('변경 내용', size: 18, bold: true),
-        const SizedBox(height: 12),
-        _card(Row(children: [
-          Icon(
-              data['change'] == 'members'
-                  ? Icons.people_outline
-                  : Icons.format_list_bulleted,
-              size: 28),
-          const SizedBox(width: 14),
-          Expanded(child: _text(item['body']?.toString() ?? '리스트가 변경되었어요.'))
-        ])),
-        const SizedBox(height: 12),
-        _card(
-            Row(children: [
-              const Icon(Icons.info_outline, color: Colors.grey, size: 20),
-              const SizedBox(width: 10),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: TN.card(),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('함께 계획하는 여행', style: TN.labelMd),
+            const SizedBox(height: 12),
+            if (list != null)
+              InkWell(
+                onTap: _openList,
+                borderRadius: BorderRadius.circular(TN.radiusMd),
+                child: Row(children: [
+                  if (cover != null)
+                    ClipRRect(
+                        borderRadius: BorderRadius.circular(TN.radiusMd),
+                        child: SizedBox(
+                            width: 52, height: 52, child: _photo(cover!, 52)))
+                  else
+                    const TNThumb(
+                        icon: Icons.map_outlined,
+                        tone: TNTone.neutral,
+                        size: 52),
+                  const SizedBox(width: 12),
+                  Expanded(
+                      child: Text(listName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TN.headlineSm)),
+                  const Icon(Icons.chevron_right_rounded, color: TN.outline),
+                ]),
+              )
+            else
+              const Text('리스트가 삭제되었거나 접근할 수 없어요.', style: TN.bodyMd),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Divider(height: 1, thickness: 1, color: Color(0xFFE8E8E9)),
+            ),
+            const Text('변경 내용', style: TN.labelMd),
+            const SizedBox(height: 8),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(
+                  data['change'] == 'members'
+                      ? Icons.group_outlined
+                      : data['change'] == 'removed'
+                          ? Icons.remove_rounded
+                          : data['change'] == 'added'
+                              ? Icons.add_rounded
+                              : Icons.swap_vert_rounded,
+                  size: 20,
+                  color: data['change'] == 'removed' ? TN.error : TN.primary),
+              const SizedBox(width: 8),
               Expanded(
-                  child:
-                      _text('최신 내용은 리스트에서 확인할 수 있어요.', size: 13, muted: true))
+                  child: Text(item['body']?.toString() ?? '리스트가 변경되었어요.',
+                      style: TN.bodyMd)),
             ]),
-            pale: true),
+            const SizedBox(height: 12),
+            const Text('최신 내용은 리스트에서 확인할 수 있어요.', style: TN.bodySm),
+          ]),
+        ),
       ];
     }
-    return [];
+    final body = item['body']?.toString() ?? '';
+    return [if (body.isNotEmpty) Text(body, style: TN.bodyLg)];
   }
+
+  Widget _addedBy() => TNInner(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Row(children: [
+          TNAvatar(
+              name: name, imageUrl: actor?['avatar_url']?.toString(), size: 28),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text.rich(
+                TextSpan(style: TN.bodySm, children: [
+                  TextSpan(
+                      text: name,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w600, color: TN.onSurface)),
+                  const TextSpan(text: '님이 '),
+                  if (list != null) ...[
+                    TextSpan(
+                        text: listName,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w600, color: TN.onSurface)),
+                    const TextSpan(text: '에 추가했어요'),
+                  ] else
+                    const TextSpan(text: '함께 쓰는 리스트에 추가했어요'),
+                ]),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis),
+          ),
+          if (list != null)
+            IconButton(
+                tooltip: '리스트 보기',
+                onPressed: _openList,
+                icon: const Icon(Icons.chevron_right_rounded,
+                    color: TN.outline)),
+        ]),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -303,94 +333,112 @@ class _NotificationDetailViewState extends State<_NotificationDetailBody> {
         DateTime.tryParse(item['created_at']?.toString() ?? '')?.toLocal();
     final pending = request?['status'] == 'pending' &&
         request?['requester_id'] == id('actor_id');
+    final (tagIcon, tagLabel) = friend
+        ? (Icons.person_add_alt_1_outlined, '친구 요청')
+        : newPlace
+            ? (Icons.add_location_alt_outlined, '새 장소')
+            : type == 'list_update'
+                ? (Icons.checklist_rounded, '리스트 업데이트')
+                : (Icons.notifications_none_rounded, '알림');
     return Scaffold(
-        backgroundColor: const Color(0xfffafafa),
-        appBar: AppBar(
-            backgroundColor: const Color(0xfffafafa),
-            surfaceTintColor: Colors.transparent,
-            centerTitle: true,
-            leading: IconButton(
-                tooltip: '뒤로 가기',
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.arrow_back_ios_new, size: 21)),
-            title: const Row(mainAxisSize: MainAxisSize.min, children: [
-              ReferenceLogo(),
-              SizedBox(width: 6),
-              Text('TripNest',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700))
-            ]),
-            actions: [
-              PopupMenuButton<String>(
-                  tooltip: '더 보기',
-                  onSelected: (_) =>
-                      Navigator.pushNamed(context, '/notification_settings'),
-                  itemBuilder: (_) => [
-                        const PopupMenuItem(
-                            value: 'settings', child: Text('알림 설정'))
-                      ])
-            ]),
-        body: loading
-            ? const Center(
-                child: CircularProgressIndicator(color: Colors.black))
-            : RefreshIndicator(
-                onRefresh: _load,
-                child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-                    children: [
-                      _text('알림 상세', size: 23, bold: true),
-                      const SizedBox(height: 24),
-                      Wrap(
-                          spacing: 14,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
+        backgroundColor: TN.canvas,
+        body: SafeArea(
+          bottom: false,
+          child: Column(children: [
+            SizedBox(
+              height: 56,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(children: [
+                  IconButton(
+                      tooltip: '뒤로 가기',
+                      onPressed: () => Navigator.maybePop(context),
+                      icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                          size: 20)),
+                  Expanded(
+                      child: Semantics(
+                          header: true,
+                          child: const Text('알림 상세',
+                              textAlign: TextAlign.center,
+                              style: TN.titleMd))),
+                  IconButton(
+                      tooltip: '알림 설정',
+                      onPressed: () => Navigator.pushNamed(
+                          context, '/notification_settings'),
+                      icon: const Icon(Icons.settings_outlined)),
+                ]),
+              ),
+            ),
+            Expanded(
+              child: loading
+                  ? const Center(
+                      child: CircularProgressIndicator(color: TN.primary))
+                  : RefreshIndicator(
+                      color: TN.primary,
+                      onRefresh: _load,
+                      child: ListView(
+                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                           children: [
-                            _pill(friend
-                                ? '친구 요청'
-                                : newPlace
-                                    ? '새 장소'
-                                    : type == 'list_update'
-                                        ? '리스트 업데이트'
-                                        : '알림'),
-                            if (date != null)
-                              _text(
-                                  DateFormat('M월 d일 a h:mm', 'ko').format(date),
-                                  size: 13,
-                                  muted: true)
-                          ]),
-                      const SizedBox(height: 16),
-                      _text(item['title']?.toString() ?? '알림',
-                          size: 23, bold: true),
-                      const SizedBox(height: 10),
-                      _text(item['body']?.toString() ?? '', muted: true),
-                      const SizedBox(height: 22),
-                      if (error != null) ...[
-                        TextButton.icon(
-                            onPressed: _load,
-                            icon: const Icon(Icons.refresh),
-                            label: Text(error!)),
-                        const SizedBox(height: 12)
-                      ],
-                      ..._content(),
-                    ])),
+                            Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  TNTag(tagLabel, icon: tagIcon, primary: true),
+                                  if (date != null)
+                                    Text(
+                                        DateFormat('M월 d일 a h:mm', 'ko')
+                                            .format(date),
+                                        style: TN.bodySm),
+                                ]),
+                            const SizedBox(height: 8),
+                            Text(item['title']?.toString() ?? '알림',
+                                style: TN.headlineMd),
+                            const SizedBox(height: 20),
+                            if (error != null) ...[
+                              TNInner(
+                                padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+                                child: Row(children: [
+                                  Expanded(
+                                      child: Text(error!, style: TN.bodyMd)),
+                                  TextButton(
+                                      style: TextButton.styleFrom(
+                                          foregroundColor: TN.primary),
+                                      onPressed: _load,
+                                      child: const Text('다시 시도')),
+                                ]),
+                              ),
+                              const SizedBox(height: 12)
+                            ],
+                            ..._content(),
+                          ])),
+            ),
+          ]),
+        ),
         bottomNavigationBar: loading
             ? null
             : SafeArea(
                 top: false,
                 child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
                     child: friend
                         ? (pending
                             ? Row(children: [
+                                SizedBox(
+                                  width: 120,
+                                  child: OutlinedButton(
+                                      style: tnSecondaryButton(height: 52),
+                                      onPressed:
+                                          busy ? null : () => _respond(false),
+                                      child: const Text('거절')),
+                                ),
+                                const SizedBox(width: 8),
                                 Expanded(
-                                    child: _button('거절',
-                                        busy ? null : () => _respond(false),
-                                        outlined: true)),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                    child: _button(busy ? '처리 중…' : '수락하기',
+                                    child: _bottomButton(
+                                        busy ? '처리 중…' : '수락하기',
                                         busy ? null : () => _respond(true)))
                               ])
-                            : _button(
+                            : _bottomButton(
                                 request?['status'] == 'accepted'
                                     ? '수락한 요청이에요'
                                     : request?['status'] == 'declined'
@@ -398,16 +446,14 @@ class _NotificationDetailViewState extends State<_NotificationDetailBody> {
                                         : '현재 처리할 수 없는 요청이에요',
                                 null))
                         : newPlace
-                            ? _button(
+                            ? _bottomButton(
                                 '장소 자세히 보기',
                                 place?['lat'] is num && place?['lng'] is num
                                     ? _openPlace
-                                    : null,
-                                icon: Icons.location_on)
+                                    : null)
                             : type == 'list_update'
-                                ? _button(
-                                    '리스트 확인하기', list != null ? _openList : null,
-                                    icon: Icons.format_list_bulleted)
+                                ? _bottomButton(
+                                    '리스트 확인하기', list != null ? _openList : null)
                                 : const SizedBox.shrink())));
   }
 }
