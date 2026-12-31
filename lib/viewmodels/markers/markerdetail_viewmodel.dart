@@ -1,5 +1,6 @@
 import '../../models/places/place_photo.dart';
 import 'dart:async';
+import '../../services/places/place_tags.dart';
 import '../../services/places/place_lookup_repository.dart';
 import '../../services/places/place_hours.dart';
 import 'dart:io';
@@ -55,11 +56,7 @@ class MarkerDetailViewModel extends ChangeNotifier {
   String get title => _title ?? _marker.infoWindow.title ?? '제목 없음';
 
   List<Map<String, String>> savedLists = [];
-  List<String> get tags => RegExp(r'#([^\s#]+)')
-      .allMatches(_memo ?? '')
-      .map((match) => match.group(1)!)
-      .toSet()
-      .toList();
+  List<String> get tags => PlaceTags.of(_memo);
   String get region {
     final parts = (_address ?? '').split(RegExp(r'\s+'));
     return parts.take(2).join(' ');
@@ -70,8 +67,9 @@ class MarkerDetailViewModel extends ChangeNotifier {
   String? get address => _address;
 
   String? get memo {
-    final text = _memo?.trim();
-    if (text == null || text.isEmpty) return null;
+    // 태그 줄은 태그 칸에 따로 보여 주므로 설명에서는 뺍니다.
+    final text = PlaceTags.withoutTagLine(_memo ?? '');
+    if (text.isEmpty) return null;
     // 검색 결과의 주소가 마커 설명에 저장되어 있을 수 있습니다.
     // 실제 메모는 유지하되 주소를 설명으로 반복 표시하지 않습니다.
     String normalized(String value) =>

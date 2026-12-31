@@ -3,7 +3,9 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/markers/markercreationscreen_viewmodel.dart';
 import '../../services/places/place_reference.dart';
+import '../../services/places/place_tags.dart';
 import '../../widgets/places/address_photo_preview.dart';
+import '../../widgets/places/place_tag_field.dart';
 import '../../widgets/places/static_map_preview.dart';
 import '../../design/tripnest_tokens.dart';
 import '../../widgets/places/place_keyword_icon.dart';
@@ -58,6 +60,8 @@ class _MarkerCreationBody extends StatefulWidget {
 class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
   late final TextEditingController _title;
   final _memo = TextEditingController();
+  final _tagInput = TextEditingController();
+  final List<String> _tags = [];
   final _scroll = ScrollController();
   int _step = 0;
   String? _keyword;
@@ -73,6 +77,35 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
 
   String get _suggestedTitle => widget.initialTitle?.trim() ?? '';
 
+  /// 이름이 정해진 장소는 고칠 수 없습니다. 지도에서 위치만 골라 이름이 없을 때만 입력받습니다.
+  bool get _titleLocked => _suggestedTitle.isNotEmpty;
+
+  /// 입력칸의 글자를 태그로 옮깁니다. 추가하지 못한 글자가 있으면 알리고 false를 돌려줍니다.
+  bool _addTags() {
+    final rejected = <String>[];
+    String? message;
+    setState(() {
+      for (final tag in PlaceTags.parse(_tagInput.text)) {
+        if (_tags.contains(tag)) continue;
+        if (tag.characters.length > PlaceTags.maxLength) {
+          message = '태그는 ${PlaceTags.maxLength}자까지 입력할 수 있어요.';
+          rejected.add(tag);
+        } else if (_tags.length >= PlaceTags.maxCount) {
+          message = '태그는 ${PlaceTags.maxCount}개까지 추가할 수 있어요.';
+        } else {
+          _tags.add(tag);
+        }
+      }
+      final rest = rejected.join(' ');
+      _tagInput.value = TextEditingValue(
+          text: rest, selection: TextSelection.collapsed(offset: rest.length));
+    });
+    if (message != null) {
+      ScaffoldMessenger.of(context).showSnackBar(appSnackBar(message!));
+    }
+    return rejected.isEmpty;
+  }
+
   /// 검색·공유로 들어온 장소면 그 Google 장소 ID입니다.
   Future<String?> _findPlaceId() async {
     if (widget.initialPlaceId != null) return widget.initialPlaceId;
@@ -82,8 +115,15 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
         .findPlaceId(_suggestedTitle, widget.initialAddress?.trim() ?? '');
   }
 
+  /// 태그가 늘어 입력칸이 밀려도 아래 버튼에 가리지 않도록 끝까지 내립니다.
+  void _showTags() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scroll.hasClients) return;
+        _scroll.animateTo(_scroll.position.maxScrollExtent,
+            duration: TN.surfaceEnter, curve: TN.enterCurve);
+      });
+
   /// Google에서 받은 이름·주소 대신 장소 ID를 돌려줍니다.
-  /// 사용자가 직접 고친 이름은 그대로 저장합니다.
+  /// 사용자가 직접 입력한 이름은 그대로 저장합니다.
   Future<void> _finish() async {
     if (_saving) return;
     setState(() => _saving = true);
@@ -105,7 +145,7 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
           ? PlaceReference.place(placeId)
           : typed,
       'displayTitle': typed,
-      'snippet': _memo.text.trim(),
+      'snippet': PlaceTags.join(_memo.text, _tags),
       'keyword': _keyword,
       'image': null,
       'listId': _listId,
@@ -158,6 +198,8 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
           .showSnackBar(appSnackBar('장소 이름을 입력해 주세요.'));
       return;
     }
+    // 추가 버튼을 누르지 않고 남겨 둔 태그도 함께 저장합니다.
+    if (_step == 0 && !_addTags()) return;
     if (_step == 1 && _keyword == null) {
       ScaffoldMessenger.of(context).showSnackBar(appSnackBar('카테고리를 선택해 주세요.'));
       return;
@@ -205,6 +247,7 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
   void dispose() {
     _title.dispose();
     _memo.dispose();
+    _tagInput.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -344,32 +387,20 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
                   _heading('기본 정보', '선택한 위치에 새 장소를 저장할 수 있어요.'),
                   StaticMapPreview(position: widget.initialLatLng),
                   const SizedBox(height: 20),
-                  _label('주소'),
-                  Container(
-                    constraints: const BoxConstraints(minHeight: 52),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 14),
-                    decoration: BoxDecoration(
-                        color: TN.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(TN.radiusMd)),
-                    child: Row(children: [
-                      const Icon(Icons.location_on_outlined,
-                          size: 20, color: TN.onSurfaceVariant),
-                      const SizedBox(width: 8),
-                      Expanded(
-                          child: Text(
-                              _address.isEmpty ? '주소 불러오는 중…' : _address,
-                              style: const TextStyle(
-                                  fontSize: 15, color: TN.onSurface)))
-                    ]),
-                  ),
-                  const SizedBox(height: 20),
                   _label('장소 이름'),
-                  TextField(
-                      controller: _title,
-                      textInputAction: TextInputAction.next,
-                      style: const TextStyle(fontSize: 15, color: TN.onSurface),
-                      decoration: _input('장소 이름을 입력해 주세요.')),
+                  if (_titleLocked)
+                    _readOnly(Icons.lock_outline_rounded, _suggestedTitle)
+                  else
+                    TextField(
+                        controller: _title,
+                        textInputAction: TextInputAction.next,
+                        style:
+                            const TextStyle(fontSize: 15, color: TN.onSurface),
+                        decoration: _input('장소 이름을 입력해 주세요.')),
+                  const SizedBox(height: 20),
+                  _label('주소'),
+                  _readOnly(Icons.location_on_outlined,
+                      _address.isEmpty ? '주소 불러오는 중…' : _address),
                   const SizedBox(height: 20),
                   _label('설명', optional: true),
                   TextField(
@@ -379,6 +410,17 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
                       style: const TextStyle(
                           fontSize: 15, height: 22 / 15, color: TN.onSurface),
                       decoration: _input('이 장소에 대한 소개나 메모를 남겨주세요.')),
+                  const SizedBox(height: 20),
+                  _label('태그', optional: true),
+                  PlaceTagField(
+                      controller: _tagInput,
+                      tags: _tags,
+                      decoration: _input('예: 데이트, 야경'),
+                      onAdd: () {
+                        _addTags();
+                        _showTags();
+                      },
+                      onRemove: (tag) => setState(() => _tags.remove(tag))),
                 ],
                 if (_step == 1) ...[
                   _heading('카테고리 선택', '이 장소에 가장 잘 맞는 카테고리를 선택해 주세요.'),
@@ -618,6 +660,22 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
         ),
       );
 
+  /// 고칠 수 없는 값을 보여 주는 회색 칸입니다.
+  Widget _readOnly(IconData icon, String text) => Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        decoration: BoxDecoration(
+            color: TN.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(TN.radiusMd)),
+        child: Row(children: [
+          Icon(icon, size: 20, color: TN.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Expanded(
+              child: Text(text,
+                  style: const TextStyle(fontSize: 15, color: TN.onSurface))),
+        ]),
+      );
+
   InputDecoration _input(String hint) {
     OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
         borderRadius: BorderRadius.circular(TN.radiusMd),
@@ -630,6 +688,7 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
         contentPadding: const EdgeInsets.all(14),
         enabledBorder: border(TN.outlineVariant, 1),
         focusedBorder: border(TN.primary, 1.5),
+        disabledBorder: border(const Color(0xFFE8E8E9), 1),
         border: border(TN.outlineVariant, 1));
   }
 

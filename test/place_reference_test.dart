@@ -133,10 +133,11 @@ void main() {
     expect(result?['displayTitle'], '서울 카페');
   });
 
-  testWidgets('직접 고친 이름은 그대로, 주소는 ID로 저장한다', (tester) async {
+  testWidgets('이름은 고칠 수 없고 이름과 주소 모두 찾은 ID로 저장한다', (tester) async {
     final result = await _save(tester, _Creation(found: 'ChIJ2'),
-        title: '서울 카페', address: '서울 1', typed: '우리 아지트');
-    expect(result?['title'], '우리 아지트');
+        title: '서울 카페', address: '서울 1');
+    expect(result?['title'], 'google-place:ChIJ2');
+    expect(result?['displayTitle'], '서울 카페');
     expect(result?['address'], 'google-place:ChIJ2');
   });
 
