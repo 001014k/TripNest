@@ -461,7 +461,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
                 style: const TextStyle(fontSize: 15, color: TN.onSurface),
                 onSubmitted: (_) => _submitInlineLink(),
                 decoration: tnInputDecoration(
-                    hint: '게시물 링크를 붙여넣어 주세요', icon: Icons.link_rounded),
+                    hint: '링크 붙여넣기', icon: Icons.link_rounded),
               ),
             ),
             const SizedBox(width: 8),
