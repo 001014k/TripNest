@@ -1,3 +1,5 @@
+import '../../services/infrastructure/server_time.dart';
+
 class SharedLinkModel {
   final String? id; // nullable로 변경
   final String userId;
@@ -33,7 +35,7 @@ class SharedLinkModel {
       userId: map['user_id'] as String,
       url: map['url'] as String,
       platform: map['platform'] ?? 'unknown',
-      createdAt: DateTime.parse(map['created_at'] as String),
+      createdAt: parseServerTime(map['created_at'])!,
       placeTitle: map['place_title'] as String?,
       placeAddress: map['place_address'] as String?,
       placeLatitude: (map['place_latitude'] as num?)?.toDouble(),

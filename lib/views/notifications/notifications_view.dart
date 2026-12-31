@@ -1,3 +1,4 @@
+import '../../services/infrastructure/server_time.dart';
 import '../../design/tripnest_tokens.dart';
 import '../../widgets/common/tn_parts.dart';
 import '../../viewmodels/friends/friend_management_viewmodel.dart';
@@ -60,7 +61,7 @@ class _NotificationsViewState extends State<_NotificationsBody> {
               ? 3
               : 0;
   DateTime _date(Map<String, dynamic> n) =>
-      DateTime.tryParse(n['created_at'].toString())?.toLocal() ??
+      parseServerTime(n['created_at'])?.toLocal() ??
       DateTime(2000);
   String _group(Map<String, dynamic> n) {
     final date = DateUtils.dateOnly(_date(n));

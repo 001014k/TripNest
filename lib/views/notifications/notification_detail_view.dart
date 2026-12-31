@@ -1,3 +1,4 @@
+import '../../services/infrastructure/server_time.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:intl/intl.dart';
@@ -329,8 +330,7 @@ class _NotificationDetailViewState extends State<_NotificationDetailBody> {
   Widget build(BuildContext context) {
     // 불러온 값이 바뀌면 다시 그립니다.
     context.watch<NotificationDetailViewModel>();
-    final date =
-        DateTime.tryParse(item['created_at']?.toString() ?? '')?.toLocal();
+    final date = parseServerTime(item['created_at'])?.toLocal();
     final pending = request?['status'] == 'pending' &&
         request?['requester_id'] == id('actor_id');
     final (tagIcon, tagLabel) = friend

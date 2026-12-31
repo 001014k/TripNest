@@ -1,3 +1,4 @@
+import '../../services/infrastructure/server_time.dart';
 import '../../navigation/app_page_route.dart';
 import '../../widgets/common/app_overlays.dart';
 import 'package:flutter/material.dart';
@@ -56,8 +57,7 @@ class _MarkerListScreenState extends State<MarkerListScreen>
   }
 
   String formatDate(String? createdAt) {
-    if (createdAt == null) return '';
-    final date = DateTime.tryParse(createdAt);
+    final date = parseServerTime(createdAt)?.toLocal();
     return date != null ? DateFormat('yyyy년 M월 d일').format(date) : '';
   }
 
@@ -74,9 +74,7 @@ class _MarkerListScreenState extends State<MarkerListScreen>
   }
 
   DateTime _parseCreatedAt(Map<String, dynamic> m) {
-    final raw = m['created_at']?.toString();
-    final dt = raw != null ? DateTime.tryParse(raw) : null;
-    return dt ?? DateTime.fromMillisecondsSinceEpoch(0);
+    return parseServerTime(m['created_at']) ?? DateTime.fromMillisecondsSinceEpoch(0);
   }
 
   static const _labels = {'호텔': '숙소'};

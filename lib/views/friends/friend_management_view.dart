@@ -1,3 +1,4 @@
+import '../../services/infrastructure/server_time.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -152,7 +153,7 @@ class _FriendManagementViewState extends State<FriendManagementView> {
     final p = r['requester'] as Map? ?? {};
     final name = p['nickname']?.toString() ?? '친구';
     final id = r['requester_id']?.toString() ?? '';
-    final created = DateTime.tryParse(r['created_at']?.toString() ?? '');
+    final created = parseServerTime(r['created_at']);
     final busy = pending.contains(id);
     return Padding(
       padding: const EdgeInsets.all(16),

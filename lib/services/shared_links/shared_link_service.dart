@@ -242,7 +242,7 @@ class SharedLinkService {
         'user_id': user.id,
         'url': url,
         'platform': platform,
-        'created_at': DateTime.now().toIso8601String(),
+        // 저장 시각은 서버가 적습니다. 휴대폰 시각을 보내면 9시간 어긋나요.
         'place_title': placePreview?.storedTitle,
         'place_address': placePreview?.storedAddress,
         'place_latitude': placePreview?.latitude,
