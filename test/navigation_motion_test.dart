@@ -114,14 +114,14 @@ void main() {
     expect(find.text('/home:1'), findsOneWidget);
     expect(created, {'/home': 1, '/map': 1});
     expect(observer.pushes, 1);
-    // Retained inactive tabs contain the same Hero tag but must not participate.
+    // 유지된 비활성 탭에도 같은 Hero 태그가 있지만 전환에 끼면 안 돼요.
     await tester.tap(find.text('상세 열기'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('일정'));
     await tester.pumpAndSettle();
     expect(find.text('/schedule:0'), findsOneWidget);
-    expect(observer.pushes, 2); // Only the detail page was pushed.
+    expect(observer.pushes, 2); // 상세 화면만 열려야 해요.
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('/home:1'), findsOneWidget);

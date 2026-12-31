@@ -26,7 +26,7 @@ void main() {
                         context: context,
                         builder: (sheet) => AppSheet(
                               title: '저장한 장소 선택',
-                              subtitle: '일정에 연결할 장소를 선택해주세요.',
+                              subtitle: '일정에 연결할 장소를 선택해 주세요.',
                               children: List.generate(
                                   30,
                                   (i) => AppSheetOption(
@@ -73,13 +73,13 @@ void main() {
                         context: context,
                         builder: (_) => const AppTextInputDialog(
                             title: '새 리스트 만들기',
-                            hint: '이름을 입력해주세요',
+                            hint: '이름을 입력해 주세요',
                             submitLabel: '만들기')))))));
     await tester.tap(find.text('열기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('만들기'));
     await tester.pumpAndSettle();
-    expect(find.text('이름을 입력해주세요'), findsWidgets);
+    expect(find.text('이름을 입력해 주세요'), findsWidgets);
     await tester.enterText(find.byType(TextFormField), '  부산 여행  ');
     await tester.tap(find.text('만들기'));
     await tester.pumpAndSettle();

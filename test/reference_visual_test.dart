@@ -1,3 +1,4 @@
+import 'package:fluttertrip/models/places/place_photo.dart';
 import 'dart:io';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:fluttertrip/views/markers/markerdetail_view.dart';
@@ -54,7 +55,8 @@ class FixtureDetail extends MarkerDetailViewModel {
   @override
   Future<void> fetchUserMarkerDetail(String markerId) async {}
   @override
-  Future<List<String>> fetchPhotos(String address, String? title) async => [];
+  Future<List<PlacePhoto>> fetchPhotos(String address, String? title) async =>
+      [];
   @override
   String get title => '다운타우너 강남';
   @override
@@ -75,6 +77,16 @@ class FixtureDetail extends MarkerDetailViewModel {
   int get reviewCount => 1234;
 }
 
+class PhotoDetail extends FixtureDetail {
+  PhotoDetail(super.marker);
+  @override
+  Future<List<PlacePhoto>> fetchPhotos(String address, String? title) async =>
+      const [
+        PlacePhoto(reference: 'https://example.invalid/1'),
+        PlacePhoto(reference: 'https://example.invalid/2'),
+      ];
+}
+
 void main() {
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
@@ -88,13 +100,37 @@ void main() {
         .load();
     final fontFile = File('/System/Library/Fonts/Supplemental/AppleGothic.ttf');
     if (fontFile.existsSync()) {
-      await (FontLoader('ReferenceKorean')
-            ..addFont(
-                Future.value(ByteData.sublistView(fontFile.readAsBytesSync()))))
-          .load();
+      final bytes = ByteData.sublistView(fontFile.readAsBytesSync());
+      // 고정폭 시간도 글자로 보이게 합니다.
+      // 글꼴을 정하지 않은 버튼은 테스트 전용 글꼴로 고정되어 네모로 나옵니다.
+      for (final family in const ['ReferenceKorean', 'SourceCodePro_600']) {
+        await (FontLoader(family)..addFont(Future.value(bytes))).load();
+      }
     }
   });
   tearDownAll(() => Supabase.instance.dispose());
+
+  testWidgets(
+      'Marker detail photo label sits bottom left level with the counter',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 62);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+        home: MarkerDetailView(
+            marker: const Marker(
+                markerId: MarkerId('fixture'), position: LatLng(37.5, 127)),
+            keyword: '맛집',
+            viewModelFactory: PhotoDetail.new)));
+    await tester.pumpAndSettle();
+    final label = tester.getRect(find.byKey(const ValueKey('photo-label')));
+    final counter = tester.getRect(find.text('1 / 2'));
+    expect(label.left, 16);
+    expect(label.right, lessThan(counter.left));
+    expect(label.center.dy, closeTo(counter.center.dy, 2));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
       'Marker detail has reference sections and retains navigation actions',
@@ -117,9 +153,6 @@ void main() {
                 viewModelFactory: FixtureDetail.new))));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('저장된 리스트'), findsOneWidget);
-    expect(find.text('강남 여행 리스트'), findsOneWidget);
-    expect(find.text('방문자 리뷰'), findsOneWidget);
     await expectLater(find.byKey(const Key('detail-screen')),
         matchesGoldenFile('goldens/reference_marker_detail.png'));
     await tester.tap(find.text('길찾기'));
@@ -127,9 +160,20 @@ void main() {
     expect(find.text('어디로 안내할까요?'), findsOneWidget);
     Navigator.of(tester.element(find.text('어디로 안내할까요?'))).pop();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('저장된 리스트'));
+    // '저장됨' 버튼은 이 장소를 담은 리스트 시트를 엽니다.
+    await tester.tap(find.text('저장됨'));
     await tester.pumpAndSettle();
-    expect(find.text('강남 여행 리스트'), findsNWidgets(2));
+    expect(find.text('강남 여행 리스트'), findsWidgets);
+    Navigator.of(tester.element(find.text('강남 여행 리스트').last)).pop();
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('강남 여행 리스트'), 100,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('저장된 리스트'), findsOneWidget);
+    expect(find.text('강남 여행 리스트'), findsOneWidget);
+    // 지도 미리보기 아래 섹션은 첫 화면 밖에 있어 스크롤 후 확인합니다.
+    await tester.scrollUntilVisible(find.text('방문자 리뷰'), 300,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('방문자 리뷰'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -176,11 +220,11 @@ void main() {
     expect(tester.takeException(), isNull);
     await expectLater(find.byKey(const Key('list-screen')),
         matchesGoldenFile('goldens/reference_list.png'));
-    await tester.tap(find.text('내 리스트'));
+    await tester.tap(find.textContaining('내 리스트').first);
     await tester.pumpAndSettle();
     expect(find.text('성수 카페 투어'), findsNothing);
     expect(find.text('강남 여행 리스트'), findsOneWidget);
-    await tester.tap(find.text('공유 리스트'));
+    await tester.tap(find.textContaining('공유 리스트').first);
     await tester.pumpAndSettle();
     expect(find.text('강남 여행 리스트'), findsNothing);
     expect(find.text('성수 카페 투어'), findsOneWidget);
@@ -214,7 +258,7 @@ void main() {
                             style: TextStyle(
                                 fontSize: 28, fontWeight: FontWeight.w800)),
                         const SizedBox(height: 8),
-                        const Text('여행의 소중한 순간들을 일정으로 계획해보세요.',
+                        const Text('여행의 소중한 순간들을 일정으로 계획해 보세요.',
                             style: TextStyle(fontSize: 12, color: Colors.grey)),
                         const SizedBox(height: 18),
                         ReferenceCalendar(
