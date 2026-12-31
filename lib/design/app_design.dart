@@ -3,6 +3,8 @@ import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import 'tripnest_tokens.dart';
+
 /// 여행 테마 디자인 시스템
 class AppDesign {
   // =============================================================
@@ -351,148 +353,251 @@ class AppDesign {
     }
   }
 
-  /// Material 3 기반의 전역 테마입니다. 화면의 문구와 기능에는 영향을 주지 않고,
-  /// 기본 버튼·입력창·다이얼로그 같은 공통 UI의 밀도와 색만 일관되게 맞춥니다.
+  /// Material 3 기반의 전역 테마입니다. 색과 모양은 [TN] 토큰을 씁니다.
+  /// 화면에서 따로 꾸미지 않은 버튼·칩·입력창·메뉴도 같은 디자인으로 보이게 합니다.
   static ThemeData get lightTheme {
-    return FlexThemeData.light(
+    const hi = Color(0xFFE8E8E9);
+    const scrim = Color(0x5C1A1C1D);
+    const buttonText = TextStyle(fontSize: 15, fontWeight: FontWeight.w600);
+    final rounded =
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(TN.radiusMd));
+    final dialogShape =
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(TN.radiusLg));
+    OutlineInputBorder inputBorder(Color color, double width) =>
+        OutlineInputBorder(
+            borderRadius: BorderRadius.circular(TN.radiusMd),
+            borderSide: BorderSide(color: color, width: width));
+    // 켜졌을 때와 아닐 때의 색입니다. 못 누르는 상태는 옅게 보여 줍니다.
+    WidgetStateProperty<Color> selectable(Color on, Color off) =>
+        WidgetStateProperty.resolveWith((states) {
+          final color = states.contains(WidgetState.selected) ? on : off;
+          return states.contains(WidgetState.disabled)
+              ? color.withValues(alpha: color.a * .38)
+              : color;
+        });
+
+    final base = FlexThemeData.light(
       useMaterial3: true,
       colors: const FlexSchemeColor(
-        primary: primary,
-        primaryContainer: Color(0xFFEEEEF0),
-        secondary: travelGreen,
-        secondaryContainer: Color(0xFFF2F2F4),
-        tertiary: travelBlue,
-        tertiaryContainer: Color(0xFFF2F2F4),
-        error: travelStamp,
+        primary: TN.primary,
+        primaryContainer: TN.secondaryContainer,
+        secondary: TN.primaryContainer,
+        secondaryContainer: TN.secondaryContainer,
+        tertiary: TN.primaryContainer,
+        tertiaryContainer: TN.surfaceContainerLow,
+        error: TN.error,
       ),
-      scaffoldBackground: primaryBg,
+      scaffoldBackground: TN.canvas,
       subThemesData: const FlexSubThemesData(
-        defaultRadius: radiusSmall,
+        defaultRadius: TN.radiusMd,
         interactionEffects: true,
         useMaterial3Typography: true,
       ),
       textTheme: GoogleFonts.notoSansKrTextTheme().apply(
-        bodyColor: primaryText,
-        displayColor: primaryText,
+        bodyColor: TN.onSurface,
+        displayColor: TN.onSurface,
       ),
-    ).copyWith(
+    );
+    return base.copyWith(
+      colorScheme: base.colorScheme.copyWith(
+        primary: TN.primary,
+        onPrimary: TN.onPrimary,
+        primaryContainer: TN.secondaryContainer,
+        onPrimaryContainer: TN.primaryContainer,
+        secondaryContainer: TN.secondaryContainer,
+        onSecondaryContainer: TN.primaryContainer,
+        error: TN.error,
+        onError: Colors.white,
+        surface: TN.surface,
+        onSurface: TN.onSurface,
+        onSurfaceVariant: TN.onSurfaceVariant,
+        surfaceContainerLowest: TN.surface,
+        surfaceContainerLow: TN.surfaceContainerLow,
+        surfaceContainerHighest: hi,
+        outline: TN.outline,
+        outlineVariant: TN.outlineVariant,
+        surfaceTint: Colors.transparent,
+      ),
       cardTheme: CardThemeData(
-          color: cardBg,
+          color: TN.surface,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           margin: EdgeInsets.zero,
           shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: const BorderSide(color: borderColor))),
+              borderRadius: BorderRadius.circular(TN.radiusLg),
+              side: TN.hairline)),
+      dividerTheme: const DividerThemeData(color: hi, thickness: 1),
       listTileTheme: const ListTileThemeData(
           contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 4),
           minVerticalPadding: 12,
-          iconColor: primaryText),
+          iconColor: TN.onSurfaceVariant,
+          textColor: TN.onSurface),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
-          backgroundColor: cardBg,
-          foregroundColor: primaryText,
+          backgroundColor: TN.primary,
+          foregroundColor: TN.onPrimary,
           elevation: 3,
-          shape: CircleBorder()),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-          style: OutlinedButton.styleFrom(
-              foregroundColor: primaryText,
-              minimumSize: const Size(48, 48),
-              side: const BorderSide(color: borderColor),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16)))),
+          shape: StadiumBorder()),
+      // 버튼: 높이 52 · 모서리 12 · 15/600
+      filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+              backgroundColor: TN.primary,
+              foregroundColor: TN.onPrimary,
+              disabledBackgroundColor: TN.primary.withValues(alpha: .38),
+              disabledForegroundColor: TN.onPrimary,
+              minimumSize: const Size(64, 52),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              shape: rounded,
+              textStyle: buttonText)),
       elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
-              backgroundColor: primary,
-              foregroundColor: whiteText,
-              minimumSize: const Size(48, 48),
+              backgroundColor: TN.primary,
+              foregroundColor: TN.onPrimary,
+              disabledBackgroundColor: TN.primary.withValues(alpha: .38),
+              disabledForegroundColor: TN.onPrimary,
+              minimumSize: const Size(64, 52),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
               elevation: 0,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16)))),
+              shape: rounded,
+              textStyle: buttonText)),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+              backgroundColor: TN.surface,
+              foregroundColor: TN.onSurface,
+              minimumSize: const Size(64, 52),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              side: TN.hairline,
+              shape: rounded,
+              textStyle: buttonText)),
+      // 글자 버튼은 문장 옆에 놓이는 일이 많아 한 단계 작게 둡니다.
+      textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+              foregroundColor: TN.primary,
+              minimumSize: const Size(48, 48),
+              shape: rounded,
+              textStyle: const TextStyle(
+                  fontSize: 14, fontWeight: FontWeight.w600))),
+      checkboxTheme: CheckboxThemeData(
+          fillColor: selectable(TN.primary, Colors.transparent),
+          checkColor: const WidgetStatePropertyAll(TN.onPrimary),
+          side: const BorderSide(color: TN.outline, width: 1.5),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
+      radioTheme:
+          RadioThemeData(fillColor: selectable(TN.primary, TN.outline)),
+      switchTheme: SwitchThemeData(
+          thumbColor: const WidgetStatePropertyAll(Colors.white),
+          trackColor: selectable(TN.primary, TN.outlineVariant),
+          trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent)),
+      // 칩: 높이 36 알약. 고른 칩은 색으로만 구분하고 체크 표시는 쓰지 않습니다.
+      chipTheme: ChipThemeData(
+          color: WidgetStateProperty.resolveWith((states) =>
+              states.contains(WidgetState.selected) ? TN.primary : TN.surface),
+          surfaceTintColor: Colors.transparent,
+          showCheckmark: false,
+          elevation: 0,
+          pressElevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          side: WidgetStateBorderSide.resolveWith((states) =>
+              states.contains(WidgetState.selected)
+                  ? const BorderSide(color: TN.primary)
+                  : TN.hairline),
+          shape: const StadiumBorder(),
+          labelStyle: TextStyle(
+              fontSize: 13,
+              height: 20 / 13,
+              fontWeight: FontWeight.w500,
+              color: WidgetStateColor.resolveWith((states) =>
+                  states.contains(WidgetState.selected)
+                      ? TN.onPrimary
+                      : TN.onSurfaceVariant))),
+      inputDecorationTheme: InputDecorationThemeData(
+        filled: true,
+        fillColor: TN.surface,
+        hintStyle: const TextStyle(fontSize: 15, color: Color(0xFF6B7276)),
+        labelStyle: TN.bodyMd,
+        floatingLabelStyle: WidgetStateTextStyle.resolveWith((states) =>
+            TextStyle(
+                color: states.contains(WidgetState.error)
+                    ? TN.error
+                    : states.contains(WidgetState.focused)
+                        ? TN.primary
+                        : TN.onSurfaceVariant)),
+        prefixIconColor: TN.onSurfaceVariant,
+        suffixIconColor: TN.onSurfaceVariant,
+        errorStyle: const TextStyle(
+            fontSize: 12, height: 17 / 12, color: TN.error),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+        border: inputBorder(TN.outlineVariant, 1),
+        enabledBorder: inputBorder(TN.outlineVariant, 1),
+        disabledBorder: inputBorder(hi, 1),
+        focusedBorder: inputBorder(TN.primary, 1.5),
+        errorBorder: inputBorder(TN.error, 1.5),
+        focusedErrorBorder: inputBorder(TN.error, 1.5),
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+          cursorColor: TN.primary,
+          selectionColor: TN.primary.withValues(alpha: .2),
+          selectionHandleColor: TN.primary),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+          color: TN.primary,
+          linearTrackColor: hi,
+          linearMinHeight: 3,
+          borderRadius: BorderRadius.circular(2)),
       appBarTheme: const AppBarTheme(
-        backgroundColor: primaryBg,
-        foregroundColor: primaryText,
+        backgroundColor: TN.canvas,
+        foregroundColor: TN.onSurface,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: cardBg,
+        backgroundColor: TN.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        barrierColor: Colors.black.withValues(alpha: .38),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        titleTextStyle: headingMedium,
-        contentTextStyle: bodyMedium.copyWith(color: secondaryText),
+        barrierColor: scrim,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        shape: dialogShape,
+        titleTextStyle: TN.headlineSm,
+        contentTextStyle: TN.bodyMd,
       ),
+      // 위 모서리는 앱의 하단창이 모두 쓰는 28로 맞춥니다.
       bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: cardBg,
+        backgroundColor: TN.surface,
         surfaceTintColor: Colors.transparent,
-        modalBackgroundColor: cardBg,
-        modalBarrierColor: Color(0x61000000),
+        modalBackgroundColor: TN.surface,
+        modalBarrierColor: scrim,
         elevation: 0,
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-        dragHandleColor: Color(0xFFD6D6DA),
+        dragHandleColor: TN.outlineVariant,
         dragHandleSize: Size(32, 4),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: cardBg,
+        color: TN.surface,
         surfaceTintColor: Colors.transparent,
-        elevation: 4,
+        elevation: 6,
         shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: borderColor)),
-        textStyle: bodyMedium,
+            borderRadius: BorderRadius.circular(TN.radiusMd),
+            side: TN.hairline),
+        textStyle: TN.bodyLg,
       ),
       datePickerTheme: DatePickerThemeData(
-        backgroundColor: cardBg,
+        backgroundColor: TN.surface,
         surfaceTintColor: Colors.transparent,
-        headerBackgroundColor: cardBg,
-        headerForegroundColor: primaryText,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        dividerColor: separator,
+        headerBackgroundColor: TN.surface,
+        headerForegroundColor: TN.onSurface,
+        shape: dialogShape,
+        dividerColor: hi,
+        todayBorder: const BorderSide(color: TN.primary),
       ),
       timePickerTheme: TimePickerThemeData(
-        backgroundColor: cardBg,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        hourMinuteShape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        dayPeriodShape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        dialBackgroundColor: secondaryBg,
-        dialHandColor: primary,
-        entryModeIconColor: secondaryText,
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-        backgroundColor: primary,
-        foregroundColor: whiteText,
-        minimumSize: const Size(64, 48),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-      )),
-      textButtonTheme: TextButtonThemeData(
-          style: TextButton.styleFrom(
-        foregroundColor: primaryText,
-        minimumSize: const Size(48, 48),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      )),
-      inputDecorationTheme: InputDecorationThemeData(
-        filled: true,
-        fillColor: secondaryBg,
-        hintStyle: bodyMedium.copyWith(color: subtleText),
-        labelStyle: bodySmall,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: borderColor)),
-        enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: borderColor)),
-        focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: primary, width: 1.5)),
+        backgroundColor: TN.surface,
+        shape: dialogShape,
+        hourMinuteShape: rounded,
+        dayPeriodShape: rounded,
+        dialBackgroundColor: TN.surfaceContainerLow,
+        dialHandColor: TN.primary,
+        entryModeIconColor: TN.onSurfaceVariant,
       ),
       // 스낵바 · 토스트 패턴: lib/widgets/common/app_snack.dart 의 appSnackBar 와 짝을 이뤄요.
       snackBarTheme: const SnackBarThemeData(
@@ -514,27 +619,27 @@ class AppDesign {
   static ShadThemeData get shadTheme => ShadThemeData(
         brightness: Brightness.light,
         colorScheme: const ShadGreenColorScheme.light(
-          background: primaryBg,
-          foreground: primaryText,
-          card: cardBg,
-          cardForeground: primaryText,
-          popover: cardBg,
-          popoverForeground: primaryText,
-          primary: primary,
-          primaryForeground: whiteText,
-          secondary: secondaryBg,
-          secondaryForeground: primaryText,
-          muted: lightGray,
-          mutedForeground: secondaryText,
-          accent: Color(0xFFEEEEF0),
-          accentForeground: primaryText,
-          destructive: travelStamp,
+          background: TN.canvas,
+          foreground: TN.onSurface,
+          card: TN.surface,
+          cardForeground: TN.onSurface,
+          popover: TN.surface,
+          popoverForeground: TN.onSurface,
+          primary: TN.primary,
+          primaryForeground: TN.onPrimary,
+          secondary: TN.surfaceContainerLow,
+          secondaryForeground: TN.onSurface,
+          muted: TN.surfaceContainerLow,
+          mutedForeground: TN.onSurfaceVariant,
+          accent: TN.secondaryContainer,
+          accentForeground: TN.onSurface,
+          destructive: TN.error,
           destructiveForeground: whiteText,
-          border: borderColor,
-          input: borderColor,
-          ring: primary,
-          selection: Color(0xFFCCE0D1),
+          border: TN.outlineVariant,
+          input: TN.outlineVariant,
+          ring: TN.primary,
+          selection: TN.secondaryContainer,
         ),
-        radius: BorderRadius.circular(radiusSmall),
+        radius: BorderRadius.circular(TN.radiusMd),
       );
 }

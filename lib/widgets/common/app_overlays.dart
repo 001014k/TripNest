@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/app_design.dart';
 import '../../design/app_springs.dart';
 import '../../design/tripnest_tokens.dart';
@@ -414,8 +415,12 @@ class AppTextInputDialog extends StatefulWidget {
       this.subtitle,
       this.label,
       this.keyboardType,
+      this.showPaste = false,
       this.icon = Icons.edit_outlined});
   final String title, hint, submitLabel;
+
+  /// 입력칸 오른쪽에 '붙여넣기' 버튼을 둡니다(링크 입력 등).
+  final bool showPaste;
   final String? subtitle;
 
   /// 입력창 위에 보일 이름표입니다. 비우면 표시하지 않아요.
@@ -434,6 +439,14 @@ class _AppTextInputDialogState extends State<AppTextInputDialog> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim();
+    if (text == null || text.isEmpty || !mounted) return;
+    _controller.text = text;
+    _controller.selection = TextSelection.collapsed(offset: text.length);
   }
 
   void _submit() {
@@ -499,6 +512,18 @@ class _AppTextInputDialogState extends State<AppTextInputDialog> {
                       focusedBorder: _border(TN.primary, 1.5),
                       errorBorder: _border(TN.error, 1),
                       focusedErrorBorder: _border(TN.error, 1.5),
+                      suffixIcon: widget.showPaste
+                          ? Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: TextButton(
+                                  style: TextButton.styleFrom(
+                                      foregroundColor: TN.primary,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8)),
+                                  onPressed: _paste,
+                                  child: const Text('붙여넣기')),
+                            )
+                          : null,
                     ),
                     validator: (value) => value == null || value.trim().isEmpty
                         ? widget.hint

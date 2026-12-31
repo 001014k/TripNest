@@ -708,6 +708,8 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
                   onPressed: busy ? null : () => _select(record),
                   style: FilledButton.styleFrom(
                       backgroundColor: TN.surfaceContainerLow,
+disabledBackgroundColor: TN.surfaceContainerLow,
+disabledForegroundColor: TN.outline,
                       foregroundColor: TN.primary,
                       minimumSize: const Size(0, 36),
                       padding: const EdgeInsets.symmetric(horizontal: 14),
