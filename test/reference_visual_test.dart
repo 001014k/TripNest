@@ -124,14 +124,15 @@ void main() {
   });
   tearDownAll(() => Supabase.instance.dispose());
 
-  for (final (name, mine, note, labels, text, button) in const [
-    ('내 장소가 비어 있음', true, null, <String>[], '설명과 태그를 남겨보세요', '추가'),
-    ('내 장소에 설명만 있음', true, '창가 자리', <String>[], '태그를 추가해 보세요', '수정'),
-    ('내 장소에 태그가 있음', true, null, ['야경'], '야경', '수정'),
-    ('남의 장소에 태그가 있음', false, null, ['야경'], '야경', null),
-    ('남의 장소에 태그가 없음', false, null, <String>[], null, null),
+  for (final (name, mine, note, labels, texts, button) in const [
+    ('내 장소가 비어 있음', true, null, <String>[], ['설명과 태그를 남겨보세요'], '추가'),
+    ('내 장소에 설명만 있음', true, '창가 자리', <String>[], ['창가 자리', '태그를 추가해 보세요'], '수정'),
+    ('내 장소에 태그만 있음', true, null, ['야경'], ['설명을 추가해 보세요', '야경'], '수정'),
+    ('내 장소에 모두 있음', true, '창가 자리', ['야경'], ['창가 자리', '야경'], '수정'),
+    ('남의 장소에 설명만 있음', false, '창가 자리', <String>[], ['창가 자리'], null),
+    ('남의 장소가 비어 있음', false, null, <String>[], <String>[], null),
   ]) {
-    testWidgets('태그 줄 문구: $name', (tester) async {
+    testWidgets('설명과 태그 섹션: $name', (tester) async {
       tester.view.physicalSize = const Size(390, 2400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -143,9 +144,17 @@ void main() {
               viewModelFactory: (marker) => TagRowDetail(marker,
                   mine: mine, note: note, labels: labels))));
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.sell_outlined),
-          text == null ? findsNothing : findsOneWidget);
-      if (text != null) expect(find.text(text), findsOneWidget);
+      expect(
+          find.text('설명과 태그'), texts.isEmpty ? findsNothing : findsOneWidget);
+      for (final text in texts) {
+        expect(find.text(text), findsOneWidget);
+      }
+      // 고칠 수 없는 사람에게는 입력을 권하지 않습니다.
+      expect(
+          find.textContaining('보세요'),
+          mine && (note == null || labels.isEmpty)
+              ? findsOneWidget
+              : findsNothing);
       for (final label in ['추가', '수정']) {
         expect(
             find.text(label), label == button ? findsOneWidget : findsNothing);

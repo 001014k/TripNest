@@ -155,10 +155,6 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
                                   child: GoogleMapsText()),
                             ]),
                       ],
-                      if (vm.memo?.isNotEmpty ?? false) ...[
-                        const SizedBox(height: 12),
-                        Text(vm.memo!, style: TN.bodyMd),
-                      ],
                       const SizedBox(height: 20),
                       // ── 길찾기 · 공유 · 저장됨 ──
                       Row(children: [
@@ -223,6 +219,19 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
                         ),
                       ]),
                       const SizedBox(height: TN.sectionGap),
+                      // ── 설명과 태그 ──
+                      // 고칠 수 없는 장소에 내용이 없으면 섹션을 숨깁니다.
+                      if (vm.canEditMemo ||
+                          vm.memo != null ||
+                          vm.tags.isNotEmpty) ...[
+                        _MemoSection(
+                            memo: vm.memo,
+                            tags: vm.tags,
+                            onEdit: vm.canEditMemo
+                                ? () => _editMemo(ctx, vm)
+                                : null),
+                        const SizedBox(height: TN.sectionGap),
+                      ],
                       if (vm.isLoadingPlaceDetails)
                         const Padding(
                             padding: EdgeInsets.only(bottom: 8),
@@ -246,12 +255,10 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
                                 child: const Text('다시 시도')),
                           ]),
                         ),
-                      // ── 영업시간 · 주소 · 전화 · 태그 ──
+                      // ── 영업시간 · 주소 · 전화 ──
                       _InfoCard(
                           vm: vm,
-                          onHours: () => _showFullBusinessHours(ctx, vm),
-                          onEditMemo:
-                              vm.canEditMemo ? () => _editMemo(ctx, vm) : null),
+                          onHours: () => _showFullBusinessHours(ctx, vm)),
                       const SizedBox(height: TN.sectionGap),
                       // ── 저장된 리스트 ──
                       const _SectionTitle('저장된 리스트'),
@@ -683,13 +690,67 @@ class _SectionTitle extends StatelessWidget {
       );
 }
 
-class _InfoCard extends StatelessWidget {
-  const _InfoCard({required this.vm, required this.onHours, this.onEditMemo});
-  final MarkerDetailViewModel vm;
-  final VoidCallback onHours;
+/// 사용자가 남긴 설명과 태그를 한곳에 모아 보여 줍니다.
+class _MemoSection extends StatelessWidget {
+  const _MemoSection({required this.memo, required this.tags, this.onEdit});
+  final String? memo;
+  final List<String> tags;
 
   /// 내 장소가 아니면 없습니다.
-  final VoidCallback? onEditMemo;
+  final VoidCallback? onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final empty = memo == null && tags.isEmpty;
+    final editable = onEdit != null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _SectionTitle('설명과 태그',
+          trailing: editable
+              ? TextButton(
+                  onPressed: onEdit,
+                  style: TextButton.styleFrom(
+                      foregroundColor: TN.primary,
+                      minimumSize: const Size(48, 32),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      textStyle: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w600)),
+                  child: Text(empty ? '추가' : '수정', semanticsLabel: '설명과 태그 수정'))
+              : null),
+      const SizedBox(height: 12),
+      Container(
+        padding: const EdgeInsets.all(TN.cardPadding),
+        decoration: TN.card(),
+        child: empty
+            ? const Text('설명과 태그를 남겨보세요', style: TN.bodyMd)
+            : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (memo != null || editable) ...[
+                  const Text('설명', style: TN.labelMd),
+                  const SizedBox(height: 4),
+                  memo == null
+                      ? const Text('설명을 추가해 보세요', style: TN.bodyMd)
+                      : Text(memo!, style: TN.bodyLg),
+                ],
+                if ((memo != null || editable) && (tags.isNotEmpty || editable))
+                  const SizedBox(height: 16),
+                if (tags.isNotEmpty || editable) ...[
+                  const Text('태그', style: TN.labelMd),
+                  const SizedBox(height: 6),
+                  tags.isEmpty
+                      ? const Text('태그를 추가해 보세요', style: TN.bodyMd)
+                      : Wrap(spacing: 6, runSpacing: 6, children: [
+                          for (final tag in tags) _Pill(text: tag),
+                        ]),
+                ],
+              ]),
+      ),
+    ]);
+  }
+}
+
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({required this.vm, required this.onHours});
+  final MarkerDetailViewModel vm;
+  final VoidCallback onHours;
 
   @override
   Widget build(BuildContext context) {
@@ -752,29 +813,6 @@ class _InfoCard extends StatelessWidget {
             Text(vm.phone!, style: TN.bodyLg),
             const GoogleMapsText(),
           ]),
-        ),
-      // 고칠 수 없는 장소에 태그가 없으면 줄을 숨깁니다.
-      if (onEditMemo != null || vm.tags.isNotEmpty)
-        _InfoRow(
-          icon: Icons.sell_outlined,
-          trailing: onEditMemo == null
-              ? null
-              : TextButton(
-                  onPressed: onEditMemo,
-                  style: TextButton.styleFrom(
-                      foregroundColor: TN.primary,
-                      minimumSize: const Size(48, 44),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      textStyle: const TextStyle(
-                          fontSize: 13, fontWeight: FontWeight.w600)),
-                  child: Text(vm.tags.isEmpty && vm.memo == null ? '추가' : '수정',
-                      semanticsLabel: '설명과 태그 수정')),
-          child: vm.tags.isEmpty
-              ? Text(vm.memo == null ? '설명과 태그를 남겨보세요' : '태그를 추가해 보세요',
-                  style: TN.bodySm)
-              : Wrap(spacing: 6, runSpacing: 6, children: [
-                  for (final tag in vm.tags) _Pill(text: tag),
-                ]),
         ),
     ];
     return Container(
