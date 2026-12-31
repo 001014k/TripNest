@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:fluttertrip/models/weather/weather_forecast.dart';
 import 'package:fluttertrip/services/weather/weather_service.dart';
 import 'package:fluttertrip/widgets/home/home_weather_card.dart';
 
@@ -98,6 +99,91 @@ void main() {
     expect(week.days.last.high, isNull);
     expect(week.notice, isNotNull);
     service.dispose();
+  });
+  group('단기예보에 기온이 비는 날', () {
+    Map<String, String> row(
+            String date, String time, String category, String value) =>
+        {
+          'fcstDate': date,
+          'fcstTime': time,
+          'category': category,
+          'fcstValue': value
+        };
+    // 2027년 1월 1일 0시 28분(한국 시간): 중기예보는 전날 18시 발표를 씁니다.
+    Future<WeeklyWeather> load(
+        List<Map<String, String>> short, Map<String, dynamic> temperature,
+        {Map<String, dynamic> land = const {
+          'wf5Am': '맑음',
+          'wf5Pm': '흐림',
+          'rnSt5Am': 20,
+          'rnSt5Pm': 40
+        }}) async {
+      final service = WeatherService(
+          apiKey: 'test',
+          clock: () => DateTime.utc(2026, 12, 31, 15, 28),
+          client: MockClient((request) async {
+            if (request.url.path.endsWith('getMidLandFcst')) {
+              return response([land]);
+            }
+            if (request.url.path.endsWith('getMidTa')) {
+              return response([temperature]);
+            }
+            return response(short);
+          }));
+      addTearDown(service.dispose);
+      return service.loadWeek(37.5665, 126.978);
+    }
+
+    final midnightOnly = [
+      row('20270105', '0000', 'SKY', '4'),
+      row('20270105', '0000', 'PTY', '0'),
+      row('20270105', '0000', 'POP', '10'),
+    ];
+
+    test('새벽 자료만 있으면 중기예보로 채운다', () async {
+      final day =
+          (await load(midnightOnly, {'taMin5': -9, 'taMax5': -3})).days[4];
+      expect(day.date, DateTime.utc(2027, 1, 5));
+      expect((day.low, day.high), (-9, -3));
+      expect(day.condition, '맑음 / 흐림');
+      expect(day.rainProbability, 40);
+      expect(day.source, '중기예보');
+    });
+
+    test('한쪽 기온만 없으면 그 값만 채운다', () async {
+      final day = (await load([
+        ...midnightOnly,
+        row('20270105', '0600', 'TMN', '-7'),
+      ], {
+        'taMin5': -9,
+        'taMax5': -3
+      }))
+          .days[4];
+      expect((day.low, day.high), (-7, -3));
+      expect(day.condition, '흐림');
+      expect(day.source, '단기예보');
+    });
+
+    test('중기예보에도 기온이 없으면 단기예보를 그대로 둔다', () async {
+      final day = (await load(midnightOnly, {}, land: {})).days[4];
+      expect((day.low, day.high), (null, null));
+      expect(day.condition, '흐림');
+      expect(day.rainProbability, 10);
+    });
+
+    test('단기예보 기온이 있으면 중기예보로 바꾸지 않는다', () async {
+      final day = (await load([
+        ...midnightOnly,
+        row('20270105', '0600', 'TMN', '-7'),
+        row('20270105', '1500', 'TMX', '1'),
+      ], {
+        'taMin5': -9,
+        'taMax5': -3
+      }))
+          .days[4];
+      expect((day.low, day.high), (-7, 1));
+      expect(day.condition, '흐림');
+    });
   });
   test('Grid matches Seoul and Busan weather stations', () {
     expect(WeatherService.grid(37.5665, 126.978), (60, 127));

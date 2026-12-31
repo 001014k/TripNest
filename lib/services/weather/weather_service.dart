@@ -240,64 +240,79 @@ class WeatherService {
         return null;
       }
 
-      if (rows.isNotEmpty) {
-        final rain = rows
-                .where((e) => e['category'] == 'PTY')
-                .map((e) => number(e['fcstValue'])?.toInt() ?? 0)
-                .where((e) => e > 0)
-                .firstOrNull ??
-            0;
-        final skies = rows.where((e) => e['category'] == 'SKY').toList()
-          ..sort((a, b) => (int.parse(a['fcstTime'].toString()) - 1200)
-              .abs()
-              .compareTo((int.parse(b['fcstTime'].toString()) - 1200).abs()));
-        final probabilities = rows
-            .where((e) => e['category'] == 'POP')
-            .map((e) => number(e['fcstValue'])?.toInt())
-            .whereType<int>()
-            .toList();
-        final sky =
-            skies.isEmpty ? null : number(skies.first['fcstValue'])?.toInt();
-        final condition = rain == 0 && sky == null
-            ? null
-            : WeatherData(
-                    temperature: 0,
-                    precipitation: rain,
-                    sky: sky,
-                    observedAt: date)
-                .condition;
-        return ForecastDay(
-            date: date,
-            condition: condition,
-            low: value('TMN'),
-            high: value('TMX'),
-            rainProbability:
-                probabilities.isEmpty ? null : probabilities.reduce(math.max),
-            source: '단기예보');
-      }
       final offset = date
           .difference(DateTime.utc(midBase.year, midBase.month, midBase.day))
           .inDays;
       final am = land['wf${offset}Am'] ?? land['wf$offset'];
       final pm = land['wf${offset}Pm'];
-      final condition = am == null
+      final midCondition = am == null
           ? pm?.toString()
           : pm == null || pm == am
               ? am.toString()
               : '$am / $pm';
-      final probabilities = [
+      final midProbabilities = [
         number(land['rnSt${offset}Am'] ?? land['rnSt$offset']),
         number(land['rnSt${offset}Pm'])
       ].whereType<double>().toList();
+      final midDay = ForecastDay(
+          date: date,
+          condition: midCondition,
+          low: number(temperature['taMin$offset']),
+          high: number(temperature['taMax$offset']),
+          rainProbability: midProbabilities.isEmpty
+              ? null
+              : midProbabilities.reduce(math.max).round(),
+          source: '중기예보');
+
+      if (rows.isEmpty) return midDay;
+      final rain = rows
+              .where((e) => e['category'] == 'PTY')
+              .map((e) => number(e['fcstValue'])?.toInt() ?? 0)
+              .where((e) => e > 0)
+              .firstOrNull ??
+          0;
+      final skies = rows.where((e) => e['category'] == 'SKY').toList()
+        ..sort((a, b) => (int.parse(a['fcstTime'].toString()) - 1200)
+            .abs()
+            .compareTo((int.parse(b['fcstTime'].toString()) - 1200).abs()));
+      final probabilities = rows
+          .where((e) => e['category'] == 'POP')
+          .map((e) => number(e['fcstValue'])?.toInt())
+          .whereType<int>()
+          .toList();
+      final sky =
+          skies.isEmpty ? null : number(skies.first['fcstValue'])?.toInt();
+      final condition = rain == 0 && sky == null
+          ? null
+          : WeatherData(
+                  temperature: 0,
+                  precipitation: rain,
+                  sky: sky,
+                  observedAt: date)
+              .condition;
+      final low = value('TMN'), high = value('TMX');
+      final rainProbability =
+          probabilities.isEmpty ? null : probabilities.reduce(math.max);
+      // 단기예보의 마지막 날은 새벽 자료만 있어 기온이 비기도 합니다.
+      // 이런 날은 하루 전체를 다루는 중기예보를 먼저 씁니다.
+      if (low == null &&
+          high == null &&
+          (midDay.low != null || midDay.high != null)) {
+        return ForecastDay(
+            date: date,
+            condition: midDay.condition ?? condition,
+            low: midDay.low,
+            high: midDay.high,
+            rainProbability: midDay.rainProbability ?? rainProbability,
+            source: '중기예보');
+      }
       return ForecastDay(
           date: date,
           condition: condition,
-          low: number(temperature['taMin$offset']),
-          high: number(temperature['taMax$offset']),
-          rainProbability: probabilities.isEmpty
-              ? null
-              : probabilities.reduce(math.max).round(),
-          source: '중기예보');
+          low: low ?? midDay.low,
+          high: high ?? midDay.high,
+          rainProbability: rainProbability,
+          source: '단기예보');
     });
     final result =
         WeeklyWeather(days: days, midRegion: region.$1, notice: notice);
