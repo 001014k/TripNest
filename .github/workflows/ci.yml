@@ -1,0 +1,122 @@
+# 푸시할 때마다 코드 검사, 테스트, Android 빌드를 자동으로 확인합니다.
+# iOS 서명과 TestFlight 업로드는 Jenkins가 맡으므로 여기에는 비밀 값이 필요 없습니다.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+    branches: [main]
+  # GitHub의 Actions 화면에서 직접 실행할 때 씁니다.
+  workflow_dispatch:
+
+# 코드를 읽기만 합니다.
+permissions:
+  contents: read
+
+# 연달아 푸시하면 이전 실행을 멈추고 마지막 코드만 확인합니다.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.47.1'
+
+jobs:
+  test:
+    name: 코드 검사와 테스트
+    # 기준 이미지를 Mac에서 만들어, 글자 모양이 다른 Linux에서는 실패할 수 있습니다.
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      # 외부 액션은 내용이 몰래 바뀌지 않도록 커밋 번호로 고정합니다.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: 가짜 설정 파일 만들기
+        run: |
+          cat > lib/env.dart <<'EOF'
+          class Env {
+            static const String supabaseUrl = 'https://example.supabase.co';
+            static const String supabaseAnonKey = 'ci-placeholder';
+          }
+          EOF
+
+      - name: 패키지 받기
+        run: flutter pub get --enforce-lockfile
+
+      - name: 코드 검사
+        run: flutter analyze --no-pub lib test
+
+      - name: 테스트
+        run: flutter test --no-pub
+
+      - name: 달라진 화면 이미지 보관
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: golden-failures
+          path: test/failures
+          if-no-files-found: ignore
+          retention-days: 7
+
+  android:
+    name: Android 빌드 확인
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: corretto
+          java-version: '17'
+          cache: gradle
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: 가짜 설정 파일 만들기
+        run: |
+          cat > lib/env.dart <<'EOF'
+          class Env {
+            static const String supabaseUrl = 'https://example.supabase.co';
+            static const String supabaseAnonKey = 'ci-placeholder';
+          }
+          EOF
+          cat > android/app/google-services.json <<'EOF'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "ci-placeholder"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+                  "android_client_info": { "package_name": "com.ios.fluttertrip" }
+                },
+                "api_key": [{ "current_key": "ci-placeholder" }]
+              }
+            ],
+            "configuration_version": "1"
+          }
+          EOF
+
+      - name: 패키지 받기
+        run: flutter pub get --enforce-lockfile
+
+      # 서명 키가 필요 없는 디버그 앱으로 빌드가 되는지만 봅니다. 배포용이 아닙니다.
+      - name: Android 빌드
+        run: flutter build apk --debug --no-pub
