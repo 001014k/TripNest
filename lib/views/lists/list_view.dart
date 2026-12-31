@@ -332,9 +332,10 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
         builder: (_) => const AppTextInputDialog(
             title: '새 리스트 만들기',
             subtitle: '새로운 여행 계획을 시작해 보세요.',
+            label: '리스트 이름',
             hint: '리스트 이름을 입력해 주세요',
             submitLabel: '만들기',
-            icon: Icons.playlist_add_rounded));
+            icon: Icons.create_new_folder_outlined));
     if (name == null || !context.mounted) return;
     await vm.createList(name);
     if (context.mounted && vm.errorMessage != null) {

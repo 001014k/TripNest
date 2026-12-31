@@ -1487,7 +1487,7 @@ class _MarkerInfoBottomSheetState extends State<MarkerInfoBottomSheet> {
         context: context,
         builder: (_) => AppConfirmDialog(
           title: '저장한 장소를 삭제할까요?',
-          message: '$_title 장소를 삭제할까요? 삭제하면 되돌릴 수 없어요.',
+          message: '$_title 장소를 삭제할까요?\n삭제하면 되돌릴 수 없어요.',
           confirmLabel: '장소 삭제',
           destructive: true,
           icon: Icons.delete_outline,

@@ -674,7 +674,7 @@ class _MarkerListScreenState extends State<MarkerListScreen>
           context: context,
           builder: (_) => AppConfirmDialog(
               title: '장소를 삭제할까요?',
-              message: "'${marker.title}'을(를) 삭제할까요? 삭제하면 되돌릴 수 없어요.",
+              message: "'${marker.title}'을(를) 삭제할까요?\n삭제하면 되돌릴 수 없어요.",
               confirmLabel: '삭제',
               destructive: true,
               icon: Icons.delete_outline)) ??
@@ -685,7 +685,7 @@ class _MarkerListScreenState extends State<MarkerListScreen>
         context: context,
         builder: (_) => AppConfirmDialog(
             title: '선택한 장소를 삭제할까요?',
-            message: '장소 ${selectedMarkerIds.length}곳을 삭제할까요? 삭제하면 되돌릴 수 없어요.',
+            message: '장소 ${selectedMarkerIds.length}곳을 삭제할까요?\n삭제하면 되돌릴 수 없어요.',
             confirmLabel: '삭제',
             destructive: true,
             icon: Icons.delete_outline));

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../design/app_design.dart';
 import '../../design/app_springs.dart';
+import '../../design/tripnest_tokens.dart';
 
 /// 고정 헤더와 독립적으로 스크롤되는 본문을 갖춘 공통 소형 시트입니다.
 Future<T?> showAppSheet<T>({
@@ -201,79 +202,206 @@ class AppSheetOption extends StatelessWidget {
   }
 }
 
+// ── 다이얼로그 (Clean Minimal) ─────────────────────────────────────
+// 흰 카드 · 모서리 28 · 가운데 정렬 원형 아이콘 · 테두리 취소 + 채운 실행 버튼.
+
+const _dialogInset = EdgeInsets.symmetric(horizontal: 28, vertical: 24);
+const _errorContainer = Color(0xFFFFDAD6);
+const _onErrorContainer = Color(0xFF93000A);
+
+ButtonStyle _dialogCancelStyle() => OutlinedButton.styleFrom(
+    foregroundColor: TN.onSurface,
+    backgroundColor: Colors.white,
+    side: TN.hairline,
+    minimumSize: const Size.fromHeight(48),
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+    shape:
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(TN.radiusMd)));
+
+ButtonStyle _dialogConfirmStyle({bool destructive = false}) =>
+    FilledButton.styleFrom(
+        backgroundColor: destructive ? TN.error : TN.primary,
+        foregroundColor: Colors.white,
+        minimumSize: const Size.fromHeight(48),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(TN.radiusMd)));
+
+/// 다이얼로그 맨 위의 원형 아이콘입니다. 삭제처럼 되돌릴 수 없는 동작은 붉은 톤을 써요.
+class AppDialogIcon extends StatelessWidget {
+  const AppDialogIcon(
+      {super.key, required this.icon, this.destructive = false, this.size = 48});
+  final IconData icon;
+  final bool destructive;
+  final double size;
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+              color: destructive ? _errorContainer : TN.surfaceContainerLow,
+              shape: BoxShape.circle),
+          child: Icon(icon,
+              size: 24, color: destructive ? _onErrorContainer : TN.primary),
+        ),
+      );
+}
+
+/// 다이얼로그 안에서 대상(장소 등)을 보여주는 회색 카드입니다.
+class AppDialogDetail extends StatelessWidget {
+  const AppDialogDetail(
+      {super.key, required this.title, this.subtitle, this.leading});
+  final String title;
+  final String? subtitle;
+  final Widget? leading;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+            color: TN.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(TN.radiusMd)),
+        child: Row(children: [
+          if (leading != null) ...[
+            ClipRRect(
+                borderRadius: BorderRadius.circular(TN.radiusMd),
+                child: SizedBox(width: 44, height: 44, child: leading)),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TN.labelLg),
+                  if (subtitle != null && subtitle!.isNotEmpty)
+                    Text(subtitle!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TN.bodySm),
+                ]),
+          ),
+        ]),
+      );
+}
+
 class AppConfirmDialog extends StatelessWidget {
   const AppConfirmDialog(
       {super.key,
       required this.title,
       required this.message,
       this.confirmLabel = '확인',
+      this.cancelLabel = '취소',
       this.destructive = false,
-      this.icon = Icons.help_outline_rounded});
-  final String title, message, confirmLabel;
+      this.icon = Icons.help_outline_rounded,
+      this.detail});
+  final String title, message, confirmLabel, cancelLabel;
   final bool destructive;
   final IconData icon;
 
+  /// 아이콘·문구 아래에 보여줄 대상 카드입니다. 보통 [AppDialogDetail]을 넣어요.
+  final Widget? detail;
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        scrollable: true,
-        backgroundColor: AppDesign.cardBg,
+  Widget build(BuildContext context) => Dialog(
+        backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
+        insetPadding: _dialogInset,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        icon: Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                  color: destructive
-                      ? AppDesign.travelStamp.withValues(alpha: .08)
-                      : AppDesign.secondaryBg,
-                  borderRadius: BorderRadius.circular(14)),
-              child: Icon(icon,
-                  size: 24,
-                  color:
-                      destructive ? AppDesign.travelStamp : AppDesign.primary),
-            )),
-        title: Text(title, style: AppDesign.headingMedium),
-        content: Text(message,
-            style:
-                AppDesign.bodyMedium.copyWith(color: AppDesign.secondaryText)),
-        actionsPadding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-        actions: [
-          AppDialogActions(
-            cancel: TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('취소')),
-            confirm: FilledButton(
-                style: FilledButton.styleFrom(
-                    backgroundColor:
-                        destructive ? AppDesign.travelStamp : AppDesign.primary,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(88, 48)),
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(confirmLabel)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+            child: Semantics(
+              scopesRoute: true,
+              explicitChildNodes: true,
+              namesRoute: true,
+              label: title,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                      child: AppDialogIcon(
+                          icon: icon, destructive: destructive)),
+                  const SizedBox(height: 16),
+                  Text(title,
+                      textAlign: TextAlign.center,
+                      style: TN.headlineSm.copyWith(color: TN.onSurface)),
+                  if (message.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(message,
+                        textAlign: TextAlign.center, style: TN.bodyMd),
+                  ],
+                  if (detail != null) ...[
+                    const SizedBox(height: 16),
+                    detail!,
+                  ],
+                  const SizedBox(height: 24),
+                  AppDialogActions(
+                    cancel: OutlinedButton(
+                        style: _dialogCancelStyle(),
+                        onPressed: () => Navigator.pop(context, false),
+                        child: Text(cancelLabel)),
+                    confirm: FilledButton(
+                        style: _dialogConfirmStyle(destructive: destructive),
+                        onPressed: () => Navigator.pop(context, true),
+                        child: Text(confirmLabel, textAlign: TextAlign.center)),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ],
+        ),
       );
 }
 
 class AppLoadingDialog extends StatelessWidget {
-  const AppLoadingDialog({super.key, required this.message});
+  const AppLoadingDialog(
+      {super.key, required this.message, this.detail = '잠시만 기다려주세요.'});
   final String message;
+  final String? detail;
   @override
   Widget build(BuildContext context) => PopScope(
         canPop: false,
         child: Dialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          insetPadding: _dialogInset,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
             child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2.5)),
-            const SizedBox(width: 16),
-            Flexible(child: Text(message, style: AppDesign.bodyMedium)),
-          ]),
-        )),
+              padding: const EdgeInsets.fromLTRB(20, 28, 20, 28),
+              child: Semantics(
+                liveRegion: true,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 3,
+                          color: TN.primary,
+                          backgroundColor: Color(0xFFE8E8E9))),
+                  const SizedBox(height: 16),
+                  Text(message,
+                      textAlign: TextAlign.center, style: TN.titleMd),
+                  if (detail != null) ...[
+                    const SizedBox(height: 4),
+                    Text(detail!,
+                        textAlign: TextAlign.center, style: TN.bodySm),
+                  ],
+                ]),
+              ),
+            ),
+          ),
+        ),
       );
 }
 
@@ -284,10 +412,14 @@ class AppTextInputDialog extends StatefulWidget {
       required this.hint,
       required this.submitLabel,
       this.subtitle,
+      this.label,
       this.keyboardType,
       this.icon = Icons.edit_outlined});
   final String title, hint, submitLabel;
   final String? subtitle;
+
+  /// 입력창 위에 보일 이름표입니다. 비우면 표시하지 않아요.
+  final String? label;
   final TextInputType? keyboardType;
   final IconData icon;
   @override
@@ -310,48 +442,89 @@ class _AppTextInputDialogState extends State<AppTextInputDialog> {
     Navigator.pop(context, _controller.text.trim());
   }
 
+  OutlineInputBorder _border(Color color, double width) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(TN.radiusMd),
+      borderSide: BorderSide(color: color, width: width));
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        scrollable: true,
-        title: Text(widget.title, style: AppDesign.headingMedium),
-        content: Form(
-            key: _form,
-            child: Column(
+  Widget build(BuildContext context) => Dialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        insetPadding: _dialogInset,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+            child: Form(
+              key: _form,
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Align(
+                      alignment: Alignment.centerLeft,
+                      child: AppDialogIcon(icon: widget.icon, size: 44)),
+                  const SizedBox(height: 12),
+                  Text(widget.title,
+                      style: TN.headlineSm.copyWith(color: TN.onSurface)),
                   if (widget.subtitle != null) ...[
-                    Text(widget.subtitle!, style: AppDesign.bodySmall),
-                    const SizedBox(height: 16)
+                    const SizedBox(height: 4),
+                    Text(widget.subtitle!, style: TN.bodyMd),
+                  ],
+                  const SizedBox(height: 16),
+                  if (widget.label != null) ...[
+                    Text(widget.label!,
+                        style: const TextStyle(
+                            fontSize: 13,
+                            height: 18 / 13,
+                            fontWeight: FontWeight.w600,
+                            color: TN.onSurface)),
+                    const SizedBox(height: 6),
                   ],
                   TextFormField(
                     controller: _controller,
                     autofocus: true,
                     keyboardType: widget.keyboardType,
                     textInputAction: TextInputAction.done,
+                    style: const TextStyle(fontSize: 15, color: TN.onSurface),
                     decoration: InputDecoration(
-                        hintText: widget.hint,
-                        prefixIcon: Icon(widget.icon, size: 20)),
+                      hintText: widget.hint,
+                      hintStyle: const TextStyle(color: Color(0xFF6B7276)),
+                      filled: true,
+                      fillColor: Colors.white,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 15),
+                      enabledBorder: _border(TN.outlineVariant, 1),
+                      focusedBorder: _border(TN.primary, 1.5),
+                      errorBorder: _border(TN.error, 1),
+                      focusedErrorBorder: _border(TN.error, 1.5),
+                    ),
                     validator: (value) => value == null || value.trim().isEmpty
                         ? widget.hint
                         : null,
                     onFieldSubmitted: (_) => _submit(),
                   ),
-                ])),
-        actionsPadding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-        actions: [
-          AppDialogActions(
-            cancel: TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('취소')),
-            confirm: FilledButton(
-                onPressed: _submit, child: Text(widget.submitLabel)),
+                  const SizedBox(height: 20),
+                  AppDialogActions(
+                    cancel: OutlinedButton(
+                        style: _dialogCancelStyle(),
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('취소')),
+                    confirm: FilledButton(
+                        style: _dialogConfirmStyle(),
+                        onPressed: _submit,
+                        child: Text(widget.submitLabel)),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ],
+        ),
       );
 }
 
-/// 좁은 대화상자에서도 문구를 과도하게 줄이지 않고 버튼을 사용할 수 있게 합니다.
+/// 좁은 화면이나 큰 글자에서는 버튼을 세로로 쌓아 문구가 잘리지 않게 합니다.
 class AppDialogActions extends StatelessWidget {
   const AppDialogActions(
       {super.key, required this.cancel, required this.confirm});
@@ -360,9 +533,7 @@ class AppDialogActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // AlertDialog(scrollable: true)는 IntrinsicWidth로 측정하므로
-    // LayoutBuilder 대신 화면 폭(다이얼로그 여백 약 128pt 제외)으로 판단합니다.
-    final stacked = MediaQuery.sizeOf(context).width - 128 < 260 ||
+    final stacked = MediaQuery.sizeOf(context).width - 96 < 260 ||
         MediaQuery.textScalerOf(context).scale(1) > 1.2;
     return SizedBox(
       width: double.infinity,
@@ -373,7 +544,7 @@ class AppDialogActions extends StatelessWidget {
               children: [confirm, const SizedBox(height: 8), cancel])
           : Row(children: [
               Expanded(child: cancel),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
               Expanded(child: confirm)
             ]),
     );
