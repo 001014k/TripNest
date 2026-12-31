@@ -283,7 +283,7 @@ class _FriendProfileViewState extends State<_FriendProfileBody> {
                       child: Text('함께 저장한 장소 ${places.length}',
                           style: TN.headlineMd))),
               SizedBox(
-                  height: 88 + MediaQuery.textScalerOf(context).scale(64),
+                  height: _sharedPlaceExtent(context),
                   child: places.isEmpty
                       ? Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -327,7 +327,8 @@ class _FriendProfileViewState extends State<_FriendProfileBody> {
                                                       maxLines: 1,
                                                       overflow:
                                                           TextOverflow.ellipsis,
-                                                      style: TN.labelLg),
+                                                      style: TN.labelLg.copyWith(
+                                                          height: 20 / 14)),
                                                   Text(
                                                       (places[i]['list']
                                                                   as Map?)?['name']
@@ -359,6 +360,12 @@ class _FriendProfileViewState extends State<_FriendProfileBody> {
             ]);
           }),
         ));
+  }
+
+  /// 사진 88, 위아래 여백 18, 테두리 2, 출처 글자 여백 4에 글자 세 줄을 더합니다.
+  double _sharedPlaceExtent(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    return 112 + scaler.scale(14) * 20 / 14 + scaler.scale(12) * 35 / 12;
   }
 
   Widget _stat(String value, String label) => Expanded(
