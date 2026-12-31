@@ -41,7 +41,7 @@ dependencies:
   google_maps_cluster_manager:
     git:
       url: https://github.com/MacDeveloper1/google_maps_cluster_manager.git
-      ref: fix/cluster
+      ref: 9ff8cd9c379dde1ad76230bdbd01ded19723975d
   url_launcher: ^6.3.1
   url_launcher_ios: ^6.2.3
   receive_sharing_intent: ^1.8.1

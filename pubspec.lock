@@ -793,8 +793,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "fix/cluster"
-      resolved-ref: fb34dcd6869bcdaa2190f0473e1911b2a364d33a
+      ref: "9ff8cd9c379dde1ad76230bdbd01ded19723975d"
+      resolved-ref: "9ff8cd9c379dde1ad76230bdbd01ded19723975d"
       url: "https://github.com/MacDeveloper1/google_maps_cluster_manager.git"
     source: git
     version: "3.1.0"
