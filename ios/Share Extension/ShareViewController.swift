@@ -1,116 +1,566 @@
 import UIKit
 import Social
+import UniformTypeIdentifiers
 
 class ShareViewController: UIViewController {
+
+    private var didFinish = false
+
     override func viewDidLoad() {
         super.viewDidLoad()
-        print("✅ ShareViewController 진입됨")
 
-        // 1. 공유된 컨텐츠가 있는지 확인하기 위해 extensionContext의 첫 번째 inputItems를 가져온다
-        guard let extensionItem = extensionContext?.inputItems.first as? NSExtensionItem else {
-            print("❌ extensionContext?.inputItems.first 가 nil 이거나 NSExtensionItem 아님")
+        NSLog("🚀 [SHARE EXTENSION] 시작")
+
+        guard let extensionItem =
+        extensionContext?.inputItems.first as? NSExtensionItem else {
+
+            NSLog("❌ extensionItem 없음")
+            showFailureAlert()
             return
         }
-        print("✅ extensionItem 발견")
 
-        // 2. extensionItem 내 attachments 배열의 첫 번째 항목(itemProvider)를 가져온다
-        guard let itemProvider = extensionItem.attachments?.first else {
-            print("❌ extensionItem.attachments?.first 가 nil")
+        // ============================================================
+        // 1. attachments 확인
+        // ============================================================
+
+        let attachments = extensionItem.attachments ?? []
+        let attributedContentText =
+        extensionItem.attributedContentText?.string
+
+        NSLog("📦 attachments 개수: \(attachments.count)")
+
+        if attachments.isEmpty {
+
+            NSLog("⚠️ attachments 없음")
+
+            // attachment가 없어도 attributedContentText에
+            // URL이 들어있을 가능성이 있으므로 확인
+            if let text =
+            extensionItem.attributedContentText?.string {
+
+                processText(text)
+
+            } else {
+
+                NSLog("❌ URL / Text 모두 없음")
+                showFailureAlert()
+            }
+
             return
         }
-        print("✅ itemProvider 발견")
 
-        // 3. 공유된 아이템이 URL 타입인지 확인
-        if itemProvider.hasItemConformingToTypeIdentifier("public.url") {
-            print("✅ public.url 타입 아이템 존재")
-            // 4. URL 타입 데이터를 비동기적으로 읽는다
-            itemProvider.loadItem(forTypeIdentifier: "public.url", options: nil) { (url, error) in
-                if let shareURL = url as? URL {
-                    print("✅ 공유된 URL: \(shareURL.absoluteString)")
-                    // 5. 읽은 URL 문자열을 App Group 공유 저장소에 저장
-                    self.saveAddressToAppGroup(shareURL.absoluteString)
+        // ============================================================
+        // 2. 모든 attachment의 타입을 먼저 확인
+        // ============================================================
 
-                    // 6. UI 업데이트를 메인 스레드에서 수행 (성공 알림창 띄우기)
-                    DispatchQueue.main.async {
-                        self.showSuccessAlert()
-                    }
-                } else {
-                    // URL 읽기에 실패했거나 nil인 경우 에러 로그 출력
-                    print("❌ URL 변환 실패 또는 nil, error: \(error?.localizedDescription ?? "없음")")
-                }
+        for (index, provider) in attachments.enumerated() {
+
+            NSLog("================================")
+            NSLog("📦 attachment[\(index)]")
+            NSLog("📋 types: \(provider.registeredTypeIdentifiers)")
+
+            if provider.hasItemConformingToTypeIdentifier(
+                   UTType.url.identifier
+               ) {
+
+                NSLog("🔗 attachment[\(index)] → URL 지원")
+            }
+
+            if provider.hasItemConformingToTypeIdentifier(
+                   UTType.plainText.identifier
+               ) {
+
+                NSLog("📝 attachment[\(index)] → Plain Text 지원")
+            }
+
+            if provider.hasItemConformingToTypeIdentifier(
+                   UTType.image.identifier
+               ) {
+
+                NSLog("🖼️ attachment[\(index)] → Image 지원")
             }
         }
-        // 7. 만약 URL 타입이 아니라 plain text 타입이 있는지 체크
-        else if itemProvider.hasItemConformingToTypeIdentifier("public.plain-text") {
-            print("✅ public.plain-text 타입 아이템 존재")
-            // 8. plain text 타입 데이터를 비동기적으로 읽는다
-            itemProvider.loadItem(forTypeIdentifier: "public.plain-text", options: nil) { (text, error) in
-                if let shareText = text as? String {
-                    print("✅ 공유된 텍스트: \(shareText)")
-                    // 9. 읽은 텍스트를 App Group 공유 저장소에 저장
-                    self.saveAddressToAppGroup(shareText)
 
-                    // 10. UI 업데이트를 메인 스레드에서 수행 (성공 알림창 띄우기)
+        NSLog("================================")
+
+        // ============================================================
+        // 3. URL attachment를 최우선으로 찾는다.
+        //
+        // 중요:
+        // attachment[0]이 plain-text여도 여기서 먼저
+        // attachment[1], attachment[2]까지 전부 확인한다.
+        // ============================================================
+
+        for (index, provider) in attachments.enumerated() {
+
+            guard provider.hasItemConformingToTypeIdentifier(
+                      UTType.url.identifier
+                  ) else {
+                continue
+            }
+
+            NSLog("🔗 URL attachment 발견: attachment[\(index)]")
+
+            provider.loadItem(
+                forTypeIdentifier: UTType.url.identifier,
+                options: nil
+            ) { [weak self] item, error in
+
+                guard let self = self else {
+                    return
+                }
+
+                if let error = error {
+
+                    NSLog("❌ URL load 실패 → Plain Text 검색: \(error)")
+
                     DispatchQueue.main.async {
-                        self.showSuccessAlert()
+                        self.processPlainTextAttachments(
+                            attachments,
+                            attributedContentText: attributedContentText
+                        )
                     }
-                } else {
-                    // 텍스트 읽기에 실패했거나 nil인 경우 에러 로그 출력
-                    print("❌ 텍스트 변환 실패 또는 nil, error: \(error?.localizedDescription ?? "없음")")
+
+                    return
+                }
+
+                // ----------------------------------------------------
+                // URL
+                // ----------------------------------------------------
+
+                if let url = item as? URL {
+
+                    self.handleURL(url.absoluteString)
+
+                    return
+                }
+
+                // ----------------------------------------------------
+                // NSURL
+                // ----------------------------------------------------
+
+                if let nsurl = item as? NSURL,
+                   let urlString = nsurl.absoluteString {
+
+                    self.handleURL(urlString)
+
+                    return
+                }
+
+                // ----------------------------------------------------
+                // String으로 전달되는 경우도 대비
+                // ----------------------------------------------------
+
+                if let string = item as? String {
+
+                    self.processText(string)
+
+                    return
+                }
+
+                DispatchQueue.main.async {
+                    self.processPlainTextAttachments(
+                        attachments,
+                        attributedContentText: attributedContentText
+                    )
                 }
             }
-        } else {
-            // 11. URL, 텍스트 둘 다 아닌 경우 - 지원하지 않는 타입임을 로그로 알림
-            print("⚠️ 공유된 아이템이 'public.url' 혹은 'public.plain-text' 타입이 아님")
+
+            // URL provider 하나만 처리하면 된다.
+            // 하지만 위의 for문은 이미 모든 타입을 확인한 뒤 실행됨.
+            return
         }
+
+        // ============================================================
+        // 4. URL attachment가 없으면 Plain Text 전체를 확인
+        // ============================================================
+
+        NSLog("⚠️ URL attachment 없음 → Plain Text 검색")
+
+        processPlainTextAttachments(
+            attachments,
+            attributedContentText:
+            extensionItem.attributedContentText?.string
+        )
     }
 
-    /// App Group 공유 저장소에 전달받은 주소 또는 텍스트를 저장하는 메서드
-    /// - Parameter address: 저장할 문자열 (URL 또는 텍스트)
-    private func saveAddressToAppGroup(_ address: String) {
-        guard let sharedURL = FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: "group.com.kimmyungjong.fluttertrip")?
-            .appendingPathComponent("shared_address.txt") else {
-            print("❌ AppGroup 경로 생성 실패")
+    // ================================================================
+    // Plain Text attachment 처리
+    // ================================================================
+
+    private func processPlainTextAttachments(
+        _ attachments: [NSItemProvider],
+        attributedContentText: String?
+    ) {
+
+        // URL이 없는 plain-text 때문에
+        // attachment[1] 등을 놓치지 않도록
+        // 모든 plain-text provider를 순서대로 확인한다.
+
+        processPlainTextAt(
+            attachments,
+            index: 0,
+            attributedContentText: attributedContentText
+        )
+    }
+
+    private func processPlainTextAt(
+        _ attachments: [NSItemProvider],
+        index: Int,
+        attributedContentText: String?
+    ) {
+
+        if index >= attachments.count {
+
+            NSLog("⚠️ Plain Text attachment에서도 URL을 찾지 못함")
+
+            // 마지막 fallback
+            if let text = attributedContentText {
+
+                NSLog(
+                    "🔎 attributedContentText fallback 확인"
+                )
+
+                processText(text)
+
+            } else {
+
+                NSLog("❌ URL을 찾지 못함")
+                showFailureAlert()
+            }
+
             return
         }
 
-        do {
-            // 기존 내용 읽기 (없으면 빈 문자열)
-            let existingText = (try? String(contentsOf: sharedURL, encoding: .utf8)) ?? ""
-            var newText = existingText
+        let provider = attachments[index]
 
-            // 중복 주소 추가 방지
-            if !existingText.contains(address) {
-                if !existingText.isEmpty {
-                    newText += "\n" // 줄바꿈으로 구분
-                }
-                newText += address
-            } else {
-                print("⚠️ 중복된 주소, 추가하지 않음")
+        // Plain Text가 아니면 다음 attachment
+        guard provider.hasItemConformingToTypeIdentifier(
+                  UTType.plainText.identifier
+              ) else {
+
+            processPlainTextAt(
+                attachments,
+                index: index + 1,
+                attributedContentText: attributedContentText
+            )
+
+            return
+        }
+
+        NSLog(
+            "📝 Plain Text 확인: attachment[\(index)]"
+        )
+
+        provider.loadItem(
+            forTypeIdentifier: UTType.plainText.identifier,
+            options: nil
+        ) { [weak self] item, error in
+
+            guard let self = self else {
                 return
             }
 
-            // 파일에 새 내용 쓰기 (append 효과)
-            try newText.write(to: sharedURL, atomically: true, encoding: .utf8)
-            print("✅ 공유 주소 추가 저장 완료: \(sharedURL.path)")
-            print("📄 저장된 내용: \(newText)")
-        } catch {
-            print("❌ 공유 주소 저장 실패: \(error)")
+            if let error = error {
+
+                NSLog(
+                    "❌ Text load 실패: \(error)"
+                )
+
+                DispatchQueue.main.async {
+
+                    self.processPlainTextAt(
+                        attachments,
+                        index: index + 1,
+                        attributedContentText:
+                        attributedContentText
+                    )
+                }
+
+                return
+            }
+
+            guard let text = item as? String else {
+
+                DispatchQueue.main.async {
+
+                    self.processPlainTextAt(
+                        attachments,
+                        index: index + 1,
+                        attributedContentText:
+                        attributedContentText
+                    )
+                }
+
+                return
+            }
+
+            // --------------------------------------------------------
+            // URL이 있으면 성공
+            // --------------------------------------------------------
+
+            if let url = self.extractURL(from: text) {
+
+                self.handleURL(url)
+
+                return
+            }
+
+            // --------------------------------------------------------
+            // URL이 없는 Instagram 안내 문구
+            // → 저장하지 않고 다음 attachment 확인
+            // --------------------------------------------------------
+
+            NSLog(
+                "⚠️ attachment[\(index)] Text에 URL 없음"
+            )
+
+            NSLog(
+                "➡️ 다음 attachment 확인"
+            )
+
+            DispatchQueue.main.async {
+
+                self.processPlainTextAt(
+                    attachments,
+                    index: index + 1,
+                    attributedContentText:
+                    attributedContentText
+                )
+            }
         }
     }
 
-    /// 공유 성공 알림창을 띄우고, 완료 후 확장 프로그램 종료를 처리하는 메서드
-    private func showSuccessAlert() {
-        let alert = UIAlertController(
-                title: "공유 완료",
-                message: "FlutterTrip 앱에서 공유한 내용을 확인하려면 앱을 직접 실행해 주세요.",
-                preferredStyle: .alert
+    // ================================================================
+    // URL 추출
+    // ================================================================
+
+    private func extractURL(from text: String) -> String? {
+
+        let pattern = #"https?://[^\s]+"#
+
+        guard let regex = try? NSRegularExpression(
+            pattern: pattern
+        ) else {
+            return nil
+        }
+
+        let range = NSRange(
+            text.startIndex..<text.endIndex,
+            in: text
         )
-        alert.addAction(UIAlertAction(title: "확인", style: .default, handler: { _ in
-            // 확장 프로그램 종료
-            self.extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
-        }))
-        self.present(alert, animated: true, completion: nil)
+
+        guard let match = regex.firstMatch(
+            in: text,
+            range: range
+        ) else {
+
+            return nil
+        }
+
+        guard let urlRange = Range(
+            match.range,
+            in: text
+        ) else {
+
+            return nil
+        }
+
+        var url = String(text[urlRange])
+
+        // 텍스트 끝에 붙을 수 있는 punctuation 제거
+        url = url.trimmingCharacters(
+            in: CharacterSet(
+                charactersIn: ".,!?)]}"
+            )
+        )
+
+        guard URL(string: url) != nil else {
+            return nil
+        }
+
+        return url
+    }
+
+    // ================================================================
+    // Text 처리
+    // ================================================================
+
+    private func processText(_ text: String) {
+
+        NSLog("🔎 [processText] 텍스트 분석 시작")
+
+        guard let url = extractURL(from: text) else {
+
+            NSLog("⚠️ Text 내부에 URL 없음")
+
+            // Instagram에서 전달하는
+            // "@xxx님의 이 Instagram 게시물 보기"
+            // 같은 안내 문구는 절대 저장하지 않는다.
+
+            showFailureAlert()
+            return
+        }
+
+        handleURL(url)
+    }
+
+    // ================================================================
+    // URL 처리
+    // ================================================================
+
+    private func handleURL(_ url: String) {
+
+        guard !url.isEmpty else {
+
+            NSLog("❌ 빈 URL")
+            showFailureAlert()
+            return
+        }
+
+        if saveAddressToAppGroup(url) {
+            showSuccessAlert()
+        } else {
+            showFailureAlert(
+                message: "링크를 저장하지 못했어요. 다시 공유해 주세요."
+            )
+        }
+    }
+
+    // ================================================================
+    // App Group 저장
+    // ================================================================
+
+    /// 앱을 열기 전에 여러 번 공유해도 모두 남도록 한 줄에 하나씩 이어 적는다.
+    private func saveAddressToAppGroup(
+        _ address: String
+    ) -> Bool {
+
+        NSLog("💾 App Group 저장")
+
+        guard let containerURL =
+        FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier:
+            "group.com.kimmyungjong.fluttertrip"
+        ) else {
+
+            NSLog("❌ App Group 경로 실패")
+            return false
+        }
+
+        let fileURL = containerURL
+        .appendingPathComponent(
+            "shared_address.txt"
+        )
+
+        do {
+
+            var lines: [String] = []
+
+            // 파일이 있는데 읽지 못하면 덮어쓰지 않고 실패로 처리한다.
+            if FileManager.default.fileExists(atPath: fileURL.path) {
+
+                lines = try String(contentsOf: fileURL, encoding: .utf8)
+                .components(separatedBy: .newlines)
+                .filter { !$0.isEmpty }
+            }
+
+            if !lines.contains(address) {
+                lines.append(address)
+            }
+
+            try lines.joined(separator: "\n").write(
+                to: fileURL,
+                atomically: true,
+                encoding: .utf8
+            )
+
+            NSLog("✅ 저장 완료")
+            NSLog("📄 파일: \(fileURL.path)")
+            return true
+
+        } catch {
+
+            NSLog("❌ 저장 실패: \(error)")
+            return false
+        }
+    }
+
+    // ================================================================
+    // 결과 Alert
+    // ================================================================
+
+    private func showSuccessAlert() {
+
+        showAlert(
+            title: "공유 완료",
+            message: "TripNest에서 공유한 링크를 확인하세요."
+        )
+    }
+
+    private func showFailureAlert(
+        message: String = "공유한 내용에서 링크를 찾지 못했어요."
+    ) {
+
+        showAlert(
+            title: "공유하지 못했어요",
+            message: message
+        )
+    }
+
+    /// loadItem 콜백은 메인 스레드가 아닐 수 있고, viewDidLoad 도중에는
+    /// 화면이 아직 붙지 않아 알림을 띄울 수 없으므로 항상 다음 메인 루프에서 띄운다.
+    private func showAlert(
+        title: String,
+        message: String
+    ) {
+
+        DispatchQueue.main.async { [weak self] in
+
+            guard let self = self, !self.didFinish else {
+                return
+            }
+
+            let alert = UIAlertController(
+                title: title,
+                message: message,
+                preferredStyle: .alert
+            )
+
+            alert.addAction(
+                UIAlertAction(
+                    title: "확인",
+                    style: .default
+                ) { [weak self] _ in
+
+                    self?.finish()
+                }
+            )
+
+            self.present(
+                alert,
+                animated: true
+            )
+        }
+    }
+
+    // ================================================================
+    // 종료
+    // ================================================================
+
+    private func finish() {
+
+        guard !didFinish else {
+            return
+        }
+
+        didFinish = true
+
+        NSLog("🏁 [SHARE EXTENSION] 종료")
+
+        extensionContext?.completeRequest(
+            returningItems: [],
+            completionHandler: nil
+        )
     }
 }
