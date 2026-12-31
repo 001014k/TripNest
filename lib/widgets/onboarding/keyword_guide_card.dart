@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../design/tripnest_tokens.dart';
 
 /// 키워드 안내는 실제 필터 요소에 선택 예시를 표시합니다.
 class KeywordGuideCard extends StatelessWidget {
@@ -38,7 +39,7 @@ class KeywordGuideCard extends StatelessWidget {
                               horizontal: 16, vertical: 12),
                           decoration: BoxDecoration(
                               color: Colors.white,
-                              borderRadius: BorderRadius.circular(13),
+                              borderRadius: BorderRadius.circular(12),
                               boxShadow: const [
                                 BoxShadow(
                                     color: Color(0x18000000),
@@ -49,7 +50,7 @@ class KeywordGuideCard extends StatelessWidget {
                               style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
-                                  color: Color(0xff202023)))),
+                                  color: TN.onSurface))),
                     ]))),
           Positioned(
               left: 12,
@@ -59,7 +60,7 @@ class KeywordGuideCard extends StatelessWidget {
               child: Align(
                   alignment: Alignment.bottomCenter,
                   child: ClipRRect(
-                      borderRadius: BorderRadius.circular(26),
+                      borderRadius: BorderRadius.circular(20),
                       child: Material(
                           color: Colors.white,
                           child: SingleChildScrollView(
@@ -77,7 +78,7 @@ class KeywordGuideCard extends StatelessWidget {
                                                 height: 4,
                                                 decoration: BoxDecoration(
                                                     color:
-                                                        const Color(0xffd5d5d9),
+                                                        TN.outlineVariant,
                                                     borderRadius:
                                                         BorderRadius.circular(
                                                             3)))),
@@ -98,36 +99,36 @@ class KeywordGuideCard extends StatelessWidget {
                                                   child: const Icon(
                                                       Icons.tune_rounded,
                                                       color:
-                                                          Color(0xff222222))),
+                                                          TN.primary)),
                                               IconButton(
                                                   tooltip: '안내 닫기',
                                                   onPressed: () =>
                                                       Navigator.pop(context),
                                                   icon: const Icon(Icons.close,
-                                                      color: Color(0xff333333)))
+                                                      color: TN.onSurface))
                                             ]),
                                         const SizedBox(height: 10),
                                         const Text('원하는 장소만\n골라보세요',
                                             style: TextStyle(
-                                                fontSize: 28,
+                                                fontSize: 20,
                                                 height: 1.2,
-                                                fontWeight: FontWeight.w800,
-                                                letterSpacing: -.8,
-                                                color: Color(0xff202023))),
+                                                fontWeight: FontWeight.w600,
+                                                letterSpacing: -.2,
+                                                color: TN.onSurface)),
                                         const SizedBox(height: 12),
                                         const Text(
                                             '카페부터 맛집까지, 여러 키워드를\n함께 선택해 지도에서 볼 수 있어요.',
                                             style: TextStyle(
                                                 fontSize: 15,
                                                 height: 1.6,
-                                                color: Color(0xff77777d))),
+                                                color: TN.onSurfaceVariant)),
                                         const SizedBox(height: 16),
                                         Container(
                                             width: double.infinity,
                                             padding: const EdgeInsets.symmetric(
                                                 horizontal: 10, vertical: 14),
                                             decoration: BoxDecoration(
-                                                color: const Color(0xfff6f5f4),
+                                                color: TN.surfaceContainerLow,
                                                 borderRadius:
                                                     BorderRadius.circular(16)),
                                             child: Column(children: [
@@ -157,7 +158,7 @@ class KeywordGuideCard extends StatelessWidget {
                                                   style: TextStyle(
                                                       fontSize: 12,
                                                       color:
-                                                          Color(0xff77777d))),
+                                                          TN.onSurfaceVariant)),
                                             ])),
                                         const SizedBox(height: 16),
                                         Row(children: [
@@ -210,7 +211,7 @@ class KeywordGuideCard extends StatelessWidget {
                                         const SizedBox(height: 12),
                                         const Divider(
                                             height: 1,
-                                            color: Color(0xffeeeef0)),
+                                            color: _tnHi),
                                         Center(
                                             child: TextButton(
                                                 style: TextButton.styleFrom(
@@ -235,20 +236,20 @@ class _ExampleChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       decoration: BoxDecoration(
-          color: selected ? const Color(0xff222222) : Colors.white,
-          borderRadius: BorderRadius.circular(14),
+          color: selected ? TN.primary : Colors.white,
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
               color: selected
-                  ? const Color(0xff222222)
-                  : const Color(0xff99999e))),
+                  ? TN.primary
+                  : TN.outlineVariant)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(icon,
-            size: 18, color: selected ? Colors.white : const Color(0xff333333)),
+            size: 18, color: selected ? Colors.white : TN.onSurface),
         const SizedBox(width: 5),
         Text(label,
             style: TextStyle(
                 fontSize: 13,
-                color: selected ? Colors.white : const Color(0xff333333))),
+                color: selected ? Colors.white : TN.onSurface)),
         if (selected) ...[
           const SizedBox(width: 4),
           const Icon(Icons.check, size: 15, color: Colors.white)
@@ -268,3 +269,6 @@ class _Pointer extends CustomPainter {
   @override
   bool shouldRepaint(_Pointer oldDelegate) => false;
 }
+
+
+const _tnHi = Color(0xFFE8E8E9);

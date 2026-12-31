@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../design/tripnest_tokens.dart';
 
 /// 저장하지 않은 장소의 예시이며, 기존 이야기·지도 화면 흐름을 유지합니다.
 class UnsavedPlaceGuideCard extends StatelessWidget {
@@ -11,8 +12,8 @@ class UnsavedPlaceGuideCard extends StatelessWidget {
       this.inDetail = false});
   final Rect target;
   final bool last, canTry, inDetail;
-  static const _ink = Color(0xff222222);
-  static const _muted = Color(0xff808089);
+  static const _ink = TN.primary;
+  static const _muted = TN.onSurfaceVariant;
 
   @override
   Widget build(BuildContext context) =>
@@ -51,7 +52,7 @@ class UnsavedPlaceGuideCard extends StatelessWidget {
                       placeBelow ? Alignment.topCenter : Alignment.bottomCenter,
                   child: ClipRRect(
                       key: const ValueKey('unsaved-guide-card'),
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(20),
                       child: Material(
                           color: Colors.white,
                           child: SizedBox(
@@ -104,9 +105,9 @@ class UnsavedPlaceGuideCard extends StatelessWidget {
                                             const SizedBox(height: 8),
                                             const Text('발견한 장소를\n내 지도에 담아보세요',
                                                 style: TextStyle(
-                                                    fontSize: 23,
+                                                    fontSize: 20,
                                                     height: 1.25,
-                                                    fontWeight: FontWeight.w800,
+                                                    fontWeight: FontWeight.w600,
                                                     letterSpacing: -.7,
                                                     color: _ink)),
                                             const SizedBox(height: 10),
@@ -182,7 +183,7 @@ class UnsavedPlaceGuideCard extends StatelessWidget {
                                             const SizedBox(height: 10),
                                             const Divider(
                                                 height: 1,
-                                                color: Color(0xffeeeef0)),
+                                                color: _tnHi),
                                             Center(
                                                 child: TextButton(
                                                     style: TextButton.styleFrom(
@@ -204,8 +205,8 @@ class _PlaceExample extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
       decoration: BoxDecoration(
-          border: Border.all(color: const Color(0xffe1e1e6)),
-          borderRadius: BorderRadius.circular(14)),
+          border: Border.all(color: TN.outlineVariant),
+          borderRadius: BorderRadius.circular(12)),
       clipBehavior: Clip.antiAlias,
       child: Column(children: [
         const SizedBox(
@@ -231,14 +232,14 @@ class _PlaceExample extends StatelessWidget {
                         style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xff222222))),
+                            color: TN.primary)),
                     SizedBox(height: 4),
                     Text('아직 저장하지 않은 장소',
                         style:
-                            TextStyle(fontSize: 11, color: Color(0xff808089)))
+                            TextStyle(fontSize: 11, color: TN.onSurfaceVariant))
                   ])),
               const Icon(Icons.bookmark_border,
-                  color: Color(0xff222222), size: 24),
+                  color: TN.primary, size: 24),
             ])),
       ]));
 }
@@ -266,3 +267,6 @@ class _PreviewCrop extends StatelessWidget {
                         fit: BoxFit.fill))
               ])))));
 }
+
+
+const _tnHi = Color(0xFFE8E8E9);

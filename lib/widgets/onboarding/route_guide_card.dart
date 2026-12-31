@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../design/tripnest_tokens.dart';
 
 /// 사용자가 저장한 장소와 별개로 제공하는 로컬 여행 일정 예시입니다.
 class RouteGuideCard extends StatelessWidget {
@@ -10,8 +11,8 @@ class RouteGuideCard extends StatelessWidget {
       required this.canTry});
   final Rect target;
   final bool last, canTry;
-  static const _ink = Color(0xff222222);
-  static const _muted = Color(0xff808089);
+  static const _ink = TN.primary;
+  static const _muted = TN.onSurfaceVariant;
 
   @override
   Widget build(BuildContext context) =>
@@ -39,7 +40,7 @@ class RouteGuideCard extends StatelessWidget {
                           horizontal: 12, vertical: 12),
                       decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(24),
+                          borderRadius: BorderRadius.circular(20),
                           boxShadow: const [
                             BoxShadow(
                                 color: Color(0x18000000),
@@ -62,7 +63,7 @@ class RouteGuideCard extends StatelessWidget {
                   alignment:
                       placeAbove ? Alignment.bottomCenter : Alignment.topCenter,
                   child: ClipRRect(
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(20),
                       child: Material(
                           color: Colors.white,
                           child: SingleChildScrollView(
@@ -101,9 +102,9 @@ class RouteGuideCard extends StatelessWidget {
                                         const SizedBox(height: 8),
                                         const Text('가고 싶은 순서대로\n여행을 준비해요',
                                             style: TextStyle(
-                                                fontSize: 25,
+                                                fontSize: 20,
                                                 height: 1.25,
-                                                fontWeight: FontWeight.w800,
+                                                fontWeight: FontWeight.w600,
                                                 letterSpacing: -.7,
                                                 color: _ink)),
                                         const SizedBox(height: 10),
@@ -174,7 +175,7 @@ class RouteGuideCard extends StatelessWidget {
                                         const SizedBox(height: 10),
                                         const Divider(
                                             height: 1,
-                                            color: Color(0xffeeeef0)),
+                                            color: _tnHi),
                                         Center(
                                             child: TextButton(
                                                 style: TextButton.styleFrom(
@@ -194,20 +195,20 @@ class _RouteExample extends StatelessWidget {
   Widget build(BuildContext context) => Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-          color: const Color(0xfff5f5f5),
-          borderRadius: BorderRadius.circular(14)),
+          color: TN.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(12)),
       child: Column(children: [
         for (var i = 0; i < 3; i++)
           Container(
               margin: EdgeInsets.only(bottom: i < 2 ? 3 : 0),
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
               decoration: BoxDecoration(
-                  color: i == 1 ? Colors.white : const Color(0xfffafafa),
+                  color: i == 1 ? Colors.white : TN.surfaceContainerLow,
                   borderRadius: BorderRadius.circular(11),
                   border: Border.all(
                       color: i == 1
-                          ? const Color(0xff222222)
-                          : const Color(0xffe8e8eb)),
+                          ? TN.primary
+                          : _tnHi),
                   boxShadow: i == 1
                       ? const [
                           BoxShadow(
@@ -224,24 +225,24 @@ class _RouteExample extends StatelessWidget {
                     decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: i == 0
-                            ? const Color(0xff222222)
+                            ? TN.primary
                             : const Color(0xffe5e5e8)),
                     child: Text('${i + 1}',
                         style: TextStyle(
                             fontSize: 12,
                             color: i == 0
                                 ? Colors.white
-                                : const Color(0xff222222)))),
+                                : TN.primary))),
                 const SizedBox(width: 8),
                 _ExamplePhoto(index: i),
                 const SizedBox(width: 8),
                 Expanded(
                     child: Text(['골목 속 작은 카페', '바다가 보이는 산책길', '노을이 예쁜 공원'][i],
                         style: const TextStyle(
-                            fontSize: 12, color: Color(0xff222222)))),
+                            fontSize: 12, color: TN.primary))),
                 if (i == 1)
                   const Icon(Icons.unfold_more,
-                      size: 20, color: Color(0xff222222)),
+                      size: 20, color: TN.primary),
                 const Icon(Icons.drag_handle,
                     size: 19, color: Color(0xffb3b3b8)),
               ])),
@@ -288,3 +289,6 @@ class _BubbleTip extends CustomPainter {
   @override
   bool shouldRepaint(_BubbleTip oldDelegate) => false;
 }
+
+
+const _tnHi = Color(0xFFE8E8E9);

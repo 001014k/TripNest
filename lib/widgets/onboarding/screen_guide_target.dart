@@ -9,6 +9,7 @@ import 'unsaved_place_guide_card.dart';
 import 'story_save_guide_card.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../design/tripnest_tokens.dart';
 import '../../models/onboarding/feature_guide.dart';
 import '../../navigation/app_tab_shell.dart';
 import '../../services/onboarding/onboarding_service.dart';
@@ -338,10 +339,16 @@ class _Coach extends StatelessWidget {
                         : Alignment.bottomCenter,
                     child: SingleChildScrollView(
                         child: Container(
-                            padding: const EdgeInsets.all(22),
+                            padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
                             decoration: BoxDecoration(
                                 color: Colors.white,
-                                borderRadius: BorderRadius.circular(20)),
+                                borderRadius: BorderRadius.circular(20),
+                                boxShadow: const [
+                                  BoxShadow(
+                                      color: Color(0x291A1C1D),
+                                      blurRadius: 24,
+                                      offset: Offset(0, 8))
+                                ]),
                             child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -351,77 +358,81 @@ class _Coach extends StatelessWidget {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Expanded(
-                                            child: Text(title,
-                                                style: const TextStyle(
-                                                    fontSize: 20,
-                                                    fontWeight:
-                                                        FontWeight.w700))),
-                                        const SizedBox(width: 8),
+                                            child: Padding(
+                                          padding:
+                                              const EdgeInsets.only(top: 10),
+                                          child: Text(title,
+                                              style: TN.headlineMd),
+                                        )),
                                         IconButton(
                                             tooltip: '안내 닫기',
                                             onPressed: () =>
                                                 Navigator.pop(context),
-                                            icon: const Icon(Icons.close,
-                                                size: 22)),
+                                            icon: const Icon(
+                                                Icons.close_rounded,
+                                                size: 20)),
                                       ]),
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 12),
+                                    child: Text(description, style: TN.bodyMd),
+                                  ),
                                   const SizedBox(height: 12),
-                                  Text(description,
-                                      style: const TextStyle(
-                                          fontSize: 15,
-                                          height: 1.6,
-                                          color: Color(0xff77777d))),
-                                  const SizedBox(height: 16),
-                                  Text(progress,
-                                      style: const TextStyle(
-                                          color: Color(0xff77777d))),
-                                  const SizedBox(height: 12),
-                                  IntrinsicHeight(
-                                      child: Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: [
-                                        Expanded(
-                                            child: OutlinedButton(
-                                                style: OutlinedButton.styleFrom(
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 4),
+                                    child: Wrap(
+                                        alignment: WrapAlignment.spaceBetween,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        children: [
+                                          TextButton(
+                                              style: TextButton.styleFrom(
+                                                  foregroundColor:
+                                                      TN.onSurfaceVariant,
+                                                  minimumSize:
+                                                      const Size(0, 44)),
+                                              onPressed: () => Navigator.pop(
+                                                  context, 'example'),
+                                              child: const Text('예시로 보기')),
+                                          if (canTry)
+                                            FilledButton(
+                                                style: FilledButton.styleFrom(
+                                                    backgroundColor: TN.primary,
+                                                    foregroundColor:
+                                                        Colors.white,
                                                     minimumSize:
-                                                        const Size(0, 48),
+                                                        const Size(0, 40),
                                                     padding: const EdgeInsets
                                                         .symmetric(
-                                                        horizontal: 8,
-                                                        vertical: 12)),
-                                                onPressed: () => Navigator.pop(
-                                                    context, 'example'),
-                                                child: const Text('예시로 보기',
-                                                    textAlign:
-                                                        TextAlign.center))),
-                                        if (canTry) ...[
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                              child: OutlinedButton(
-                                                  style: OutlinedButton.styleFrom(
-                                                      minimumSize:
-                                                          const Size(0, 48),
-                                                      padding: const EdgeInsets
-                                                          .symmetric(
-                                                          horizontal: 8,
-                                                          vertical: 12)),
-                                                  onPressed: () =>
-                                                      Navigator.pop(
-                                                          context, 'try'),
-                                                  child: const Text('직접 해보기',
-                                                      textAlign:
-                                                          TextAlign.center))),
-                                        ],
-                                      ])),
-                                  const SizedBox(height: 10),
-                                  SizedBox(
-                                      width: double.infinity,
-                                      child: FilledButton(
-                                          style: FilledButton.styleFrom(
-                                              minimumSize: const Size(0, 50)),
-                                          onPressed: () =>
-                                              Navigator.pop(context, 'next'),
-                                          child: Text(last ? '완료' : '다음'))),
+                                                        horizontal: 16),
+                                                    shape:
+                                                        const StadiumBorder()),
+                                                onPressed: () =>
+                                                    Navigator.pop(
+                                                        context, 'try'),
+                                                child: const Text('직접 해보기')),
+                                        ]),
+                                  ),
+                                  const Divider(
+                                      height: 16, color: Color(0xFFE8E8E9)),
+                                  Row(children: [
+                                    Text(progress,
+                                        style: TN.monoMd(
+                                                color: TN.onSurfaceVariant)
+                                            .copyWith(fontSize: 12)),
+                                    const Spacer(),
+                                    TextButton(
+                                        style: TextButton.styleFrom(
+                                            foregroundColor: TN.primary,
+                                            minimumSize: const Size(0, 44),
+                                            textStyle: const TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w600)),
+                                        onPressed: () =>
+                                            Navigator.pop(context, 'next'),
+                                        child: Text(last ? '완료' : '다음')),
+                                  ]),
                                 ]))))),
         ]);
       }));
@@ -435,10 +446,10 @@ class _Shade extends CustomPainter {
     final path = Path()
       ..fillType = PathFillType.evenOdd
       ..addRect(Offset.zero & size)
-      ..addRRect(RRect.fromRectAndRadius(rect, const Radius.circular(14)));
+      ..addRRect(RRect.fromRectAndRadius(rect, const Radius.circular(12)));
     canvas.drawPath(path, Paint()..color = Colors.black.withValues(alpha: .55));
     canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(14)),
+        RRect.fromRectAndRadius(rect, const Radius.circular(12)),
         Paint()
           ..color = Colors.white
           ..style = PaintingStyle.stroke

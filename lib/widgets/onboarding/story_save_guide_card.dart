@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../design/tripnest_tokens.dart';
 
 /// 북마크 안내이며, 버튼 동작은 기존 마커 생성 흐름을 유지합니다.
 class StorySaveGuideCard extends StatelessWidget {
@@ -10,8 +11,8 @@ class StorySaveGuideCard extends StatelessWidget {
       required this.canTry});
   final Rect target;
   final bool last, canTry;
-  static const _ink = Color(0xff222222);
-  static const _muted = Color(0xff808089);
+  static const _ink = TN.primary;
+  static const _muted = TN.onSurfaceVariant;
 
   @override
   Widget build(BuildContext context) =>
@@ -38,7 +39,7 @@ class StorySaveGuideCard extends StatelessWidget {
                       placeBelow ? Alignment.topCenter : Alignment.bottomCenter,
                   child: ClipRRect(
                       key: const ValueKey('story-save-guide-card'),
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(20),
                       child: Material(
                           color: Colors.white,
                           child: SizedBox(
@@ -76,7 +77,7 @@ class StorySaveGuideCard extends StatelessWidget {
                                                       child: Text(
                                                           '이야기 속 장소를\n내 지도에 저장해요',
                                                           style: TextStyle(
-                                                              fontSize: 19,
+                                                              fontSize: 17,
                                                               height: 1.25,
                                                               fontWeight:
                                                                   FontWeight
@@ -117,7 +118,7 @@ class StorySaveGuideCard extends StatelessWidget {
                                             ]),
                                             const Divider(
                                                 height: 18,
-                                                color: Color(0xffeeeef0)),
+                                                color: _tnHi),
                                             const _SaveSteps(),
                                             const SizedBox(height: 6),
                                             Row(children: [
@@ -174,7 +175,7 @@ class StorySaveGuideCard extends StatelessWidget {
                                             const SizedBox(height: 6),
                                             const Divider(
                                                 height: 1,
-                                                color: Color(0xffeeeef0)),
+                                                color: _tnHi),
                                             Center(
                                                 child: TextButton(
                                                     style: TextButton.styleFrom(
@@ -197,11 +198,11 @@ class _PlaceExample extends StatelessWidget {
   Widget build(BuildContext context) => Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-          color: const Color(0xfff5f5f6),
-          borderRadius: BorderRadius.circular(14)),
+          color: TN.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(12)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('예시',
-            style: TextStyle(fontSize: 10, color: Color(0xff808089))),
+            style: TextStyle(fontSize: 10, color: TN.onSurfaceVariant)),
         const SizedBox(height: 5),
         Row(children: [
           ClipRRect(
@@ -231,13 +232,13 @@ class _PlaceExample extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                 Text('장소 이름',
-                    style: TextStyle(fontSize: 10, color: Color(0xff808089))),
+                    style: TextStyle(fontSize: 10, color: TN.onSurfaceVariant)),
                 Text('골목 속 작은 카페',
                     style:
                         TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                 SizedBox(height: 6),
                 Text('키워드',
-                    style: TextStyle(fontSize: 10, color: Color(0xff808089))),
+                    style: TextStyle(fontSize: 10, color: TN.onSurfaceVariant)),
                 SizedBox(height: 3),
                 Wrap(spacing: 6, children: [
                   _Keyword(Icons.local_cafe_outlined, '카페'),
@@ -256,7 +257,7 @@ class _Keyword extends StatelessWidget {
   Widget build(BuildContext context) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
       decoration: BoxDecoration(
-          color: const Color(0xffebebee),
+          color: _tnHi,
           borderRadius: BorderRadius.circular(12)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(icon, size: 14),
@@ -279,11 +280,14 @@ class _SaveSteps extends StatelessWidget {
                 backgroundColor: const Color(0xffe5e5e8),
                 child: Text('${i + 1}',
                     style: const TextStyle(
-                        fontSize: 11, color: Color(0xff222222)))),
+                        fontSize: 11, color: TN.primary))),
             const SizedBox(height: 4),
             Text(['북마크', '이름·키워드 확인', '저장'][i],
-                style: const TextStyle(fontSize: 10, color: Color(0xff808089))),
+                style: const TextStyle(fontSize: 10, color: TN.onSurfaceVariant)),
           ])),
         ],
       ]);
 }
+
+
+const _tnHi = Color(0xFFE8E8E9);

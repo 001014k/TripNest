@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../design/tripnest_tokens.dart';
 
 /// 멤버 역할을 예시로 보여주며, 버튼을 누르면 실제 리스트 관리 메뉴를 엽니다.
 class CollaborationGuideCard extends StatelessWidget {
@@ -10,8 +11,8 @@ class CollaborationGuideCard extends StatelessWidget {
       required this.canTry});
   final Rect target;
   final bool last, canTry;
-  static const _ink = Color(0xff222222);
-  static const _muted = Color(0xff808089);
+  static const _ink = TN.primary;
+  static const _muted = TN.onSurfaceVariant;
 
   @override
   Widget build(BuildContext context) =>
@@ -43,7 +44,7 @@ class CollaborationGuideCard extends StatelessWidget {
                           horizontal: 12, vertical: 12),
                       decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(24),
+                          borderRadius: BorderRadius.circular(20),
                           boxShadow: const [
                             BoxShadow(
                                 color: Color(0x18000000),
@@ -65,7 +66,7 @@ class CollaborationGuideCard extends StatelessWidget {
               child: Align(
                   alignment: Alignment.bottomCenter,
                   child: ClipRRect(
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(20),
                       child: Material(
                           color: Colors.white,
                           child: SizedBox(
@@ -105,9 +106,9 @@ class CollaborationGuideCard extends StatelessWidget {
                                         const SizedBox(height: 8),
                                         const Text('친구를 초대하고\n역할을 나눠보세요',
                                             style: TextStyle(
-                                                fontSize: 23,
+                                                fontSize: 20,
                                                 height: 1.25,
-                                                fontWeight: FontWeight.w800,
+                                                fontWeight: FontWeight.w600,
                                                 letterSpacing: -.7,
                                                 color: _ink)),
                                         const SizedBox(height: 10),
@@ -178,7 +179,7 @@ class CollaborationGuideCard extends StatelessWidget {
                                         const SizedBox(height: 10),
                                         const Divider(
                                             height: 1,
-                                            color: Color(0xffeeeef0)),
+                                            color: _tnHi),
                                         Center(
                                             child: TextButton(
                                                 style: TextButton.styleFrom(
@@ -198,11 +199,11 @@ class _MemberExample extends StatelessWidget {
   Widget build(BuildContext context) => Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-          color: const Color(0xfff5f4f3),
+          color: TN.surfaceContainerLow,
           borderRadius: BorderRadius.circular(16)),
       child: Column(children: [
         for (var i = 0; i < 2; i++) ...[
-          if (i == 1) const Divider(height: 22, color: Color(0xffdddddf)),
+          if (i == 1) const Divider(height: 22, color: TN.outlineVariant),
           Row(children: [
             ExcludeSemantics(
                 child: ClipOval(
@@ -234,29 +235,29 @@ class _MemberExample extends StatelessWidget {
                       style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xff222222))),
+                          color: TN.primary)),
                   const SizedBox(height: 3),
                   Text(i == 0 ? '장소 추가·삭제 가능' : '리스트 읽기 전용',
                       style: const TextStyle(
-                          fontSize: 11, color: Color(0xff808089))),
+                          fontSize: 11, color: TN.onSurfaceVariant)),
                 ])),
             Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 decoration: BoxDecoration(
-                    color: i == 0 ? const Color(0xff222222) : Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: const Color(0xff77777d))),
+                    color: i == 0 ? TN.primary : Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: TN.onSurfaceVariant)),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Text(i == 0 ? '편집자' : '게스트',
                       style: TextStyle(
                           fontSize: 12,
                           color:
-                              i == 0 ? Colors.white : const Color(0xff222222))),
+                              i == 0 ? Colors.white : TN.primary)),
                   const SizedBox(width: 4),
                   Icon(Icons.keyboard_arrow_down,
                       size: 16,
-                      color: i == 0 ? Colors.white : const Color(0xff222222))
+                      color: i == 0 ? Colors.white : TN.primary)
                 ])),
           ]),
         ],
@@ -275,3 +276,6 @@ class _BubbleTip extends CustomPainter {
   @override
   bool shouldRepaint(_BubbleTip oldDelegate) => false;
 }
+
+
+const _tnHi = Color(0xFFE8E8E9);

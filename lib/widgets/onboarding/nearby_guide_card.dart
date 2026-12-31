@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../design/tripnest_tokens.dart';
 
 /// 주변 장소 미리보기는 예시이며, 권한은 실제 기능을 사용할 때만 요청합니다.
 class NearbyGuideCard extends StatelessWidget {
@@ -10,8 +11,8 @@ class NearbyGuideCard extends StatelessWidget {
       required this.canTry});
   final Rect target;
   final bool last, canTry;
-  static const _ink = Color(0xff222222);
-  static const _muted = Color(0xff808089);
+  static const _ink = TN.primary;
+  static const _muted = TN.onSurfaceVariant;
 
   @override
   Widget build(BuildContext context) =>
@@ -43,7 +44,7 @@ class NearbyGuideCard extends StatelessWidget {
                           horizontal: 12, vertical: 12),
                       decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(24),
+                          borderRadius: BorderRadius.circular(20),
                           boxShadow: const [
                             BoxShadow(
                                 color: Color(0x18000000),
@@ -65,7 +66,7 @@ class NearbyGuideCard extends StatelessWidget {
               child: Align(
                   alignment: Alignment.bottomCenter,
                   child: ClipRRect(
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(20),
                       child: Material(
                           color: Colors.white,
                           child: SizedBox(
@@ -105,9 +106,9 @@ class NearbyGuideCard extends StatelessWidget {
                                         const SizedBox(height: 8),
                                         const Text('내 주변의 이야기를\n발견해 보세요',
                                             style: TextStyle(
-                                                fontSize: 23,
+                                                fontSize: 20,
                                                 height: 1.25,
-                                                fontWeight: FontWeight.w800,
+                                                fontWeight: FontWeight.w600,
                                                 letterSpacing: -.7,
                                                 color: _ink)),
                                         const SizedBox(height: 10),
@@ -123,9 +124,9 @@ class NearbyGuideCard extends StatelessWidget {
                                         Container(
                                             padding: const EdgeInsets.all(10),
                                             decoration: BoxDecoration(
-                                                color: const Color(0xfff5f4f4),
+                                                color: TN.surfaceContainerLow,
                                                 borderRadius:
-                                                    BorderRadius.circular(14)),
+                                                    BorderRadius.circular(12)),
                                             child: const Row(children: [
                                               Icon(Icons.location_on_outlined,
                                                   size: 20, color: _muted),
@@ -191,7 +192,7 @@ class NearbyGuideCard extends StatelessWidget {
                                         const SizedBox(height: 10),
                                         const Divider(
                                             height: 1,
-                                            color: Color(0xffeeeef0)),
+                                            color: _tnHi),
                                         Center(
                                             child: TextButton(
                                                 style: TextButton.styleFrom(
@@ -211,8 +212,8 @@ class _NearbyExample extends StatelessWidget {
   Widget build(BuildContext context) => Container(
       padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
-          color: const Color(0xfff5f4f4),
-          borderRadius: BorderRadius.circular(14)),
+          color: TN.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(12)),
       child: Row(children: [
         ExcludeSemantics(
             child: ClipRRect(
@@ -244,18 +245,18 @@ class _NearbyExample extends StatelessWidget {
               style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xff222222))),
+                  color: TN.primary)),
           SizedBox(height: 6),
           Text('산책하다 발견한 조용한 공간',
               style: TextStyle(
-                  fontSize: 11, height: 1.4, color: Color(0xff808089))),
+                  fontSize: 11, height: 1.4, color: TN.onSurfaceVariant)),
           SizedBox(height: 6),
           Row(children: [
             Icon(Icons.location_on_outlined,
-                size: 15, color: Color(0xff808089)),
+                size: 15, color: TN.onSurfaceVariant),
             SizedBox(width: 4),
             Text('내 주변 이야기 · 예시',
-                style: TextStyle(fontSize: 10, color: Color(0xff808089)))
+                style: TextStyle(fontSize: 10, color: TN.onSurfaceVariant))
           ])
         ])),
       ]));
@@ -273,3 +274,6 @@ class _BubbleTip extends CustomPainter {
   @override
   bool shouldRepaint(_BubbleTip oldDelegate) => false;
 }
+
+
+const _tnHi = Color(0xFFE8E8E9);
