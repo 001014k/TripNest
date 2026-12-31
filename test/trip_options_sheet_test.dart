@@ -48,7 +48,7 @@ void main() {
       mode: TripOptionsMode.nearby,
       locate: () async => null,
     ))));
-    await tester.tap(find.text('현재 위치 사용'));
+    await tester.tap(find.text('현재 위치'));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
     expect(find.textContaining('위치를 확인하지 못했어요'), findsOneWidget);

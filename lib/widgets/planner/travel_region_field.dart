@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../design/app_design.dart';
+import '../../design/tripnest_tokens.dart';
 
 /// 자주 찾는 지역을 기기에서 추천합니다. 목록에 없는 지역도 직접 입력할 수 있습니다.
 class TravelRegionField extends StatelessWidget {
@@ -7,8 +7,13 @@ class TravelRegionField extends StatelessWidget {
       {super.key,
       required this.controller,
       required this.onChanged,
-      this.onSubmitted});
+      this.onSubmitted,
+      this.showPopular = false});
   final TextEditingController controller;
+
+  /// 입력과 맞는 지역이 없을 때 인기 지역을 대신 보여줄지 정합니다(테마 여행 시트).
+  final bool showPopular;
+  static const popular = ['서울 성수동', '부산 해운대', '제주 애월'];
   final ValueChanged<String> onChanged;
   final ValueChanged<String>? onSubmitted;
 
@@ -90,37 +95,87 @@ class TravelRegionField extends StatelessWidget {
       ValueListenableBuilder<TextEditingValue>(
         valueListenable: controller,
         builder: (context, value, _) {
-          final matches = suggestions(value.text);
+          final typed = suggestions(value.text);
+          final matches = typed.isNotEmpty || !showPopular
+              ? typed
+              : popular.where((r) => r != value.text.trim()).toList();
+          OutlineInputBorder border(Color color, double width) =>
+              OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(TN.radiusMd),
+                  borderSide: BorderSide(color: color, width: width));
           return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const Text('여행 지역',
+                    style: TextStyle(
+                        fontSize: 13,
+                        height: 18 / 13,
+                        fontWeight: FontWeight.w600,
+                        color: TN.onSurface)),
+                const SizedBox(height: 8),
                 TextField(
                     controller: controller,
                     onChanged: onChanged,
                     onSubmitted: onSubmitted,
                     textInputAction: TextInputAction.done,
-                    decoration: const InputDecoration(
-                        labelText: '여행 지역',
+                    style: const TextStyle(fontSize: 15, color: TN.onSurface),
+                    decoration: InputDecoration(
                         hintText: '예: 종각, 강릉, 서울 성수동',
-                        helperText: '추천 지역을 선택하거나 원하는 지역을 직접 입력하세요.',
-                        helperMaxLines: 2,
-                        prefixIcon: Icon(Icons.location_on_outlined))),
+                        hintStyle: const TextStyle(color: Color(0xFF6B7276)),
+                        filled: true,
+                        fillColor: Colors.white,
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 15),
+                        prefixIcon: const Icon(Icons.location_on_outlined,
+                            size: 20, color: TN.primary),
+                        enabledBorder: border(TN.outlineVariant, 1),
+                        focusedBorder: border(TN.primary, 1.5),
+                        border: border(TN.outlineVariant, 1))),
                 if (matches.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  const Text('추천 지역', style: AppDesign.caption),
-                  Wrap(spacing: 6, children: [
-                    for (final region in matches)
-                      ActionChip(
-                          label: Text(region),
-                          onPressed: () {
-                            controller.value = TextEditingValue(
-                                text: region,
-                                selection: TextSelection.collapsed(
-                                    offset: region.length));
-                            onChanged(region);
-                            FocusScope.of(context).unfocus();
-                          }),
-                  ]),
+                  // 시안처럼 "추천 지역" 이름표 옆에 테두리 칩을 이어 붙여요.
+                  Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.only(right: 2),
+                          child: Text('추천 지역', style: TN.labelMd),
+                        ),
+                        for (final region in matches)
+                          Material(
+                            color: Colors.white,
+                            shape: const StadiumBorder(
+                                side: BorderSide(color: TN.outlineVariant)),
+                            child: InkWell(
+                              customBorder: const StadiumBorder(),
+                              onTap: () {
+                                controller.value = TextEditingValue(
+                                    text: region,
+                                    selection: TextSelection.collapsed(
+                                        offset: region.length));
+                                onChanged(region);
+                                FocusScope.of(context).unfocus();
+                              },
+                              child: Container(
+                                constraints:
+                                    const BoxConstraints(minHeight: 30),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 10),
+                                child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(region,
+                                          style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w500,
+                                              color: TN.onSurfaceVariant)),
+                                    ]),
+                              ),
+                            ),
+                          ),
+                      ]),
                 ],
               ]);
         },
