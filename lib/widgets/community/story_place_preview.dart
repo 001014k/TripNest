@@ -2,7 +2,8 @@ import '../onboarding/screen_guide_target.dart';
 import '../../services/community/story_saved_places.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import '../../design/map_style.dart';
+import '../../design/tripnest_tokens.dart';
+import '../common/tn_parts.dart';
 import '../../models/community/community_post_model.dart';
 import '../../services/places/geocoding_service.dart';
 import '../../services/map/marker_icon_service.dart';
@@ -92,113 +93,67 @@ class _StoryPlacePreviewState extends State<StoryPlacePreview> {
       child: Semantics(
           button: true,
           label: '${widget.post.placeTitle ?? widget.post.title} 지도에서 보기',
-          child: Material(
-              color: const Color(0xfff5f5f7),
-              borderRadius: BorderRadius.circular(16),
-              clipBehavior: Clip.antiAlias,
+          excludeSemantics: true,
+          child: Container(
+            decoration: TN.card(),
+            clipBehavior: Clip.antiAlias,
+            child: Material(
+              type: MaterialType.transparency,
               child: InkWell(
-                  onTap: _loading ? null : _openMap,
-                  child: SizedBox(
-                      height: 96,
-                      child: Row(children: [
-                        const SizedBox(width: 12),
-                        const CircleAvatar(
-                            radius: 15,
-                            backgroundColor: Colors.white,
-                            child: Icon(Icons.location_on,
-                                size: 21, color: Colors.black)),
-                        const SizedBox(width: 9),
-                        Expanded(
-                            child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                              Text(widget.post.placeTitle ?? widget.post.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13)),
-                              const SizedBox(height: 6),
-                              Text(widget.post.placeAddress ?? '지도에서 장소 확인하기',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      fontSize: 11,
-                                      height: 1.5,
-                                      color: Color(0xff85858f)))
-                            ])),
-                        const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 5),
-                            child: Icon(Icons.chevron_right,
-                                size: 19, color: Color(0xff85858f))),
-                        SizedBox(
-                            width: MediaQuery.sizeOf(context).width * .24,
-                            height: 96,
-                            child: _loading
-                                ? const Center(
-                                    child: SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                            strokeWidth: 2)))
-                                : _point == null
-                                    ? const ColoredBox(
-                                        color: Color(0xffe9eeeb),
-                                        child: Center(
-                                            child: Column(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                              Icon(Icons.map_outlined,
-                                                  color: Color(0xff7d8880)),
-                                              SizedBox(height: 4),
-                                              Text('지도에서 확인',
-                                                  style: TextStyle(
-                                                      fontSize: 10,
-                                                      color: Color(0xff7d8880)))
-                                            ])))
-                                    : Stack(
-                                        alignment: Alignment.center,
-                                        children: [
-                                            Positioned.fill(
-                                                child: IgnorePointer(
-                                                    child: GoogleMap(
-                                                        key: ValueKey(_point),
-                                                        style: tripNestMapStyle,
-                                                        initialCameraPosition:
-                                                            CameraPosition(
-                                                                target: _point!,
-                                                                zoom: 14),
-                                                        zoomControlsEnabled:
-                                                            false,
-                                                        mapToolbarEnabled:
-                                                            false,
-                                                        myLocationButtonEnabled:
-                                                            false,
-                                                        compassEnabled: false,
-                                                        scrollGesturesEnabled:
-                                                            false,
-                                                        zoomGesturesEnabled:
-                                                            false,
-                                                        rotateGesturesEnabled:
-                                                            false,
-                                                        tiltGesturesEnabled:
-                                                            false))),
-                                            const IgnorePointer(
-                                                child: Icon(Icons.location_on,
-                                                    size: 35,
-                                                    color: Colors.white,
-                                                    shadows: [
-                                                  Shadow(
-                                                      color: Colors.black26,
-                                                      blurRadius: 5)
-                                                ])),
-                                            const IgnorePointer(
-                                                child: Icon(Icons.location_on,
-                                                    size: 29,
-                                                    color: Color(0xff202020)))
-                                          ])),
-                      ]))))));
+                onTap: _loading ? null : _openMap,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  child: Row(children: [
+                    TNThumb(
+                        icon: _categoryIcon(widget.post.placeCategory),
+                        tone: TNTone.warm,
+                        size: 44),
+                    const SizedBox(width: 12),
+                    Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                          Text(widget.post.placeTitle ?? widget.post.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TN.titleMd),
+                          const SizedBox(height: 2),
+                          Text(
+                              widget.post.placeAddress ??
+                                  widget.post.destination ??
+                                  '지도에서 장소 확인하기',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TN.bodySm),
+                        ])),
+                    const SizedBox(width: 8),
+                    _loading
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: TN.primary))
+                        : const Text('지도에서 확인',
+                            style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: TN.primary)),
+                  ]),
+                ),
+              ),
+            ),
+          )));
+}
+
+IconData _categoryIcon(String? category) {
+  final c = category ?? '';
+  if (c.contains('카페')) return Icons.local_cafe_outlined;
+  if (c.contains('맛집') || c.contains('음식') || c.contains('식당')) {
+    return Icons.restaurant_outlined;
+  }
+  if (c.contains('숙소') || c.contains('호텔')) return Icons.hotel_outlined;
+  if (c.contains('공원') || c.contains('자연')) return Icons.park_outlined;
+  return Icons.location_on_outlined;
 }
 
 class StoryActionButton extends StatelessWidget {

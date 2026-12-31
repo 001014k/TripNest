@@ -1,7 +1,7 @@
+import '../common/app_overlays.dart';
 import 'package:fluttertrip/widgets/places/photo_credit.dart';
 import '../../models/places/place_photo.dart';
 import 'package:flutter/material.dart';
-import '../../design/app_springs.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../models/community/community_post_model.dart';
 import '../../models/markers/place_keywords.dart';
@@ -53,14 +53,9 @@ class _CommunityMarkerPickerState extends State<CommunityMarkerPicker> {
           .map((m) => _group(m.category))
           .where((c) => c.isNotEmpty),
     };
-    final selected = await showModalBottomSheet<Set<String>>(
+    final selected = await showAppSheet<Set<String>>(
       context: context,
-      sheetAnimationStyle: AppSpring.sheetStyle(context),
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      showDragHandle: true,
       builder: (_) => MapKeywordSheet(
         keywords: {
           for (final keyword in keywords) keyword: placeKeywordIcon(keyword)

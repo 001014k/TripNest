@@ -7,7 +7,8 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
-import '../../design/app_design.dart';
+import '../../design/tripnest_tokens.dart';
+import '../../widgets/common/tn_parts.dart';
 import '../../models/community/community_post_model.dart';
 import '../../viewmodels/community/community_post_detail_viewmodel.dart';
 import '../../widgets/community/community_post_gallery.dart';
@@ -54,15 +55,6 @@ class _CommunityPostDetailBodyState extends State<_CommunityPostDetailBody> {
 
   void _savedPlacesChanged() {
     if (mounted) setState(() {});
-  }
-
-  void _openComment() {
-    final target = _composerKey.currentContext;
-    if (target != null) {
-      Scrollable.ensureVisible(target,
-          duration: const Duration(milliseconds: 250), alignment: .3);
-    }
-    _commentFocus.requestFocus();
   }
 
   Future<void> _save(CommunityPostDetailViewModel vm) async {
@@ -116,334 +108,388 @@ class _CommunityPostDetailBodyState extends State<_CommunityPostDetailBody> {
     );
   }
 
+  bool _placeSaved(CommunityPostDetailViewModel vm) =>
+      _markerSaved || StorySavedPlaces.contains(widget.post) || vm.isPlaceSaved;
+
+  Future<void> _toggleLike(CommunityPostDetailViewModel viewModel) async {
+    // 누른 순간 바로 손끝으로 알려 줍니다.
+    HapticFeedback.lightImpact();
+    await viewModel.toggleLike();
+    if (mounted && viewModel.errorMessage != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appSnackBar(viewModel.errorMessage!));
+    }
+  }
+
+  Future<void> _openPostMenu(CommunityPostDetailViewModel viewModel) async {
+    final box = context.findRenderObject() as RenderBox?;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox;
+    final top = MediaQuery.paddingOf(context).top + 48;
+    final width = box?.size.width ?? overlay.size.width;
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(width - 12, top, 12, 0),
+      color: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: tnMenuTheme.shape,
+      items: [
+        tnMenuItem('delete', Icons.delete_outline_rounded, '게시글 삭제',
+            destructive: true),
+      ],
+    );
+    if (choice == 'delete' && mounted) await _deletePost(viewModel);
+  }
+
   @override
   Widget build(BuildContext context) {
     final viewModel = context.watch<CommunityPostDetailViewModel>();
     final post = widget.post;
+    final saved = _placeSaved(viewModel);
+    final saving = _savingMarker || viewModel.isSavingPlace;
 
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: Column(children: [
-        Expanded(
-            child: RefreshIndicator(
-                onRefresh: viewModel.load,
-                child: ListView(
-                  padding: EdgeInsets.zero,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  children: [
-                    Stack(children: [
-                      SizedBox(
-                          height: post.isMarkerShare
-                              ? MediaQuery.sizeOf(context).width * .85 +
-                                  MediaQuery.paddingOf(context).top
-                              : 100,
-                          width: double.infinity,
-                          child: post.isMarkerShare
-                              ? CommunityPostGallery(
-                                  key: ValueKey(post.id), post: post)
-                              : const ColoredBox(color: AppDesign.secondaryBg)),
-                      SafeArea(
-                          bottom: false,
-                          child: Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: IconButton.filled(
-                                  tooltip: '뒤로 가기',
-                                  style: IconButton.styleFrom(
-                                      backgroundColor: Colors.black54),
-                                  onPressed: () => Navigator.pop(context),
-                                  icon: const Icon(Icons.arrow_back,
-                                      color: Colors.white)))),
-                      if (viewModel.canDelete(post.authorId))
-                        Positioned(
-                            top: MediaQuery.paddingOf(context).top + 12,
-                            right: 12,
-                            child: Container(
-                                decoration: const BoxDecoration(
-                                    color: Colors.black45,
-                                    shape: BoxShape.circle),
-                                child: PopupMenuButton<String>(
-                                    tooltip: '게시글 관리',
-                                    icon: const Icon(Icons.more_vert,
-                                        color: Colors.white),
-                                    onSelected: (value) {
-                                      if (value == 'delete') {
-                                        _deletePost(viewModel);
-                                      }
-                                    },
-                                    itemBuilder: (_) => [
-                                          if (viewModel
-                                              .canDelete(post.authorId))
-                                            PopupMenuItem(
-                                                value: 'delete',
-                                                enabled: !viewModel.isDeleting,
-                                                child: const Text('게시글 삭제'))
-                                        ]))),
-                      Positioned(
-                          bottom: 0,
-                          left: 0,
-                          right: 0,
-                          child: Container(
-                            height: 22,
-                            decoration: const BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.vertical(
-                                    top: Radius.circular(24))),
-                          )),
+      backgroundColor: TN.canvas,
+      bottomNavigationBar: _CommentComposer(
+          key: _composerKey,
+          controller: _commentController,
+          focusNode: _commentFocus,
+          isSubmitting: viewModel.isSubmittingComment,
+          onSubmit: () => _submitComment(viewModel)),
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          color: TN.primary,
+          onRefresh: viewModel.load,
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 24),
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              SizedBox(
+                height: 56,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(children: [
+                    IconButton(
+                        tooltip: '뒤로 가기',
+                        onPressed: () => Navigator.maybePop(context),
+                        icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                            size: 20)),
+                    const Spacer(),
+                    if (viewModel.canDelete(post.authorId))
+                      IconButton(
+                          tooltip: '게시글 관리',
+                          onPressed: viewModel.isDeleting
+                              ? null
+                              : () => _openPostMenu(viewModel),
+                          icon: const Icon(Icons.more_horiz_rounded)),
+                  ]),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                child: Row(children: [
+                  TNAvatar(name: post.authorNickname),
+                  const SizedBox(width: 12),
+                  Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                        Text(post.authorNickname,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TN.labelLg),
+                        Text(DateFormat('M월 d일').format(post.createdAt.toLocal()),
+                            style: TN.bodySm),
+                      ])),
+                  const SizedBox(width: 8),
+                  TNTag(post.isMarkerShare ? '장소 공유' : '여행 이야기',
+                      primary: true),
+                ]),
+              ),
+              if (post.isMarkerShare)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(TN.radiusLg),
+                    child: SizedBox(
+                        height: 300,
+                        width: double.infinity,
+                        child: CommunityPostGallery(
+                            key: ValueKey(post.id), post: post)),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (post.sourceCaption != null) ...[
+                        Text('출처 · ${post.sourceCaption}', style: TN.bodySm),
+                        const SizedBox(height: 4),
+                      ],
+                      Semantics(
+                          header: true,
+                          child: Text(post.displayTitle, style: TN.headlineMd)),
+                      if (!post.isMarkerShare &&
+                          (post.destination ?? '').isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Row(children: [
+                          const Icon(Icons.location_on_outlined,
+                              size: 16, color: TN.onSurfaceVariant),
+                          const SizedBox(width: 4),
+                          Expanded(
+                              child: Text(post.destination!,
+                                  style: TN.bodySm)),
+                        ]),
+                      ],
+                      if (post.content.trim().isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(post.content, style: TN.bodyLg),
+                      ],
+                      const SizedBox(height: 12),
+                      StoryTags(post: post, showIcons: true),
+                      if (post.isMarkerShare) ...[
+                        const SizedBox(height: 16),
+                        StoryPlacePreview(key: ValueKey(post.id), post: post),
+                      ],
                     ]),
-                    Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(children: [
-                                CircleAvatar(
-                                    radius: 18,
-                                    backgroundColor: AppDesign.secondaryBg,
-                                    child: Text(post.authorNickname.isEmpty
-                                        ? '여'
-                                        : post
-                                            .authorNickname.characters.first)),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                    child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                      Text(post.authorNickname,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.w700)),
-                                      Text(
-                                          '${DateFormat('M월 d일').format(post.createdAt.toLocal())} · ${post.isMarkerShare ? '장소 공유' : '여행 이야기'}',
-                                          style: AppDesign.caption),
-                                    ])),
-                              ]),
-                              const SizedBox(height: 22),
-                              if (post.sourceCaption != null)
-                                Text('출처 · ${post.sourceCaption}',
-                                    style: AppDesign.caption),
-                              Text(post.displayTitle,
-                                  style: const TextStyle(
-                                      fontSize: 27,
-                                      height: 1.25,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: -.6)),
-                              if ((post.placeAddress ?? post.destination ?? '')
-                                  .isNotEmpty) ...[
-                                const SizedBox(height: 9),
-                                Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Icon(Icons.location_on_outlined,
-                                          size: 17,
-                                          color: AppDesign.secondaryText),
-                                      const SizedBox(width: 5),
-                                      Expanded(
-                                          child: Text(
-                                              post.placeAddress ??
-                                                  post.destination!,
-                                              style: AppDesign.bodySmall))
-                                    ]),
-                              ],
-                              if (post.content.trim().isNotEmpty) ...[
-                                const SizedBox(height: 16),
-                                Text(post.content,
-                                    style: const TextStyle(
-                                        fontSize: 14,
-                                        height: 1.75,
-                                        color: Color(0xff55565d)))
-                              ],
-                              const SizedBox(height: 16),
-                              StoryTags(post: post, showIcons: true),
-                              const SizedBox(height: 18),
-                              Row(children: [
-                                Expanded(
-                                    flex: 3,
-                                    child: StoryActionButton(
-                                        icon: viewModel.isLiked
-                                            ? Icons.favorite
-                                            : Icons.favorite_border,
-                                        color: viewModel.isLiked
-                                            ? Colors.redAccent
-                                            : Colors.black,
-                                        label: '${viewModel.likeCount}',
-                                        onPressed: viewModel.isLiking ||
-                                                viewModel.isLoading
-                                            ? null
-                                            : () async {
-                                                // 누른 순간 바로 손끝으로 알려 줍니다.
-                                                HapticFeedback.lightImpact();
-                                                await viewModel.toggleLike();
-                                                if (context.mounted &&
-                                                    viewModel.errorMessage !=
-                                                        null) {
-                                                  ScaffoldMessenger.of(context)
-                                                      .showSnackBar(appSnackBar(
-                                                          viewModel
-                                                              .errorMessage!));
-                                                }
-                                              })),
-                                const SizedBox(width: 7),
-                                Expanded(
-                                    flex: 3,
-                                    child: StoryActionButton(
-                                        icon: Icons.chat_bubble_outline,
-                                        // 불러온 댓글 수가 아니라 전체 댓글 수를 보여 줘요.
-                                        label: '${viewModel.commentCount}',
-                                        onPressed: _openComment)),
-                                const SizedBox(width: 8),
-                                Container(
-                                    width: 1,
-                                    height: 20,
-                                    color: const Color(0xffe9e9ee)),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                    flex: 4,
-                                    child: StoryActionButton(
-                                        icon: (_markerSaved ||
-                                                StorySavedPlaces.contains(
-                                                    post) ||
-                                                viewModel.isPlaceSaved)
-                                            ? Icons.bookmark
-                                            : Icons.bookmark_border,
-                                        label: (_savingMarker ||
-                                                viewModel.isSavingPlace)
-                                            ? '저장 중'
-                                            : (_markerSaved ||
-                                                    StorySavedPlaces.contains(
-                                                        post) ||
-                                                    viewModel.isPlaceSaved)
-                                                ? '저장됨'
-                                                : '저장하기',
-                                        onPressed: _savingMarker ||
-                                                _markerSaved ||
-                                                StorySavedPlaces.contains(
-                                                    post) ||
-                                                viewModel.isSavingPlace ||
-                                                viewModel.isPlaceSaved ||
-                                                !post.isMarkerShare
-                                            ? null
-                                            : () => _save(viewModel))),
-                                const SizedBox(width: 7),
-                                Expanded(
-                                    flex: 4,
-                                    child: StoryActionButton(
-                                        icon: Icons.ios_share_outlined,
-                                        label: '공유하기',
-                                        onPressed: () =>
-                                            shareStory(context, post))),
-                              ]),
-                              if (post.isMarkerShare) ...[
-                                const SizedBox(height: 16),
-                                StoryPlacePreview(
-                                    key: ValueKey(post.id), post: post),
-                              ],
-                              const SizedBox(height: 24),
-                              Row(children: [
-                                Expanded(
-                                    child: Text('댓글 ${viewModel.commentCount}',
-                                        style: AppDesign.headingSmall)),
-                                PopupMenuButton<bool>(
-                                    tooltip: '댓글 정렬',
-                                    onSelected: (value) =>
-                                        viewModel.changeCommentOrder(value),
-                                    itemBuilder: (_) => const [
-                                          PopupMenuItem(
-                                              value: true, child: Text('최신순')),
-                                          PopupMenuItem(
-                                              value: false, child: Text('등록순'))
-                                        ],
-                                    child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 12),
-                                        child: Row(children: [
-                                          Text(
-                                              viewModel.newestFirst
-                                                  ? '최신순'
-                                                  : '등록순',
-                                              style: AppDesign.caption),
-                                          const Icon(Icons.keyboard_arrow_down,
-                                              size: 18,
-                                              color: AppDesign.secondaryText)
-                                        ])))
-                              ]),
-                              _CommentComposer(
-                                  key: _composerKey,
-                                  controller: _commentController,
-                                  focusNode: _commentFocus,
-                                  isSubmitting: viewModel.isSubmittingComment,
-                                  onSubmit: () => _submitComment(viewModel)),
-                              if (viewModel.isLoading)
-                                const Padding(
-                                    padding: EdgeInsets.all(24),
-                                    child: Center(
-                                        child: CircularProgressIndicator()))
-                              else if (viewModel.comments.isEmpty)
-                                const _EmptyComments()
-                              else
-                                ...viewModel.comments.map((comment) => Padding(
-                                    padding: const EdgeInsets.only(top: 12),
-                                    child: _CommentCard(comment: comment))),
-                              if (viewModel.errorMessage != null)
-                                TextButton(
-                                    onPressed: viewModel.load,
-                                    child: Text(viewModel.errorMessage!)),
-                              if (viewModel.hasMoreComments &&
-                                  !viewModel.isLoading)
-                                TextButton(
-                                  onPressed: viewModel.isLoadingMore
-                                      ? null
-                                      : viewModel.loadMoreComments,
-                                  child: Text(viewModel.isLoadingMore
-                                      ? '불러오는 중…'
-                                      : '댓글 더 보기'),
-                                ),
-                            ])),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                child: Wrap(spacing: 8, runSpacing: 8, children: [
+                  _PillAction(
+                    icon: viewModel.isLiked
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                    iconColor: viewModel.isLiked ? TN.error : null,
+                    label: '${viewModel.likeCount}',
+                    semanticLabel: viewModel.isLiked
+                        ? '좋아요 취소, ${viewModel.likeCount}개'
+                        : '좋아요, ${viewModel.likeCount}개',
+                    onPressed: viewModel.isLiking || viewModel.isLoading
+                        ? null
+                        : () => _toggleLike(viewModel),
+                  ),
+                  if (post.isMarkerShare) ...[
+                    _PillAction(
+                      tonal: true,
+                      icon: saved
+                          ? Icons.bookmark_rounded
+                          : Icons.bookmark_border_rounded,
+                      label: saving
+                          ? '저장 중'
+                          : saved
+                              ? '저장됨'
+                              : '저장하기',
+                      onPressed:
+                          saving || saved ? null : () => _save(viewModel),
+                    ),
                   ],
-                ))),
-      ]),
+                  _PillAction(
+                    icon: Icons.ios_share_rounded,
+                    label: '공유하기',
+                    onPressed: () => shareStory(context, post),
+                  ),
+                ]),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 24),
+                child: Divider(height: 1, thickness: 1, color: Color(0xFFE8E8E9)),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 12, 0),
+                child: Row(children: [
+                  Expanded(
+                      child: Semantics(
+                          header: true,
+                          child: Text('댓글 ${viewModel.commentCount}',
+                              style: TN.headlineSm))),
+                  PopupMenuButton<bool>(
+                    tooltip: '댓글 정렬',
+                    color: Colors.white,
+                    surfaceTintColor: Colors.transparent,
+                    shape: tnMenuTheme.shape,
+                    position: PopupMenuPosition.under,
+                    onSelected: viewModel.changeCommentOrder,
+                    itemBuilder: (_) => [
+                      for (final newest in [true, false])
+                        PopupMenuItem(
+                          value: newest,
+                          height: 48,
+                          child: SizedBox(
+                            width: 120,
+                            child: Row(children: [
+                              Text(newest ? '최신순' : '등록순',
+                                  style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: viewModel.newestFirst == newest
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                      color: TN.onSurface)),
+                              const Spacer(),
+                              if (viewModel.newestFirst == newest)
+                                const Icon(Icons.check_rounded,
+                                    size: 20, color: TN.primary),
+                            ]),
+                          ),
+                        ),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 12),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text(viewModel.newestFirst ? '최신순' : '등록순',
+                            style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: TN.onSurfaceVariant)),
+                        const Icon(Icons.expand_more_rounded,
+                            size: 18, color: TN.onSurfaceVariant),
+                      ]),
+                    ),
+                  ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (viewModel.isLoading)
+                        const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Center(
+                                child: CircularProgressIndicator(
+                                    color: TN.primary)))
+                      else if (viewModel.comments.isEmpty)
+                        const _EmptyComments()
+                      else
+                        ...viewModel.comments.map((comment) => _CommentCard(
+                            comment: comment,
+                            isAuthor: comment.authorId == post.authorId)),
+                      if (viewModel.errorMessage != null)
+                        TextButton(
+                            style:
+                                TextButton.styleFrom(foregroundColor: TN.error),
+                            onPressed: viewModel.load,
+                            child: Text(viewModel.errorMessage!)),
+                      if (viewModel.hasMoreComments && !viewModel.isLoading)
+                        TextButton(
+                          style: TextButton.styleFrom(
+                              foregroundColor: TN.onSurfaceVariant,
+                              minimumSize: const Size.fromHeight(44),
+                              textStyle: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w600)),
+                          onPressed: viewModel.isLoadingMore
+                              ? null
+                              : viewModel.loadMoreComments,
+                          child: Text(
+                              viewModel.isLoadingMore ? '불러오는 중…' : '댓글 더 보기'),
+                        ),
+                    ]),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 좋아요·저장·공유처럼 본문 아래 놓는 높이 40 알약 버튼.
+class _PillAction extends StatelessWidget {
+  const _PillAction(
+      {required this.icon,
+      required this.label,
+      required this.onPressed,
+      this.iconColor,
+      this.semanticLabel,
+      this.tonal = false});
+  final IconData icon;
+  final String label;
+  final String? semanticLabel;
+  final VoidCallback? onPressed;
+  final Color? iconColor;
+  final bool tonal;
+  @override
+  Widget build(BuildContext context) {
+    final fg = tonal ? TN.primary : TN.onSurface;
+    return Semantics(
+      button: true,
+      enabled: onPressed != null,
+      label: semanticLabel ?? label,
+      excludeSemantics: true,
+      child: Material(
+        color: tonal ? TN.surfaceContainerLow : Colors.white,
+        shape: StadiumBorder(
+            side: tonal
+                ? BorderSide.none
+                : const BorderSide(color: TN.outlineVariant)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onPressed,
+          child: SizedBox(
+            height: 40,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, size: 18, color: iconColor ?? fg),
+                const SizedBox(width: 6),
+                Text(label,
+                    style: TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600, color: fg)),
+              ]),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
 
 class _CommentCard extends StatelessWidget {
-  const _CommentCard({required this.comment});
+  const _CommentCard({required this.comment, this.isAuthor = false});
 
   final CommunityComment comment;
+  final bool isAuthor;
 
   @override
   Widget build(BuildContext context) {
-    final date = DateFormat('M월 d일').format(comment.createdAt.toLocal());
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        CircleAvatar(
-            radius: 18,
-            backgroundColor: AppDesign.secondaryBg,
-            child: Text(comment.authorNickname.isEmpty
-                ? '여'
-                : comment.authorNickname.characters.first)),
-        const SizedBox(width: 10),
+        TNAvatar(name: comment.authorNickname, size: 32),
+        const SizedBox(width: 12),
         Expanded(
             child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                    child: Text(comment.authorNickname,
-                        style: AppDesign.bodyMedium
-                            .copyWith(fontWeight: FontWeight.w600))),
-                const SizedBox(width: 8),
-                Text(date, style: AppDesign.caption11),
+                Text(comment.authorNickname, style: TN.labelLg),
+                if (isAuthor)
+                  Container(
+                    height: 20,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                        color: TN.secondaryContainer,
+                        borderRadius: BorderRadius.circular(999)),
+                    child: const Text('작성자',
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: TN.primaryContainer)),
+                  ),
+                Text(tnRelative(comment.createdAt), style: TN.bodySm),
               ],
             ),
-            const SizedBox(height: 7),
-            Text(comment.content,
-                style: AppDesign.bodyMedium
-                    .copyWith(color: AppDesign.secondaryText)),
+            const SizedBox(height: 2),
+            Text(comment.content, style: TN.bodyMd.copyWith(color: TN.onSurface)),
           ],
         ))
       ]),
@@ -455,15 +501,14 @@ class _EmptyComments extends StatelessWidget {
   const _EmptyComments();
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 28),
-      alignment: Alignment.center,
-      child: Text('첫 댓글을 남겨보세요', style: AppDesign.bodySmall),
-    );
-  }
+  Widget build(BuildContext context) => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 28),
+        child: Text('첫 댓글을 남겨보세요',
+            textAlign: TextAlign.center, style: TN.bodyMd),
+      );
 }
 
+/// 화면 아래에 붙는 댓글 입력줄(회색 알약 + 등록 버튼).
 class _CommentComposer extends StatelessWidget {
   const _CommentComposer({
     super.key,
@@ -480,50 +525,61 @@ class _CommentComposer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(
-        color: AppDesign.cardBg,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: controller,
-              focusNode: focusNode,
-              enabled: !isSubmitting,
-              minLines: 1,
-              maxLines: 4,
-              textInputAction: TextInputAction.newline,
-              decoration: InputDecoration(
-                hintText: '댓글을 남겨보세요',
-                filled: true,
-                fillColor: AppDesign.lightGray,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(28),
-                  borderSide: BorderSide.none,
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: TN.outlineVariant))),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.fromLTRB(18, 0, 6, 0),
+              decoration: BoxDecoration(
+                  color: TN.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(24)),
+              child: Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    enabled: !isSubmitting,
+                    minLines: 1,
+                    maxLines: 4,
+                    textInputAction: TextInputAction.newline,
+                    style: const TextStyle(fontSize: 15, color: TN.onSurface),
+                    decoration: const InputDecoration(
+                      hintText: '댓글을 남겨보세요',
+                      hintStyle:
+                          TextStyle(fontSize: 15, color: Color(0xFF6B7276)),
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(vertical: 12),
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(width: 8),
+                Tooltip(
+                  message: '댓글 등록',
+                  child: FilledButton(
+                    style: tnPillButton(),
+                    onPressed: isSubmitting ? null : onSubmit,
+                    child: isSubmitting
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white))
+                        : const Text('등록'),
+                  ),
+                ),
+              ]),
             ),
           ),
-          const SizedBox(width: 8),
-          IconButton.filled(
-            style: IconButton.styleFrom(
-                backgroundColor: AppDesign.primary,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(48, 48)),
-            tooltip: '댓글 등록',
-            onPressed: isSubmitting ? null : onSubmit,
-            icon: isSubmitting
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.arrow_upward_rounded, color: Colors.white),
-          ),
-        ],
+        ),
       ),
     );
   }

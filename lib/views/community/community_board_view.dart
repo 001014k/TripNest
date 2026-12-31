@@ -1,9 +1,7 @@
-import 'package:fluttertrip/widgets/places/photo_credit.dart';
 import '../../models/places/place_photo.dart';
 import 'dart:async';
 import '../../widgets/onboarding/screen_guide_target.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import '../../widgets/places/address_photo_preview.dart';
 import '../../services/community/story_saved_places.dart';
 import '../../widgets/community/community_feed_skeleton.dart';
 import '../../widgets/community/community_marker_picker.dart';
@@ -20,7 +18,13 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
-import '../../design/app_design.dart';
+import '../../models/markers/place_keywords.dart';
+import '../../widgets/common/app_overlays.dart';
+import '../../widgets/common/tn_parts.dart';
+import '../../widgets/common/tn_skeleton.dart';
+import '../../widgets/map/map_place_sheets.dart' show mapKeywordLabel, mapKeywordTone;
+import '../../widgets/places/lazy_place_photo.dart';
+import '../../widgets/places/place_preview_sheet.dart' show PlacePreviewLoader;
 import '../../design/tripnest_tokens.dart';
 import '../../design/app_springs.dart';
 import '../../widgets/common/press_scale.dart';
@@ -316,6 +320,19 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
                               ]),
                             ),
                           ),
+                        if (_tab == 1 && posts.isNotEmpty)
+                          const SliverToBoxAdapter(
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                  TN.pageMargin, 16, TN.pageMargin, 12),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: TNTag('좋아요가 많은 이야기',
+                                    icon: Icons.local_fire_department_rounded,
+                                    primary: true),
+                              ),
+                            ),
+                          ),
                         if (_tab != 1)
                           SliverToBoxAdapter(
                               child: _TopicFilters(
@@ -356,10 +373,10 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
                                                         1.3
                                                 ? 1
                                                 : 2,
-                                        mainAxisExtent: 290 +
-                                            160 * (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0, 3),
-                                        crossAxisSpacing: 10,
-                                        mainAxisSpacing: 10))
+                                        mainAxisExtent:
+                                            communityPopularExtent(context),
+                                        crossAxisSpacing: 12,
+                                        mainAxisSpacing: 12))
                                 : SliverList(delegate: SliverChildBuilderDelegate((context, i) => Padding(padding: const EdgeInsets.only(bottom: 12), child: _PostCard(key: ValueKey(posts[i].id), post: posts[i])), childCount: posts.length))),
                         if (viewModel.hasMorePosts)
                           SliverToBoxAdapter(
@@ -408,11 +425,9 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
 
   Future<void> _showPostComposer(BuildContext context) async {
     final viewModel = context.read<CommunityBoardViewModel>();
-    final created = await showModalBottomSheet<bool>(
+    final created = await showAppSheet<bool>(
       context: context,
-      sheetAnimationStyle: AppSpring.sheetStyle(context),
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      showDragHandle: true,
       builder: (_) => _PostComposerSheet(viewModel: viewModel),
     );
 
@@ -485,7 +500,7 @@ class _TopicFilters extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             const Text('이야기 카테고리',
-                                style: AppDesign.headingSmall),
+                                style: TN.headlineSm),
                             const SizedBox(height: 12),
                             Wrap(spacing: 8, runSpacing: 8, children: [
                               for (final label in _placeKeywords)
@@ -505,101 +520,108 @@ class _TopicFilters extends StatelessWidget {
 class _PopularCard extends StatelessWidget {
   const _PopularCard({super.key, required this.post});
   final CommunityPost post;
+
   @override
   Widget build(BuildContext context) {
     final board = context.watch<CommunityBoardViewModel>();
+    final liked = board.likedPosts.contains(post.id);
+    final likes = board.likeCounts[post.id] ?? 0;
+    final comments = board.commentCounts[post.id] ?? 0;
+    final place = post.placeAddress ?? post.destination ?? '여행 이야기';
     return ScreenGuideTarget(
-        guide: post.isMarkerShare ? FeatureGuide.temporaryMarker : null,
-        priority: 1,
-        onTry: () => _PostCard(post: post)._open(context),
-        child: InkPressScale(
-            builder: (context, onHighlight) => Material(
-                borderRadius: BorderRadius.circular(14),
-                clipBehavior: Clip.antiAlias,
-                color: const Color(0xff333333),
-                child: InkWell(
-                    onHighlightChanged: onHighlight,
-                    onTap: () => _PostCard(post: post)._open(context),
+      guide: post.isMarkerShare ? FeatureGuide.temporaryMarker : null,
+      priority: 1,
+      onTry: () => _PostCard(post: post)._open(context),
+      child: InkPressScale(
+        builder: (context, onHighlight) => Material(
+          color: TN.surface,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(TN.radiusLg),
+              side: TN.hairline),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onHighlightChanged: onHighlight,
+            onTap: () => _PostCard(post: post)._open(context),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: communityPopularPhotoHeight,
                     child: Stack(fit: StackFit.expand, children: [
                       CommunityPostPhoto(post: post),
-                      const IgnorePointer(
-                          child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [
-                            Colors.transparent,
-                            Colors.transparent,
-                            Color(0xdd000000)
-                          ],
-                                      stops: [
-                            0,
-                            .4,
-                            1
-                          ])))),
-                      Padding(
-                          padding: EdgeInsets.fromLTRB(
-                              12,
-                              28 + MediaQuery.textScalerOf(context).scale(12),
-                              12,
-                              12),
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(children: [
-                                  _PostAvatar(nickname: post.authorNickname),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                      child: Text(post.authorNickname,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600))),
-                                  StorySaveButton(
-                                      key: ValueKey(post.id),
-                                      post: post,
-                                      color: Colors.white),
-                                ]),
-                                const Spacer(),
-                                Text(post.displayTitle,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 15)),
-                                const SizedBox(height: 7),
-                                Text(
-                                    '⌖ ${post.placeAddress ?? post.destination ?? '여행 이야기'}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        color: Colors.white, fontSize: 11)),
-                                const SizedBox(height: 10),
-                                Row(children: [
-                                  Icon(
-                                      board.likedPosts.contains(post.id)
-                                          ? Icons.favorite
-                                          : Icons.favorite_border,
-                                      color: Colors.white,
-                                      size: 19),
-                                  const SizedBox(width: 5),
-                                  Text('${board.likeCounts[post.id] ?? 0}',
-                                      style: const TextStyle(
-                                          color: Colors.white, fontSize: 12)),
-                                  const SizedBox(width: 16),
-                                  const Icon(Icons.chat_bubble_outline,
-                                      color: Colors.white, size: 18),
-                                  const SizedBox(width: 5),
-                                  Text('${board.commentCounts[post.id] ?? 0}',
-                                      style: const TextStyle(
-                                          color: Colors.white, fontSize: 12))
-                                ]),
-                              ])),
-                    ])))));
+                      if (post.isMarkerShare)
+                        Positioned(
+                          top: 4,
+                          right: 4,
+                          // 사진이 밝아도 보이도록 흰 원 위에 놓습니다.
+                          child: Stack(alignment: Alignment.center, children: [
+                            Container(
+                                width: 34,
+                                height: 34,
+                                decoration: const BoxDecoration(
+                                    color: Color(0xEBFFFFFF),
+                                    shape: BoxShape.circle)),
+                            Material(
+                              type: MaterialType.transparency,
+                              child: StorySaveButton(
+                                  key: ValueKey(post.id),
+                                  post: post,
+                                  color: TN.primary),
+                            ),
+                          ]),
+                        ),
+                    ]),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(post.displayTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TN.titleMd),
+                            const SizedBox(height: 4),
+                            Row(children: [
+                              const Icon(Icons.location_on_outlined,
+                                  size: 14, color: TN.onSurfaceVariant),
+                              const SizedBox(width: 2),
+                              Expanded(
+                                  child: Text(place,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TN.bodySm)),
+                            ]),
+                            const Spacer(),
+                            Row(children: [
+                              Icon(
+                                  liked
+                                      ? Icons.favorite_rounded
+                                      : Icons.favorite_border_rounded,
+                                  size: 14,
+                                  color:
+                                      liked ? TN.error : TN.onSurfaceVariant),
+                              const SizedBox(width: 4),
+                              Text('$likes',
+                                  semanticsLabel: '좋아요 $likes개',
+                                  style: TN.bodySm),
+                              const SizedBox(width: 12),
+                              const Icon(Icons.chat_bubble_outline_rounded,
+                                  size: 14, color: TN.onSurfaceVariant),
+                              const SizedBox(width: 4),
+                              Text('$comments',
+                                  semanticsLabel: '댓글 $comments개',
+                                  style: TN.bodySm),
+                            ]),
+                          ]),
+                    ),
+                  ),
+                ]),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -932,132 +954,189 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final viewModel = widget.viewModel;
-
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: SafeArea(
-        top: false,
-        child: Container(
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          decoration: BoxDecoration(
-            color: AppDesign.cardBg,
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: AppDesign.softShadow,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppDesign.separator,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Row(children: [
-                  const Expanded(
-                      child: Text('장소 공유하기',
-                          style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -.8))),
-                  IconButton.filledTonal(
-                      tooltip: '닫기',
-                      onPressed:
-                          _isSubmitting ? null : () => Navigator.pop(context),
-                      style: IconButton.styleFrom(
-                          backgroundColor: const Color(0xfff2f2f5)),
-                      icon: const Icon(Icons.close))
-                ]),
-                const SizedBox(height: AppDesign.spacing6),
-                Text('내가 저장한 장소를 다른 여행자에게 추천해 보세요', style: AppDesign.bodySmall),
-                const SizedBox(height: AppDesign.spacing20),
-                _MarkerSelector(
-                  enabled: !_isSubmitting,
-                  markers: viewModel.myMarkers,
-                  value: _selectedMarker,
-                  isLoading: viewModel.isLoadingMarkers,
-                  error: viewModel.markersError,
-                  onRetry: viewModel.loadMyMarkers,
-                  onChanged: (marker) =>
-                      setState(() => _selectedMarker = marker),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                        color: const Color(0xfff6f6f8),
-                        borderRadius: BorderRadius.circular(20)),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('추천 이유 (선택)',
-                              style: TextStyle(
-                                  fontSize: 14, color: Color(0xff747481))),
-                          const SizedBox(height: 12),
-                          TextField(
-                              controller: _contentController,
-                              enabled: !_isSubmitting,
-                              minLines: 3,
-                              maxLines: 5,
-                              maxLength: 200,
-                              style: AppDesign.bodyMedium,
-                              decoration: InputDecoration(
-                                  hintText: '이 장소를 추천하는 이유를 적어보세요.',
-                                  hintStyle: const TextStyle(
-                                      fontSize: 14, color: Color(0xff9999a5)),
-                                  prefixIcon: const Padding(
-                                      padding: EdgeInsets.only(bottom: 42),
-                                      child: Icon(Icons.edit_outlined,
-                                          size: 21, color: Color(0xff9999a5))),
-                                  filled: true,
-                                  fillColor: Colors.white,
-                                  contentPadding: const EdgeInsets.all(14),
-                                  border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                      borderSide: const BorderSide(
-                                          color: Color(0xffe6e6ec))),
-                                  enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                      borderSide: const BorderSide(
-                                          color: Color(0xffe6e6ec))))),
-                        ])),
-                const SizedBox(height: 18),
-                FilledButton.icon(
-                    onPressed: _isSubmitting ||
-                            viewModel.isLoadingMarkers ||
-                            _selectedMarker == null
-                        ? null
-                        : _submit,
-                    icon: _isSubmitting
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.near_me, size: 23),
-                    label: Text(_isSubmitting ? '등록 중…' : '장소 공유하기',
-                        style: const TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.w700)),
-                    style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xff222222),
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size.fromHeight(58),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18)))),
-              ],
+    final marker = _selectedMarker;
+    return SafeArea(
+      top: false,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 12, 16),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                        header: true,
+                        child: const Text('장소 공유하기', style: TN.headlineMd)),
+                    const SizedBox(height: 4),
+                    const Text('내가 저장한 장소를 다른 여행자에게 추천해 보세요',
+                        style: TN.bodyMd),
+                  ]),
             ),
+            const SizedBox(width: 12),
+            IconButton(
+                tooltip: '닫기',
+                onPressed: _isSubmitting ? null : () => Navigator.pop(context),
+                style: IconButton.styleFrom(
+                    backgroundColor: TN.surfaceContainerLow,
+                    foregroundColor: TN.onSurface),
+                icon: const Icon(Icons.close_rounded, size: 24)),
+          ]),
+        ),
+        Flexible(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const TNFieldLabel('공유할 장소'),
+                  const SizedBox(height: 8),
+                  _MarkerSelector(
+                    enabled: !_isSubmitting,
+                    markers: viewModel.myMarkers,
+                    value: marker,
+                    isLoading: viewModel.isLoadingMarkers,
+                    error: viewModel.markersError,
+                    onRetry: viewModel.loadMyMarkers,
+                    onChanged: (marker) =>
+                        setState(() => _selectedMarker = marker),
+                  ),
+                  if (marker != null) ...[
+                    const SizedBox(height: 20),
+                    const TNFieldLabel('장소 사진'),
+                    const SizedBox(height: 8),
+                    _MarkerPhotos(key: ValueKey(marker.id), marker: marker),
+                  ],
+                  const SizedBox(height: 20),
+                  const Row(children: [
+                    TNFieldLabel('추천 이유'),
+                    SizedBox(width: 4),
+                    Text('(선택)', style: TN.bodySm),
+                  ]),
+                  const SizedBox(height: 8),
+                  TextField(
+                      controller: _contentController,
+                      enabled: !_isSubmitting,
+                      minLines: 4,
+                      maxLines: 6,
+                      maxLength: 200,
+                      style: const TextStyle(
+                          fontSize: 15, height: 1.45, color: TN.onSurface),
+                      decoration:
+                          tnInputDecoration(hint: '이 장소를 추천하는 이유를 적어보세요.')),
+                ]),
           ),
         ),
-      ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+                style: tnPrimaryButton(height: 52),
+                onPressed: _isSubmitting ||
+                        viewModel.isLoadingMarkers ||
+                        marker == null
+                    ? null
+                    : _submit,
+                child: _isSubmitting
+                    ? const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                            SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2)),
+                            SizedBox(width: 8),
+                            Text('공유하는 중…'),
+                          ])
+                    : const Text('이야기 공유')),
+          ),
+        ),
+      ]),
     );
+  }
+}
+
+/// 고른 장소의 사진 미리보기입니다. 이야기에는 이 사진이 자동으로 붙어요.
+class _MarkerPhotos extends StatelessWidget {
+  const _MarkerPhotos({super.key, required this.marker});
+  final CommunityMarker marker;
+
+  static const _gap = 6.0, _height = 104.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final own = marker.imagePath;
+    final ownUrl = own != null && own.startsWith('http') && !isGooglePhotoUrl(own)
+        ? own
+        : null;
+    return LayoutBuilder(builder: (context, box) {
+      // 사진마다 Google 출처 글자가 들어갈 만큼만 나눠 보여 줍니다.
+      final needed = 40 + MediaQuery.textScalerOf(context).scale(72);
+      var fit = 3;
+      while (fit > 1 && (box.maxWidth - _gap * (fit - 1)) / fit < needed) {
+        fit--;
+      }
+      return PlacePreviewLoader(
+        query: '${marker.title} ${marker.address}',
+        builder: (context, data) {
+          final placeholder = ColoredBox(
+              color: TN.secondaryContainer,
+              child: Center(
+                  child: Icon(placeKeywordIcon(marker.category),
+                      size: 24, color: TN.primaryContainer)));
+          final photos = <Widget>[
+            if (ownUrl != null)
+              CachedNetworkImage(
+                  imageUrl: ownUrl,
+                  fit: BoxFit.cover,
+                  placeholder: (_, __) => placeholder,
+                  errorWidget: (_, __, ___) => placeholder),
+            for (final photo in data.photos)
+              LazyPlacePhoto(
+                  key: ValueKey(photo.reference),
+                  reference: photo.reference,
+                  photo: photo,
+                  active: true,
+                  placeholder: placeholder),
+          ].take(fit).toList();
+          if (data.loading && photos.isEmpty) {
+            return const TNSkeleton(
+                label: '장소 사진을 불러오는 중',
+                child:
+                    TNBlock(_height, width: double.infinity, radius: 12));
+          }
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (photos.isNotEmpty) ...[
+                  SizedBox(
+                    height: _height,
+                    child: Row(children: [
+                      for (var i = 0; i < photos.length; i++) ...[
+                        if (i > 0) const SizedBox(width: _gap),
+                        Expanded(
+                          child: ClipRRect(
+                              borderRadius: BorderRadius.circular(TN.radiusMd),
+                              child: SizedBox.expand(child: photos[i])),
+                        ),
+                      ],
+                    ]),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                Text(
+                    photos.isEmpty
+                        ? '이 장소의 사진을 찾지 못했어요. 사진 없이 공유할 수 있어요.'
+                        : '장소 사진은 지도 정보에서 자동으로 가져와요.',
+                    style: TN.bodySm),
+              ]);
+        },
+      );
+    });
   }
 }
 
@@ -1082,29 +1161,39 @@ class _MarkerSelector extends StatelessWidget {
   final String? error;
   final VoidCallback? onRetry;
 
+  Future<void> _pick(BuildContext context) async {
+    final selected = await showModalBottomSheet<CommunityMarker>(
+        context: context,
+        sheetAnimationStyle: AppSpring.sheetStyle(context),
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) =>
+            CommunityMarkerPicker(markers: markers, selected: value));
+    if (selected != null && context.mounted) onChanged(selected);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (isLoading) {
-      return const SizedBox(
-        height: 56,
-        child: Center(child: CircularProgressIndicator()),
+      return const TNSkeleton(
+        label: '저장한 장소를 불러오는 중',
+        liveRegion: true,
+        child: TNBlock(74, width: double.infinity, radius: 16),
       );
     }
 
     if (error != null && markers.isEmpty) {
       return Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppDesign.lightGray,
-          borderRadius: const BorderRadius.all(AppDesign.r12),
-          border: Border.all(color: AppDesign.borderColor),
-        ),
+        padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+        decoration: TN.card(),
         child: Row(children: [
-          const Icon(Icons.cloud_off_outlined, color: AppDesign.label3),
-          const SizedBox(width: 10),
-          Expanded(child: Text(error!, style: AppDesign.bodySmall)),
+          const TNLead(Icons.cloud_off_outlined),
+          const SizedBox(width: 12),
+          Expanded(child: Text(error!, style: TN.bodyMd)),
           if (onRetry != null)
             TextButton(
+                style: TextButton.styleFrom(foregroundColor: TN.primary),
                 onPressed: enabled ? onRetry : null,
                 child: const Text('다시 시도')),
         ]),
@@ -1113,134 +1202,92 @@ class _MarkerSelector extends StatelessWidget {
 
     if (markers.isEmpty) {
       return Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppDesign.lightGray,
-          borderRadius: const BorderRadius.all(AppDesign.r12),
-          border: Border.all(color: AppDesign.borderColor),
-        ),
+        padding: const EdgeInsets.all(16),
+        decoration: TN.card(),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Row(
-              children: [
-                Icon(Icons.place_outlined, color: AppDesign.label3),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text('공유할 장소가 없어요. 먼저 지도에서 장소를 저장해 주세요.',
-                      style: AppDesign.bodySmall),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            // 글쓰기 창을 닫고 직접 지도 탭을 찾아가지 않아도 되게 바로 이동합니다.
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-                onPressed: () => AppTabController.open(context, '/map'),
-                icon: const Icon(Icons.map_outlined, size: 18),
-                label: const Text('지도에서 장소 찾기'),
+            const Row(children: [
+              TNLead(Icons.place_outlined),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text('공유할 장소가 없어요. 먼저 지도에서 장소를 저장해 주세요.',
+                    style: TN.bodyMd),
               ),
+            ]),
+            const SizedBox(height: 12),
+            // 글쓰기 창을 닫고 직접 지도 탭을 찾아가지 않아도 되게 바로 이동합니다.
+            OutlinedButton.icon(
+              style: tnSecondaryButton(),
+              onPressed: () => AppTabController.open(context, '/map'),
+              icon: const Icon(Icons.map_outlined, size: 18),
+              label: const Text('지도에서 장소 찾기'),
             ),
           ],
         ),
       );
     }
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: !enabled
-          ? null
-          : () async {
-              final selected = await showModalBottomSheet<CommunityMarker>(
-                  context: context,
-                  sheetAnimationStyle: AppSpring.sheetStyle(context),
-                  isScrollControlled: true,
-                  useSafeArea: true,
-                  backgroundColor: Colors.transparent,
-                  builder: (_) =>
-                      CommunityMarkerPicker(markers: markers, selected: value));
-              if (selected != null && context.mounted) onChanged(selected);
-            },
-      child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-              color: const Color(0xfff6f6f8),
-              borderRadius: BorderRadius.circular(20)),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('저장한 장소',
-                style: TextStyle(fontSize: 14, color: Color(0xff747481))),
-            const SizedBox(height: 12),
-            PhotoCreditScope(
-                child: Row(children: [
-              if (value != null) ...[
-                ClipRRect(
-                    borderRadius: BorderRadius.circular(13),
-                    child: SizedBox(
-                        width: 66,
-                        height: 76,
-                        child: value!.imagePath?.startsWith('http') == true &&
-                                !isGooglePhotoUrl(value!.imagePath!)
-                            ? CachedNetworkImage(
-                                imageUrl: value!.imagePath!,
-                                fit: BoxFit.cover,
-                                errorWidget: (_, __, ___) =>
-                                    AddressPhotoPreview(
-                                        address: value!.address,
-                                        title: value!.title,
-                                        size: 76))
-                            : AddressPhotoPreview(
-                                address: value!.address,
-                                title: value!.title,
-                                size: 76))),
-                const SizedBox(width: 12),
-              ],
+    final marker = value;
+    final keyword = canonicalPlaceKeyword(marker?.category);
+    return Semantics(
+      button: true,
+      child: Material(
+        color: TN.surface,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(TN.radiusLg),
+            side: TN.hairline),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: enabled ? () => _pick(context) : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(children: [
+              TNThumb(
+                  icon: marker == null
+                      ? Icons.add_location_alt_outlined
+                      : placeKeywordIcon(keyword),
+                  size: 48,
+                  tone: marker == null
+                      ? TNTone.neutral
+                      : mapKeywordTone(keyword)),
+              const SizedBox(width: 12),
               Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                    Text(value?.title ?? '공유할 장소 고르기',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 17, fontWeight: FontWeight.w700)),
-                    if (value != null) ...[
-                      const SizedBox(height: 6),
-                      Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(Icons.location_on,
-                                size: 14, color: Color(0xff858591)),
-                            const SizedBox(width: 3),
-                            Expanded(
-                                child: Text(value!.address,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontSize: 12,
-                                        color: Color(0xff858591))))
-                          ]),
-                      const PhotoCredit(reserveSpace: false),
-                      if (value!.category?.isNotEmpty == true) ...[
-                        const SizedBox(height: 8),
-                        Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 5),
-                            decoration: BoxDecoration(
-                                color: const Color(0xffebebf0),
-                                borderRadius: BorderRadius.circular(20)),
-                            child: Text('#${value!.category}',
-                                style: const TextStyle(
-                                    fontSize: 12, color: Color(0xff747481))))
-                      ],
-                    ]
-                  ])),
-              const SizedBox(width: 8),
-              const Icon(Icons.keyboard_arrow_down),
-            ])),
-          ])),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(marker?.title ?? '공유할 장소 고르기',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TN.titleMd),
+                      const SizedBox(height: 2),
+                      Text(
+                          marker == null
+                              ? '저장한 장소 ${markers.length}곳에서 골라요'
+                              : [
+                                  if (keyword != null) mapKeywordLabel(keyword),
+                                  if (marker.address.trim().isNotEmpty)
+                                    marker.address.trim(),
+                                ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TN.bodySm),
+                    ]),
+              ),
+              const SizedBox(width: 12),
+              if (marker == null)
+                const Icon(Icons.chevron_right_rounded,
+                    size: 20, color: TN.outline)
+              else
+                const Text('변경',
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: TN.primary)),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }
