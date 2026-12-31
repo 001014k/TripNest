@@ -53,7 +53,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('저장할 리스트 선택'), findsOneWidget);
     await tester.tap(find.text('서울 여행'));
-    await tester.tap(find.text('기본 정보'));
+    // 위쪽 '이전 단계' 버튼으로 기본 정보 단계까지 돌아가요.
+    await tester.tap(find.byTooltip('이전 단계'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('이전 단계'));
     await tester.pumpAndSettle();
     expect(find.text('수정한 장소'), findsOneWidget);
     await tester.tap(find.text('다음'));

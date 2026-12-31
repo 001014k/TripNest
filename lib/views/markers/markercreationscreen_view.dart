@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../viewmodels/markers/markercreationscreen_viewmodel.dart';
 import '../../services/places/place_reference.dart';
 import '../../widgets/places/address_photo_preview.dart';
+import '../../widgets/places/static_map_preview.dart';
+import '../../design/tripnest_tokens.dart';
 import '../../widgets/places/place_keyword_icon.dart';
 import '../../widgets/common/app_overlays.dart';
 import '../../viewmodels/lists/list_viewmodel.dart';
@@ -174,9 +176,11 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
         context: context,
         builder: (_) => const AppTextInputDialog(
             title: '새 리스트 만들기',
-            hint: '리스트 이름',
+            subtitle: '새로운 여행 계획을 시작해 보세요.',
+            label: '리스트 이름',
+            hint: '리스트 이름을 입력해 주세요',
             submitLabel: '만들기',
-            icon: Icons.playlist_add_rounded));
+            icon: Icons.create_new_folder_outlined));
     if (!mounted || name == null || name.trim().isEmpty) return;
     setState(() => _creating = true);
     try {
@@ -205,297 +209,519 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
     super.dispose();
   }
 
+  void _previous() {
+    if (_step == 0) {
+      Navigator.pop(context);
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => _step--);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  static const _tones = [
+    (TN.secondaryContainer, TN.primaryContainer),
+    (Color(0xFFEFE4D6), Color(0xFF634119)),
+    (Color(0xFFE8E8E9), TN.onSurfaceVariant),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<MarkerCreationScreenViewModel>();
-    return Scaffold(
-      backgroundColor: const Color(0xFFFCFCFD),
-      appBar: AppBar(
-          backgroundColor: const Color(0xFFFCFCFD),
+    return PopScope(
+      canPop: _step == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _previous();
+      },
+      child: Scaffold(
+        backgroundColor: TN.canvas,
+        appBar: AppBar(
+          backgroundColor: TN.canvas,
           surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
           centerTitle: true,
           title: const Text('장소 추가',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: TN.onSurface)),
           leading: IconButton(
-              tooltip: '닫기',
-              icon: const Icon(Icons.close, size: 22),
-              onPressed: () => Navigator.pop(context))),
-      bottomNavigationBar: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-            child: FilledButton(
-                onPressed: _creating || _saving ? null : _next,
-                style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF191919),
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16))),
-                child: Text(_step == 2 ? '저장하기' : '다음',
-                    style: const TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.w600))),
-          )),
-      body: Column(children: [
-        Padding(
-            padding: const EdgeInsets.fromLTRB(32, 4, 32, 20),
-            child: Row(
-                children: List.generate(
-                    3,
-                    (index) => Expanded(
-                            child: InkWell(
-                          onTap: index < _step
-                              ? () {
-                                  setState(() => _step = index);
-                                  _scroll.jumpTo(0);
-                                }
-                              : null,
-                          child: Column(children: [
-                            Row(children: [
-                              Expanded(
-                                  child: Container(
-                                      height: 1,
-                                      color: index == 0
-                                          ? Colors.transparent
-                                          : index <= _step
-                                              ? Colors.black
-                                              : const Color(0xFFD7D8DC))),
-                              Container(
-                                  width: 18,
-                                  height: 18,
-                                  decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: index <= _step
-                                          ? Colors.black
-                                          : const Color(0xFFC6C8CD)),
-                                  child: index == _step
-                                      ? const Icon(Icons.check,
-                                          color: Colors.white, size: 12)
-                                      : null),
-                              Expanded(
-                                  child: Container(
-                                      height: 1,
-                                      color: index == 2
-                                          ? Colors.transparent
-                                          : index < _step
-                                              ? Colors.black
-                                              : const Color(0xFFD7D8DC))),
-                            ]),
-                            const SizedBox(height: 9),
-                            Text(['기본 정보', '카테고리', '저장하기'][index],
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    color: index == _step
-                                        ? Colors.black
-                                        : const Color(0xFF858892))),
-                          ]),
-                        ))))),
-        Expanded(
-            child: ListView(
-                controller: _scroll,
-                padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
-                children: [
-              if (_step == 0) ...[
-                ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: SizedBox(
-                        height: 190,
-                        child: AddressPhotoPreview(
-                            keyword: _keyword,
-                            address: _address,
-                            title: widget.initialTitle ?? _title.text,
-                            size: 190))),
-                const SizedBox(height: 22),
-                _label('장소 이름'),
-                TextField(
-                    controller: _title,
-                    textInputAction: TextInputAction.next,
-                    decoration: _input('장소 이름을 입력해 주세요.')),
-                const SizedBox(height: 20),
-                _label('설명 (선택)'),
-                TextField(
-                    controller: _memo,
-                    minLines: 3,
-                    maxLines: 5,
-                    decoration: _input('이 장소에 대한 소개나 메모를 남겨주세요.')),
-                const SizedBox(height: 20),
-                _label('주소'),
-                Container(
-                    padding: const EdgeInsets.all(13),
-                    decoration: _border,
+              tooltip: _step == 0 ? '닫기' : '이전 단계',
+              color: TN.onSurface,
+              icon: Icon(
+                  _step == 0
+                      ? Icons.close_rounded
+                      : Icons.arrow_back_ios_new_rounded,
+                  size: _step == 0 ? 22 : 20),
+              onPressed: _previous),
+          actions: [
+            SizedBox(
+              width: 56,
+              child: Center(
+                child: Semantics(
+                  label: '${_step + 1}단계 중 3단계',
+                  excludeSemantics: true,
+                  child: Text('${_step + 1}/3',
+                      style: TN.monoMd(color: TN.onSurfaceVariant)
+                          .copyWith(fontSize: 13)),
+                ),
+              ),
+            ),
+          ],
+        ),
+        bottomNavigationBar: Container(
+          decoration: const BoxDecoration(
+              color: TN.canvas,
+              border: Border(top: BorderSide(color: Color(0xFFE8E8E9)))),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  TN.pageMargin, 12, TN.pageMargin, 12),
+              child: FilledButton(
+                  onPressed: _creating || _saving ? null : _next,
+                  style: FilledButton.styleFrom(
+                      backgroundColor: TN.primary,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: const Color(0xFFE8E8E9),
+                      disabledForegroundColor: TN.outline,
+                      minimumSize: const Size.fromHeight(52),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(TN.radiusMd))),
+                  child: Text(_step == 2 ? '저장하기' : '다음',
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w600))),
+            ),
+          ),
+        ),
+        body: Column(children: [
+          // 진행 막대: 지난 단계를 누르면 그 단계로 돌아가요.
+          Padding(
+            padding:
+                const EdgeInsets.fromLTRB(TN.pageMargin, 4, TN.pageMargin, 0),
+            child: Row(children: [
+              for (var i = 0; i < 3; i++) ...[
+                if (i > 0) const SizedBox(width: 4),
+                Expanded(
+                  child: Semantics(
+                    button: i < _step,
+                    label: '${['기본 정보', '카테고리', '저장할 리스트'][i]} 단계',
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: i < _step
+                          ? () {
+                              setState(() => _step = i);
+                              if (_scroll.hasClients) _scroll.jumpTo(0);
+                            }
+                          : null,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: AnimatedContainer(
+                          duration: TN.surfaceEnter,
+                          curve: TN.enterCurve,
+                          height: 4,
+                          decoration: BoxDecoration(
+                              color: i <= _step
+                                  ? TN.primary
+                                  : const Color(0xFFE8E8E9),
+                              borderRadius: BorderRadius.circular(2)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+          Expanded(
+              child: ListView(
+                  controller: _scroll,
+                  padding: const EdgeInsets.fromLTRB(
+                      TN.pageMargin, 16, TN.pageMargin, 24),
+                  children: [
+                if (_step == 0) ...[
+                  _heading('기본 정보', '선택한 위치에 새 장소를 저장할 수 있어요.'),
+                  StaticMapPreview(position: widget.initialLatLng),
+                  const SizedBox(height: 20),
+                  _label('주소'),
+                  Container(
+                    constraints: const BoxConstraints(minHeight: 52),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 14),
+                    decoration: BoxDecoration(
+                        color: TN.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(TN.radiusMd)),
                     child: Row(children: [
                       const Icon(Icons.location_on_outlined,
-                          size: 20, color: Color(0xFF737782)),
-                      const SizedBox(width: 10),
+                          size: 20, color: TN.onSurfaceVariant),
+                      const SizedBox(width: 8),
                       Expanded(
                           child: Text(
                               _address.isEmpty ? '주소 불러오는 중…' : _address,
-                              style: const TextStyle(fontSize: 13)))
-                    ])),
-              ],
-              if (_step == 1) ...[
-                _heading('카테고리 선택', '이 장소에 가장 잘 맞는 카테고리를 선택해 주세요.'),
-                LayoutBuilder(
-                    builder: (context, box) => GridView.count(
-                          crossAxisCount:
-                              MediaQuery.textScalerOf(context).scale(1) > 1.4
-                                  ? 2
-                                  : 3,
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          mainAxisSpacing: 12,
-                          crossAxisSpacing: 12,
-                          childAspectRatio: 1,
-                          children: vm.keywords
-                              .map((keyword) => Semantics(
-                                    selected: _keyword == keyword,
-                                    child: InkWell(
-                                      onTap: () =>
-                                          setState(() => _keyword = keyword),
-                                      borderRadius: BorderRadius.circular(16),
-                                      child: Container(
-                                          decoration: BoxDecoration(
-                                              color: Colors.white,
-                                              borderRadius:
-                                                  BorderRadius.circular(16),
-                                              border: Border.all(
-                                                  color: _keyword == keyword
-                                                      ? Colors.black
-                                                      : const Color(0xFFE6E7EB),
-                                                  width: _keyword == keyword
-                                                      ? 1.5
-                                                      : 1)),
-                                          child: Stack(children: [
-                                            Center(
-                                                child: Column(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                  Icon(
-                                                      placeKeywordIcon(keyword),
-                                                      size: 30),
-                                                  const SizedBox(height: 12),
-                                                  Text(
-                                                      keyword == '음식점'
-                                                          ? '맛집'
-                                                          : keyword == '호텔'
-                                                              ? '숙소'
-                                                              : keyword,
-                                                      style: const TextStyle(
-                                                          fontSize: 13)),
-                                                ])),
-                                            if (_keyword == keyword)
-                                              const Positioned(
-                                                  top: 7,
-                                                  right: 7,
-                                                  child: Icon(
-                                                      Icons.check_circle,
-                                                      size: 20)),
-                                          ])),
-                                    ),
-                                  ))
-                              .toList(),
-                        )),
-              ],
-              if (_step == 2) ...[
-                _heading('저장할 리스트 선택', '이 장소를 어떤 리스트에 저장할까요?'),
-                _listTile(
-                    title: _creating ? '리스트 만드는 중…' : '새 리스트에 저장하기',
-                    leading: const Icon(Icons.add_circle_outline, size: 30),
-                    onTap: _creating ? null : _createList),
-                if (_loadingLists)
-                  const LinearProgressIndicator(color: Colors.black)
-                else if (_listError)
-                  TextButton(
-                      onPressed: _loadLists, child: const Text('리스트 다시 불러오기'))
-                else
-                  ...vm.lists.map((list) {
-                    final bookmarks = list['list_bookmarks'] as List? ?? [];
-                    return _listTile(
-                        title: list['name']?.toString() ?? '여행 리스트',
-                        subtitle: '${bookmarks.length}개 장소',
-                        selected: _listId == list['id'],
-                        leading: ClipRRect(
-                            borderRadius: BorderRadius.circular(9),
-                            child: SizedBox(
-                                width: 48,
-                                height: 48,
-                                child: const ColoredBox(
-                                    color: Color(0xFFF3F3F4),
-                                    child: Icon(Icons.list_alt_outlined,
-                                        color: Color(0xFF6D7079))))),
-                        onTap: () =>
-                            setState(() => _listId = list['id'].toString()));
-                  }),
-                _listTile(
+                              style: const TextStyle(
+                                  fontSize: 15, color: TN.onSurface)))
+                    ]),
+                  ),
+                  const SizedBox(height: 20),
+                  _label('장소 이름'),
+                  TextField(
+                      controller: _title,
+                      textInputAction: TextInputAction.next,
+                      style: const TextStyle(fontSize: 15, color: TN.onSurface),
+                      decoration: _input('장소 이름을 입력해 주세요.')),
+                  const SizedBox(height: 20),
+                  _label('설명', optional: true),
+                  TextField(
+                      controller: _memo,
+                      minLines: 3,
+                      maxLines: 5,
+                      style: const TextStyle(
+                          fontSize: 15, height: 22 / 15, color: TN.onSurface),
+                      decoration: _input('이 장소에 대한 소개나 메모를 남겨주세요.')),
+                ],
+                if (_step == 1) ...[
+                  _heading('카테고리 선택', '이 장소에 가장 잘 맞는 카테고리를 선택해 주세요.'),
+                  GridView.count(
+                    crossAxisCount:
+                        MediaQuery.textScalerOf(context).scale(1) > 1.4 ? 2 : 3,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 1.08,
+                    children: vm.keywords.map((keyword) {
+                      final on = _keyword == keyword;
+                      return Semantics(
+                        selected: on,
+                        button: true,
+                        child: Material(
+                          color: on ? TN.secondaryContainer : Colors.white,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(TN.radiusLg),
+                              side: BorderSide(
+                                  color: on ? TN.primary : TN.outlineVariant,
+                                  width: on ? 1.5 : 1)),
+                          child: InkWell(
+                            onTap: () => setState(() => _keyword = keyword),
+                            borderRadius: BorderRadius.circular(TN.radiusLg),
+                            child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(placeKeywordIcon(keyword),
+                                      size: 28, color: TN.primary),
+                                  const SizedBox(height: 8),
+                                  Text(keyword == '호텔' ? '숙소' : keyword,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: on
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          color: TN.onSurface)),
+                                ]),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                    decoration: BoxDecoration(
+                        color: TN.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(TN.radiusMd)),
+                    child: Row(children: [
+                      ClipRRect(
+                          borderRadius: BorderRadius.circular(TN.radiusMd),
+                          child: SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: AddressPhotoPreview(
+                                  keyword: _keyword,
+                                  address: _address,
+                                  title: _title.text,
+                                  size: 40))),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_title.text.trim(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TN.labelLg),
+                              Text(_address,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TN.bodySm),
+                            ]),
+                      ),
+                    ]),
+                  ),
+                ],
+                if (_step == 2) ...[
+                  _heading('저장할 리스트 선택', '이 장소를 어떤 리스트에 저장할까요?'),
+                  if (_loadingLists)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: LinearProgressIndicator(
+                          color: TN.primary,
+                          backgroundColor: Color(0xFFE8E8E9)),
+                    )
+                  else if (_listError)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                          onPressed: _loadLists,
+                          style: TextButton.styleFrom(
+                              foregroundColor: TN.primary),
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: const Text('리스트 다시 불러오기')),
+                    )
+                  else if (vm.lists.isNotEmpty) ...[
+                    Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: TN.card(),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: Column(children: [
+                          for (var i = 0; i < vm.lists.length; i++) ...[
+                            if (i > 0)
+                              const Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: Color(0xFFE8E8E9)),
+                            _listRow(vm.lists[i], i),
+                          ],
+                        ]),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  _NewListButton(
+                      busy: _creating, onTap: _creating ? null : _createList),
+                  const SizedBox(height: 12),
+                  _optionCard(
+                    selected: _listId == null,
+                    onTap: () => setState(() => _listId = null),
+                    leading: Icons.map_outlined,
                     title: '리스트 없이 저장',
                     subtitle: '내 지도에만 장소를 저장해요.',
-                    leading: const Icon(Icons.map_outlined),
-                    selected: _listId == null,
-                    onTap: () => setState(() => _listId = null)),
-              ],
-            ])),
-      ]),
+                  ),
+                ],
+              ])),
+        ]),
+      ),
     );
   }
 
-  BoxDecoration get _border => BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xFFE1E3E7)));
-  InputDecoration _input(String hint) => InputDecoration(
-      hintText: hint,
-      filled: true,
-      fillColor: Colors.white,
-      hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF9699A2)),
-      contentPadding: const EdgeInsets.all(14),
-      enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFE1E3E7))),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)));
-  Widget _label(String text) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(text,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)));
-  Widget _heading(String title, String subtitle) => Padding(
-      padding: const EdgeInsets.only(bottom: 22),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title,
-            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        Text(subtitle,
-            style: const TextStyle(
-                fontSize: 13, color: Color(0xFF6D7079), height: 1.5)),
-      ]));
-  Widget _listTile(
-          {required String title,
-          String? subtitle,
-          required Widget leading,
-          bool selected = false,
-          VoidCallback? onTap}) =>
-      Padding(
-          padding: const EdgeInsets.only(bottom: 9),
+  Widget _radio(bool selected) => AnimatedContainer(
+        duration: TN.stateChange,
+        width: 22,
+        height: 22,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+              color: selected ? TN.primary : TN.outline,
+              width: selected ? 7 : 1.5),
+        ),
+      );
+
+  Widget _listRow(Map<String, dynamic> list, int index) {
+    final bookmarks = list['list_bookmarks'] as List? ?? [];
+    final id = list['id']?.toString();
+    final selected = _listId != null && _listId == id;
+    final tone = _tones[index % _tones.length];
+    return Semantics(
+      selected: selected,
+      child: InkWell(
+        onTap: () => setState(() => _listId = id),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 60),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                  color: tone.$1,
+                  borderRadius: BorderRadius.circular(TN.radiusMd)),
+              child: Icon(Icons.bookmark_outline_rounded,
+                  size: 22, color: tone.$2),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(list['name']?.toString() ?? '여행 리스트',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TN.titleMd),
+                    const SizedBox(height: 2),
+                    Text('${bookmarks.length}개 장소', style: TN.bodySm),
+                  ]),
+            ),
+            const SizedBox(width: 8),
+            _radio(selected),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _optionCard(
+          {required bool selected,
+          required VoidCallback onTap,
+          required IconData leading,
+          required String title,
+          String? subtitle}) =>
+      Semantics(
+        selected: selected,
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: TN.card(),
           child: Material(
-              color: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(
-                      color:
-                          selected ? Colors.black : const Color(0xFFE8E9EC))),
-              child: ListTile(
-                  onTap: onTap,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  leading: leading,
-                  title: Text(title,
-                      style: const TextStyle(
-                          fontSize: 14, fontWeight: FontWeight.w600)),
-                  subtitle: subtitle == null
-                      ? null
-                      : Text(subtitle,
-                          style: const TextStyle(
-                              fontSize: 12, color: Color(0xFF858892))),
-                  trailing: selected
-                      ? const Icon(Icons.check_circle, color: Colors.black)
-                      : null)));
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                child: Row(children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                        color: TN.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(TN.radiusMd)),
+                    child: Icon(leading, size: 20, color: TN.primary),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: TN.titleMd),
+                          if (subtitle != null) ...[
+                            const SizedBox(height: 2),
+                            Text(subtitle, style: TN.bodySm),
+                          ],
+                        ]),
+                  ),
+                  const SizedBox(width: 8),
+                  _radio(selected),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  InputDecoration _input(String hint) {
+    OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(TN.radiusMd),
+        borderSide: BorderSide(color: color, width: width));
+    return InputDecoration(
+        hintText: hint,
+        filled: true,
+        fillColor: Colors.white,
+        hintStyle: const TextStyle(fontSize: 15, color: Color(0xFF6B7276)),
+        contentPadding: const EdgeInsets.all(14),
+        enabledBorder: border(TN.outlineVariant, 1),
+        focusedBorder: border(TN.primary, 1.5),
+        border: border(TN.outlineVariant, 1));
+  }
+
+  Widget _label(String text, {bool optional = false}) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text.rich(TextSpan(
+          text: text,
+          style: const TextStyle(
+              fontSize: 13,
+              height: 18 / 13,
+              fontWeight: FontWeight.w600,
+              color: TN.onSurface),
+          children: [
+            if (optional)
+              const TextSpan(
+                  text: ' (선택)',
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                      color: TN.onSurfaceVariant)),
+          ])));
+
+  Widget _heading(String title, String subtitle) => Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: TN.headlineMd),
+        const SizedBox(height: 4),
+        Text(subtitle, style: TN.bodyMd),
+      ]));
+}
+
+/// 점선 테두리의 "새 리스트에 저장하기" 버튼입니다.
+class _NewListButton extends StatelessWidget {
+  const _NewListButton({required this.busy, required this.onTap});
+  final bool busy;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        painter: _DashedBorderPainter(),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(TN.radiusLg),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Row(children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                      color: TN.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(TN.radiusMd)),
+                  child: busy
+                      ? const Padding(
+                          padding: EdgeInsets.all(11),
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: TN.primary))
+                      : const Icon(Icons.create_new_folder_outlined,
+                          size: 20, color: TN.primary),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(busy ? '리스트 만드는 중…' : '새 리스트에 저장하기',
+                      style: TN.titleMd.copyWith(color: TN.primary)),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+class _DashedBorderPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rrect = RRect.fromRectAndRadius(
+        Offset.zero & size, const Radius.circular(TN.radiusLg));
+    canvas.drawRRect(rrect, Paint()..color = Colors.white);
+    final path = Path()..addRRect(rrect.deflate(.5));
+    final paint = Paint()
+      ..color = TN.outlineVariant
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (final metric in path.computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += 10) {
+        canvas.drawPath(metric.extractPath(d, d + 6), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
