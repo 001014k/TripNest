@@ -36,11 +36,7 @@ class UserService {
             .or('user1_id.eq.$userId,user2_id.eq.$userId'),
 
         // 공유 링크 수
-        _db
-            .from('shared_links')
-            .count(CountOption.exact)
-            .eq('user_id', userId)
-            .isFilter('deleted_at', null),
+        _countSharedLinks(userId),
       ]);
 
       return {
@@ -53,6 +49,23 @@ class UserService {
       debugPrint('getUserStats 오류: $e');
       debugPrint(stack.toString());
       rethrow;
+    }
+  }
+
+  /// 링크 하나에 장소가 여러 개면 장소마다 한 행씩 저장됩니다.
+  /// 공유 링크 목록과 같은 수가 나오도록 같은 조건으로 읽어 URL당 한 번만 셉니다.
+  Future<int> _countSharedLinks(String userId) async {
+    const pageSize = 1000;
+    final urls = <Object?>{};
+    for (var offset = 0;; offset += pageSize) {
+      final rows = await _db
+          .from('shared_links')
+          .select('url')
+          .eq('user_id', userId)
+          .order('id')
+          .range(offset, offset + pageSize - 1);
+      urls.addAll(rows.map((row) => row['url']));
+      if (rows.length < pageSize) return urls.length;
     }
   }
 

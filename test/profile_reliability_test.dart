@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fluttertrip/models/profile/userprofile_model.dart';
 import 'package:fluttertrip/services/profile/user_service.dart';
 import 'package:fluttertrip/viewmodels/profile/profile_viewmodel.dart';
+import 'package:http/http.dart' as http;
+
+import 'page_reliability_test.dart' show jsonResponse, signedClient;
 
 class _FakeUserService extends UserService {
   Object? statsError;
@@ -28,6 +31,27 @@ class _FakeUserService extends UserService {
 }
 
 void main() {
+  test('공유 링크는 장소가 아니라 원본 링크마다 한 번만 센다', () async {
+    // 1,002행이 두 쪽에 걸쳐 있어도 링크 두 개로 세야 합니다.
+    final rows = [
+      for (var i = 0; i < 1000; i++) {'url': 'https://a.example/post'},
+      {'url': 'https://b.example/post'},
+      {'url': 'https://a.example/post'},
+    ];
+    final client = await signedClient((r) async {
+      if (r.url.path.endsWith('/shared_links')) {
+        final query = r.url.queryParameters;
+        final offset = int.parse(query['offset'] ?? '0');
+        return jsonResponse(
+            rows.skip(offset).take(int.parse(query['limit']!)).toList());
+      }
+      return http.Response('', 200, headers: {'content-range': '*/3'});
+    });
+    final stats = await UserService(client: client).getUserStats('me');
+    expect(stats['shared_links'], 2);
+    expect(stats['markers'], 3);
+  });
+
   group('로그아웃', () {
     test('푸시 기기 해제가 실패해도 로그아웃을 진행한다', () async {
       var signedOut = false;

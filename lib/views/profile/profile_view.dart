@@ -58,6 +58,12 @@ class _ProfilePageState extends State<ProfilePage> {
     context.read<ProfileViewModel>().fetchUserStats(widget.userId);
   }
 
+  /// 목록에서 링크를 지우거나 더했을 수 있어, 돌아오면 개수를 다시 셉니다.
+  Future<void> _openSharedLinks() async {
+    await Navigator.pushNamed(context, '/shared_link');
+    _refreshPlaces();
+  }
+
   Future<void> _openSavedPlaces() async {
     await Navigator.pushNamed(context, '/marker_list');
     _refreshPlaces();
@@ -140,7 +146,10 @@ class _ProfilePageState extends State<ProfilePage> {
               const SizedBox(height: 12),
               if (viewModel.errorMessage != null)
                 _buildLoadError(viewModel.errorMessage!),
-              _ProfileHero(viewModel: viewModel, onPlaces: _openSavedPlaces),
+              _ProfileHero(
+                  viewModel: viewModel,
+                  onPlaces: _openSavedPlaces,
+                  onLinks: _openSharedLinks),
               const SizedBox(height: TN.sectionGap),
               _sectionLabel('내 정보'),
               _menuCard([
@@ -391,8 +400,11 @@ class _ProfilePageState extends State<ProfilePage> {
 // ================================
 class _ProfileHero extends StatelessWidget {
   final ProfileViewModel viewModel;
-  final VoidCallback onPlaces;
-  const _ProfileHero({required this.viewModel, required this.onPlaces});
+  final VoidCallback onPlaces, onLinks;
+  const _ProfileHero(
+      {required this.viewModel,
+      required this.onPlaces,
+      required this.onLinks});
   @override
   Widget build(BuildContext context) {
     final avatar = viewModel.avatarUrl;
@@ -457,7 +469,7 @@ class _ProfileHero extends StatelessWidget {
             const VerticalDivider(
                 width: 1, indent: 10, endIndent: 10, color: TN.outlineVariant),
             _stat('공유 링크', viewModel.stats?['shared_links'] ?? 0,
-                onTap: () => Navigator.pushNamed(context, '/shared_link')),
+                onTap: onLinks),
           ])),
         ),
       ]),
