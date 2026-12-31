@@ -1,8 +1,8 @@
 import '../../models/places/place_photo.dart';
 import '../../widgets/places/lazy_place_photo.dart';
-import '../../services/infrastructure/server_api_client.dart';
 import '../../widgets/markers/marker_delete_dialog.dart';
 import '../../widgets/places/place_keyword_icon.dart';
+import '../../widgets/places/static_map_preview.dart';
 import '../../widgets/common/app_photo_hero.dart';
 import '../../navigation/app_page_route.dart';
 import '../../widgets/common/app_overlays.dart';
@@ -295,7 +295,10 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
                                 ]),
                           )),
                       const SizedBox(height: 12),
-                      _MapPreview(vm: vm, onTap: () => _openMap(ctx, vm)),
+                      StaticMapPreview(
+                          position: vm.marker.position,
+                          pinIcon: _categoryIcon(vm.keyword),
+                          onTap: () => _openMap(ctx, vm)),
                       if (vm.rating != null || vm.reviewCount != null) ...[
                         const SizedBox(height: TN.sectionGap),
                         // ── 방문자 리뷰 ──
@@ -842,98 +845,6 @@ class _ReviewCard extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class _MapPreview extends StatefulWidget {
-  const _MapPreview({required this.vm, required this.onTap});
-
-  final MarkerDetailViewModel vm;
-  final VoidCallback onTap;
-  @override
-  State<_MapPreview> createState() => _MapPreviewState();
-}
-
-class _MapPreviewState extends State<_MapPreview> {
-  MarkerDetailViewModel get vm => widget.vm;
-  final _images = <String, Future<Uint8List>>{};
-  Future<Uint8List> _mapImage(String url) => _images.putIfAbsent(url, () async {
-        final response = await ServerApiClient()
-            .get(Uri.parse(url))
-            .timeout(const Duration(seconds: 15));
-        if (response.statusCode != 200) {
-          throw StateError('지도 미리보기를 가져오지 못했어요.');
-        }
-        return response.bodyBytes;
-      });
-  @override
-  Widget build(BuildContext context) {
-    final position = vm.marker.position;
-    final staticMapUrl = _buildStaticMapUrl(position);
-    return Semantics(
-      button: true,
-      label: '지도에서 위치 보기',
-      child: Container(
-        height: 160,
-        clipBehavior: Clip.antiAlias,
-        decoration: TN.card(),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: widget.onTap,
-            child: Stack(fit: StackFit.expand, children: [
-              FutureBuilder<Uint8List>(
-                  future: _mapImage(staticMapUrl),
-                  builder: (context, snapshot) => snapshot.hasData
-                      ? Image.memory(snapshot.data!,
-                          fit: BoxFit.cover,
-                          excludeFromSemantics: true,
-                          errorBuilder: (_, __, ___) => const ColoredBox(
-                              color: Color(0xFFEEF0F1),
-                              child:
-                                  Icon(Icons.map_outlined, color: TN.outline)))
-                      : const ColoredBox(color: Color(0xFFEEF0F1))),
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                      color: TN.primary,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: TN.surface, width: 2),
-                      boxShadow: const [
-                        BoxShadow(
-                            color: Color(0x241A1C1D),
-                            blurRadius: 6,
-                            offset: Offset(0, 2))
-                      ]),
-                  child: Icon(_categoryIcon(vm.keyword),
-                      color: TN.onPrimary, size: 22),
-                ),
-              ),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-
-  String _buildStaticMapUrl(LatLng position) {
-    final location =
-        '${position.latitude.toStringAsFixed(6)},${position.longitude.toStringAsFixed(6)}';
-    return Uri.https(
-      'maps.googleapis.com',
-      '/maps/api/staticmap',
-      {
-        'center': location,
-        'zoom': '16',
-        'size': '640x328',
-        'scale': '2',
-        'format': 'png',
-        'style': 'saturation:-75|lightness:20',
-        'key': 'server-managed',
-      },
-    ).toString();
   }
 }
 

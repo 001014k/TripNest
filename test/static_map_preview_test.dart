@@ -27,6 +27,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('누를 수 있는 지도는 눌렀을 때 동작하고 버튼으로 읽힌다', (tester) async {
+    final semantics = tester.ensureSemantics();
+    var taps = 0;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Center(
+                child: SizedBox(
+                    width: 350,
+                    child: StaticMapPreview(
+                        position: const LatLng(37.3, 127.3),
+                        loader: (_) async => _png,
+                        onTap: () => taps++))))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(StaticMapPreview));
+    expect(taps, 1);
+    expect(find.bySemanticsLabel('지도에서 위치 보기'), findsOneWidget);
+    semantics.dispose();
+  });
+
   testWidgets('실패하면 버튼을 눌러 다시 불러오고 성공한 결과만 재사용한다', (tester) async {
     var calls = 0;
     Future<Uint8List?> loader(String _) async {

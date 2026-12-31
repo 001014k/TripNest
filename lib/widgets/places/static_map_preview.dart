@@ -12,9 +12,13 @@ class StaticMapPreview extends StatefulWidget {
       {super.key,
       required this.position,
       this.pinIcon = Icons.add_location_rounded,
+      this.onTap,
       this.loader});
   final LatLng position;
   final IconData pinIcon;
+
+  /// 지도를 눌렀을 때 할 일입니다. 없으면 보기만 하는 지도예요.
+  final VoidCallback? onTap;
 
   /// 테스트에서 네트워크 대신 쓸 조회 함수입니다. 실패하면 예외를 던져요.
   final Future<Uint8List?> Function(String url)? loader;
@@ -116,8 +120,9 @@ class _StaticMapPreviewState extends State<StaticMapPreview> {
                 ]);
               }
               return Semantics(
-                label: '선택한 위치 지도',
-                image: true,
+                label: widget.onTap == null ? '선택한 위치 지도' : '지도에서 위치 보기',
+                image: widget.onTap == null,
+                button: widget.onTap != null,
                 child: Stack(fit: StackFit.expand, children: [
                   if (done && snapshot.data != null)
                     Image.memory(snapshot.data!,
@@ -127,6 +132,10 @@ class _StaticMapPreviewState extends State<StaticMapPreview> {
                   else
                     _placeholder,
                   Center(child: _pin()),
+                  if (widget.onTap != null)
+                    Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(onTap: widget.onTap)),
                 ]),
               );
             },
