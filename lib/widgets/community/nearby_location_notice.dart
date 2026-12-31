@@ -6,7 +6,11 @@ import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 /// 작은 화면이나 큰 글자 설정에서도 위치 복구 안내를 스크롤할 수 있게 합니다.
 class NearbyLocationNotice extends StatelessWidget {
-  const NearbyLocationNotice({super.key, required this.onRetry});
+  const NearbyLocationNotice(
+      {super.key, required this.onRetry, this.needsSettings = true});
+
+  /// 위치 기능이나 권한이 꺼져 있으면 true, 허용했지만 위치를 못 찾았으면 false입니다.
+  final bool needsSettings;
   final VoidCallback onRetry;
 
   Future<void> _showHelp(BuildContext context) async {
@@ -103,8 +107,12 @@ class NearbyLocationNotice extends StatelessWidget {
               height: 56,
               decoration: const BoxDecoration(
                   color: TN.secondaryContainer, shape: BoxShape.circle),
-              child: const Icon(Icons.location_off_outlined,
-                  size: 28, color: TN.primaryContainer),
+              child: Icon(
+                  needsSettings
+                      ? Icons.location_off_outlined
+                      : Icons.location_searching_rounded,
+                  size: 28,
+                  color: TN.primaryContainer),
             ),
             const SizedBox(height: 16),
             Semantics(
@@ -113,25 +121,31 @@ class NearbyLocationNotice extends StatelessWidget {
                   textAlign: TextAlign.center, style: TN.headlineSm),
             ),
             const SizedBox(height: 6),
-            const Text('내 주변의 여행 이야기를 보여드리기 위해\n위치 서비스가 필요해요.',
-                textAlign: TextAlign.center, style: TN.bodyMd),
-            const SizedBox(height: 16),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                  color: TN.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(TN.radiusMd)),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                        ios ? '설정 > 개인정보 보호 > 위치 서비스에서' : '설정 > 위치에서 위치 사용을 켜고',
-                        style: TN.bodySm),
-                    const SizedBox(height: 4),
-                    const Text('TripNest의 위치 접근을 허용해 주세요.', style: TN.bodySm),
-                  ]),
-            ),
+            Text(
+                needsSettings
+                    ? '내 주변의 여행 이야기를 보여드리기 위해\n위치 서비스가 필요해요.'
+                    : '위치 신호가 약하면 시간이 걸릴 수 있어요.\n잠시 후 다시 시도해 주세요.',
+                textAlign: TextAlign.center,
+                style: TN.bodyMd),
+            if (needsSettings) ...[
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                    color: TN.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(TN.radiusMd)),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          ios ? '설정 > 개인정보 보호 > 위치 서비스에서' : '설정 > 위치에서 위치 사용을 켜고',
+                          style: TN.bodySm),
+                      const SizedBox(height: 4),
+                      const Text('TripNest의 위치 접근을 허용해 주세요.', style: TN.bodySm),
+                    ]),
+              ),
+            ],
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
@@ -168,8 +182,12 @@ class NearbyLocationNotice extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 16),
-        const Text('위치를 허용하지 않아도 최근·인기 이야기는 볼 수 있어요.',
-            textAlign: TextAlign.center, style: TN.bodySm),
+        Text(
+            needsSettings
+                ? '위치를 허용하지 않아도 최근·인기 이야기는 볼 수 있어요.'
+                : '최근·인기 이야기는 지금도 볼 수 있어요.',
+            textAlign: TextAlign.center,
+            style: TN.bodySm),
       ]),
     );
   }

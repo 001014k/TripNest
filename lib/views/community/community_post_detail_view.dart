@@ -555,7 +555,12 @@ class _CommentComposer extends StatelessWidget {
                       hintText: '댓글을 남겨보세요',
                       hintStyle:
                           TextStyle(fontSize: 15, color: Color(0xFF6B7276)),
+                      // 바깥 회색 칸이 배경이라 공통 테마의 흰 바탕과 테두리는 끕니다.
+                      filled: false,
                       border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
                       isDense: true,
                       contentPadding: EdgeInsets.symmetric(vertical: 12),
                     ),

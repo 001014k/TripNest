@@ -49,6 +49,9 @@ class CommunityBoardView extends StatelessWidget {
   }
 }
 
+/// 내 주변 이야기를 못 보여 준 까닭입니다.
+enum _LocationIssue { settings, notFound }
+
 class _CommunityBoardBody extends StatefulWidget {
   const _CommunityBoardBody();
   @override
@@ -61,7 +64,7 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
   int _nearbyRequest = 0;
   bool _locating = false;
   String _locationProgress = '현재 위치를 확인하고 있어요…';
-  String? _locationError;
+  _LocationIssue? _locationIssue;
   Future<void> _selectTab(int tab) async {
     final vm = context.read<CommunityBoardViewModel>();
     StorySavedPlaces.refresh();
@@ -81,12 +84,15 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
     }
     setState(() {
       _locating = true;
-      _locationError = null;
+      _locationIssue = null;
       _locationProgress = '현재 위치를 확인하고 있어요…';
     });
+    // 권한 문제일 때만 설정을 안내하고, 단순히 못 찾았으면 다시 시도를 권합니다.
+    var issue = _LocationIssue.notFound;
     try {
       if (!await Geolocator.isLocationServiceEnabled()
           .timeout(const Duration(seconds: 2))) {
+        issue = _LocationIssue.settings;
         throw StateError('위치 서비스를 켜주세요.');
       }
       var permission = await Geolocator.checkPermission()
@@ -100,6 +106,7 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
+        issue = _LocationIssue.settings;
         throw StateError('내 주변 이야기를 보려면 위치 권한이 필요해요.');
       }
       final position = await Geolocator.getCurrentPosition(
@@ -117,8 +124,7 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
           lng: position.longitude);
     } catch (_) {
       if (mounted && request == _nearbyRequest) {
-        setState(
-            () => _locationError = '현재 위치를 확인할 수 없어요. 위치 서비스와 권한을 확인해 주세요.');
+        setState(() => _locationIssue = issue);
       }
     } finally {
       if (mounted && request == _nearbyRequest) {
@@ -225,8 +231,11 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
                 child: Builder(
                   builder: (context) {
                     // 다른 피드를 불러오는 중이더라도 위치 오류 안내를 가리면 안 돼요.
-                    if (_tab == 2 && _locationError != null) {
-                      return NearbyLocationNotice(onRetry: () => _selectTab(2));
+                    if (_tab == 2 && _locationIssue != null) {
+                      return NearbyLocationNotice(
+                          needsSettings:
+                              _locationIssue == _LocationIssue.settings,
+                          onRetry: () => _selectTab(2));
                     }
                     if (_tab == 2 && _locating) {
                       return Column(children: [
@@ -551,7 +560,8 @@ class _PopularCard extends StatelessWidget {
                       CommunityPostPhoto(post: post),
                       if (post.isMarkerShare)
                         Positioned(
-                          top: 4,
+                          // 사진 위쪽의 키워드와 Google Maps 출처를 가리지 않게 아래에 둡니다.
+                          bottom: 4,
                           right: 4,
                           // 사진이 밝아도 보이도록 흰 원 위에 놓습니다.
                           child: Stack(alignment: Alignment.center, children: [

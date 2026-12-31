@@ -161,6 +161,13 @@ void main() {
                 of: find.byType(ListView), matching: find.byType(Scrollable))
             .first);
     expect(find.byTooltip('댓글 등록'), findsOneWidget);
+    // 공통 테마의 흰 바탕과 테두리가 회색 입력칸 안에 겹치지 않아야 합니다.
+    final input = tester
+        .widget<InputDecorator>(find.byType(InputDecorator).last)
+        .decoration;
+    expect(input.filled, isFalse);
+    expect(input.enabledBorder, InputBorder.none);
+    expect(input.focusedBorder, InputBorder.none);
     expect(tester.takeException(), isNull);
   });
 
@@ -239,6 +246,33 @@ void main() {
     await tester.pump();
     expect(find.text('현재 위치를 확인할 수 없어요'), findsOneWidget);
     expect(find.text('현재 위치를 확인하고 있어요…'), findsNothing);
+    // 권한은 허용돼 있으므로 권한을 켜라고 하지 않고 다시 시도를 권합니다.
+    expect(find.text('TripNest의 위치 접근을 허용해 주세요.'), findsNothing);
+    expect(find.textContaining('잠시 후 다시 시도해 주세요.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Nearby asks for permission only when it is denied',
+      (tester) async {
+    const channel = MethodChannel('flutter.baseflow.com/geolocator');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+        (call) async {
+      if (call.method == 'isLocationServiceEnabled') return true;
+      if (call.method == 'checkPermission') return 1;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => ChangeNotifierProvider(
+          create: (_) => FriendManagementViewModel(), child: child),
+      home: const CommunityBoardView(),
+    ));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('내 주변'));
+    await tester.pumpAndSettle();
+    expect(find.text('TripNest의 위치 접근을 허용해 주세요.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
