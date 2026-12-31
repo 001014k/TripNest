@@ -219,7 +219,7 @@ class SharedLinkDetailViewModel extends ChangeNotifier {
           markSaved(place);
         }
       } catch (error) {
-        debugPrint('공유 장소 저장 실패: $error');
+        debugPrint('공유 장소 저장 실패: ${error.runtimeType}');
       }
     }
     return count;

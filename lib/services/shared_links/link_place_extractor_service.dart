@@ -129,8 +129,6 @@ class LinkPlaceExtractorService {
     String? sharedText,
   }) async {
     debugPrint('📸 [Instagram] 장소 분석 시작');
-    debugPrint('🔗 URL: $url');
-    debugPrint('📄 sharedText: $sharedText');
 
     try {
       // 1. Apify로 Instagram 원본 데이터 가져오기
@@ -178,7 +176,6 @@ class LinkPlaceExtractorService {
       }
 
       debugPrint('📝 [Instagram] caption 확보');
-      debugPrint(caption);
 
       // 2. Gemini로 장소 추출
       debugPrint('🤖 [Instagram] Gemini 장소 분석 요청');
@@ -192,13 +189,6 @@ class LinkPlaceExtractorService {
         '${placeSources.length}개 추출',
       );
 
-      for (final source in placeSources) {
-        debugPrint(
-          '📍 [Instagram] 추출된 장소: '
-          '${source.name} | ${source.address}',
-        );
-      }
-
       if (placeSources.isEmpty) {
         debugPrint('⚠️ [Instagram] 추출된 장소가 없습니다.');
         return const [];
@@ -208,11 +198,6 @@ class LinkPlaceExtractorService {
       final resultsByPlace = await Future.wait(
         placeSources.map((source) async {
           try {
-            debugPrint(
-              '🔎 [Instagram] Google Places 검색: '
-              '${source.name} | ${source.address}',
-            );
-
             final query = [
               source.name,
               if (source.address != null && source.address!.trim().isNotEmpty)
@@ -222,10 +207,7 @@ class LinkPlaceExtractorService {
             final matches = await _searchPlaces(query);
 
             if (matches.isEmpty) {
-              debugPrint(
-                '⚠️ [Instagram] Google 검색 결과 없음: '
-                '${source.name}',
-              );
+              debugPrint('⚠️ [Instagram] Google 검색 결과 없음');
               return null;
             }
 
@@ -236,21 +218,9 @@ class LinkPlaceExtractorService {
             final best = matches.first;
             final preview = best.preview;
 
-            debugPrint(
-              '✅ [Instagram] 장소 확인: '
-              '${source.name} → '
-              '${preview.title} | '
-              '${preview.address} | '
-              '${preview.latitude}, '
-              '${preview.longitude}',
-            );
-
             return preview.copyWith(url: url, title: source.name);
           } catch (e) {
-            debugPrint(
-              '❌ [Instagram] 장소 검색 실패: '
-              '${source.name} | $e',
-            );
+            debugPrint('❌ [Instagram] 장소 검색 실패: ${e.runtimeType}');
             return null;
           }
         }),
@@ -277,25 +247,11 @@ class LinkPlaceExtractorService {
         '🎯 [Instagram] 최종 장소 ${finalResults.length}개',
       );
 
-      for (var i = 0; i < finalResults.length; i++) {
-        final preview = finalResults[i];
-
-        debugPrint(
-          '   📍 ${i + 1}. '
-          '${preview.title} | '
-          '${preview.address} | '
-          '${preview.latitude}, '
-          '${preview.longitude}',
-        );
-      }
-
       return finalResults;
     } on InstagramAccessException {
       rethrow;
     } catch (e, stackTrace) {
-      debugPrint(
-        '❌ [Instagram] 장소 분석 실패: $e',
-      );
+      debugPrint('❌ [Instagram] 장소 분석 실패: ${e.runtimeType}');
       debugPrint('$stackTrace');
 
       return const [];

@@ -84,14 +84,6 @@ class _SharedLinkViewState extends State<SharedLinkView>
         debugPrint('공유 파일 개수: ${sharedFiles.length}');
 
         for (final file in sharedFiles) {
-          debugPrint('------------------------------');
-          debugPrint('type: ${file.type}');
-          debugPrint('path: ${file.path}');
-          debugPrint('mimeType: ${file.mimeType}');
-          debugPrint('thumbnail: ${file.thumbnail}');
-        }
-
-        for (final file in sharedFiles) {
           if (file.type == SharedMediaType.text ||
               file.type == SharedMediaType.url) {
             _handleSharedFile(file);
@@ -107,14 +99,6 @@ class _SharedLinkViewState extends State<SharedLinkView>
       (List<SharedMediaFile> sharedFiles) {
         debugPrint('========== INITIAL SHARE ==========');
         debugPrint('공유 파일 개수: ${sharedFiles.length}');
-
-        for (final file in sharedFiles) {
-          debugPrint('------------------------------');
-          debugPrint('type: ${file.type}');
-          debugPrint('path: ${file.path}');
-          debugPrint('mimeType: ${file.mimeType}');
-          debugPrint('thumbnail: ${file.thumbnail}');
-        }
 
         for (final file in sharedFiles) {
           if (file.type == SharedMediaType.text ||
@@ -229,7 +213,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
         await Future<void>.delayed(const Duration(milliseconds: 480));
       }
     } catch (error, stackTrace) {
-      debugPrint('링크 처리 실패: $error\n$stackTrace');
+      debugPrint('링크 처리 실패: ${error.runtimeType}\n$stackTrace');
       failure = error is FormatException ? error.message : '링크를 처리하지 못했어요.';
     } finally {
       if (dialog.isActive) navigator.removeRoute(dialog);
@@ -610,7 +594,7 @@ class _LinkRowState extends State<_LinkRow> {
           .loadPreview(widget.link.url);
       if (mounted) setState(() => _previewData = data);
     } catch (e) {
-      debugPrint('링크 미리보기 로드 실패: $e');
+      debugPrint('링크 미리보기 로드 실패: ${e.runtimeType}');
     }
   }
 

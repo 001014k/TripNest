@@ -234,7 +234,7 @@ class SharedLinkService {
           }).eq('id', existing['id']);
         }
 
-        debugPrint('이미 저장된 링크입니다: $url');
+        debugPrint('이미 저장된 링크입니다.');
         return;
       }
 
@@ -255,9 +255,9 @@ class SharedLinkService {
         throw Exception('링크를 저장하지 못했어요.');
       }
 
-      debugPrint('링크 저장 성공 ($platform): $url');
+      debugPrint('링크 저장 성공 ($platform)');
     } catch (e) {
-      debugPrint('링크 저장 중 예외 발생: $e');
+      debugPrint('링크 저장 중 예외 발생: ${e.runtimeType}');
       rethrow;
     }
   }

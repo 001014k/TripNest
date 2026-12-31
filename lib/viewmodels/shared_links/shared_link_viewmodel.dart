@@ -137,9 +137,6 @@ class SharedLinkViewModel extends ChangeNotifier {
     String url, {
     String? sharedText,
   }) {
-    debugPrint('📥 [queueIncomingLink] URL 수신: $url');
-    debugPrint('📄 [queueIncomingLink] 공유 원문: $sharedText');
-
     if (_pendingSharedLinks.any((link) => link.url == url)) return;
     _pendingSharedLinks.add(PendingSharedLink(
       url: url,
@@ -152,12 +149,6 @@ class SharedLinkViewModel extends ChangeNotifier {
   PendingSharedLink? consumePendingSharedLink() {
     if (_pendingSharedLinks.isEmpty) return null;
     final pending = _pendingSharedLinks.removeAt(0);
-    debugPrint(
-      '📤 [consumePendingSharedLink] URL 소비: ${pending.url}',
-    );
-    debugPrint(
-      '📄 [consumePendingSharedLink] 원문 소비: ${pending.sharedText}',
-    );
     notifyListeners();
     return pending;
   }
@@ -206,7 +197,7 @@ class SharedLinkViewModel extends ChangeNotifier {
 
   // ✅ 공유 링크 저장
   Future<void> _saveLink(String url, {LinkPlacePreview? placePreview}) async {
-    debugPrint('🔹 [saveLink] 호출됨: $url');
+    debugPrint('🔹 [saveLink] 호출됨');
     errorMessage = null;
 
     if (_lastSavedUrl == url) {
@@ -239,9 +230,8 @@ class SharedLinkViewModel extends ChangeNotifier {
     } catch (e) {
       if (_disposed) return;
       // 원본 에러는 로그에만 남기고, 화면에는 안내 문구만 보여 줍니다.
-      debugPrint('링크 저장 실패: $e');
       errorMessage = '링크를 저장하지 못했어요. 다시 시도해 주세요.';
-      debugPrint('❌ [saveLink] 오류 발생: $e');
+      debugPrint('❌ [saveLink] 오류 발생: ${e.runtimeType}');
     }
 
     notifyListeners();
@@ -253,7 +243,7 @@ class SharedLinkViewModel extends ChangeNotifier {
   ) async {
     debugPrint(
       '🔹 [saveMultiplePlaces] 호출됨: '
-      'url=$url, places=${previews.length}',
+      'places=${previews.length}',
     );
 
     errorMessage = null;
@@ -279,11 +269,10 @@ class SharedLinkViewModel extends ChangeNotifier {
       await _loadSharedLinks(afterMutation: true);
     } catch (e) {
       if (_disposed) return;
-      debugPrint('공유 장소 저장 실패: $e');
       errorMessage = '장소를 저장하지 못했어요. 다시 시도해 주세요.';
 
       debugPrint(
-        '❌ [saveMultiplePlaces] 오류: $e',
+        '❌ [saveMultiplePlaces] 오류: ${e.runtimeType}',
       );
     }
 
@@ -326,9 +315,6 @@ class SharedLinkViewModel extends ChangeNotifier {
       _linkCursor = loaded.isEmpty ? null : loaded.last;
       hasMoreLinks = loaded.length == 40;
       debugPrint('✅ [loadSharedLinks] 불러온 링크 개수: ${sharedLinks.length}');
-      for (final link in sharedLinks) {
-        debugPrint('   ↳ ${link.platform} | ${link.url}');
-      }
     } catch (e) {
       if (_disposed || revision != _loadRevision) return;
       debugPrint('공유 링크 조회 실패: $e');
