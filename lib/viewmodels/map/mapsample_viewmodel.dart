@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show SynchronousFuture;
 import '../../services/map/map_marker_repository.dart';
 import '../../services/map/map_route_repository.dart';
 import '../../services/map/map_search_service.dart';
+import '../../services/map/route_order.dart';
 import '../../design/map_style.dart';
 import 'dart:async';
 import 'dart:io';
@@ -115,11 +116,20 @@ class MapSampleViewModel extends ChangeNotifier {
         ));
   }
 
+  /// 장소마다 하나씩 만든 번호 핀입니다.
   Set<Marker>? _routeMarkers;
+
+  /// 겹치는 번호를 합쳐 지도에 실제로 그리는 핀입니다.
+  Set<Marker>? _routePins;
+  String? _routeGroupKey;
+
+  /// 번호가 여러 개 적힌 핀을 눌렀을 때 그 장소들을 순서대로 넘깁니다.
+  void Function(List<Marker> places)? onRouteGroupTapped;
   int _routeRevision = 0;
 
   Set<Marker> get displayMarkers {
-    if (_routeMarkers != null) return _routeMarkers!;
+    final route = _routePins ?? _routeMarkers;
+    if (route != null) return route;
     // 클러스터 계산이 끝나기 전에는 저장된 마커를 임시로 표시한다.
     return _clusteredMarkers.isEmpty
         ? _filteredMarkers
@@ -737,9 +747,15 @@ class MapSampleViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void clearPolylines() {
+  void _clearRoutePins() {
     _routeRevision++;
     _routeMarkers = null;
+    _routePins = null;
+    _routeGroupKey = null;
+  }
+
+  void clearPolylines() {
+    _clearRoutePins();
     _polygonPoints.clear();
     notifyListeners();
   }
@@ -857,7 +873,7 @@ class MapSampleViewModel extends ChangeNotifier {
     final numbered =
         await Future.wait(markers.asMap().entries.map((entry) async {
       final icon =
-          await _markerIconService.createRouteMarker(entry.key + 1);
+          await _markerIconService.createRouteMarker('${entry.key + 1}');
       return entry.value.copyWith(
         iconParam: icon,
         anchorParam: const Offset(.5, .5),
@@ -866,6 +882,40 @@ class MapSampleViewModel extends ChangeNotifier {
     if (revision != _routeRevision || _isDisposed) return;
     _routeMarkers = numbered.toSet();
     _polygonPoints = markers.map((marker) => marker.position).toList();
+    _routeGroupKey = null;
+    await _groupRoutePins();
+  }
+
+  /// 지금 확대 정도에서 겹치는 번호 핀을 하나로 합칩니다.
+  /// 확대하거나 축소해도 묶음이 그대로면 다시 그리지 않아요.
+  Future<void> _groupRoutePins() async {
+    final places = _routeMarkers?.toList();
+    if (places == null) return;
+    final groups = groupOverlappingPins(
+        [for (final place in places) place.position], currentZoom);
+    final key = groups.join('|');
+    if (key == _routeGroupKey) return;
+    _routeGroupKey = key;
+    final revision = _routeRevision;
+    final pins = await Future.wait(groups.map((group) async {
+      final first = places[group.first];
+      if (group.length == 1) return first;
+      final members = [for (final index in group) places[index]];
+      return Marker(
+        markerId: MarkerId('route_group_${group.join('_')}'),
+        position: first.position,
+        anchor: const Offset(.5, .5),
+        // 옆 핀과 살짝 닿아도 함께 적은 번호가 가려지지 않게 합니다.
+        zIndexInt: 1,
+        icon: await _markerIconService.createRouteMarker(
+            routeNumbersLabel([for (final index in group) index + 1])),
+        onTap: () => onRouteGroupTapped?.call(members),
+      );
+    }));
+    if (revision != _routeRevision || key != _routeGroupKey || _isDisposed) {
+      return;
+    }
+    _routePins = pins.toSet();
     notifyListeners();
   }
 
@@ -1000,7 +1050,9 @@ class MapSampleViewModel extends ChangeNotifier {
     // 카메라 이동 중에도 갱신하되 매 프레임마다 지도 채널을 호출하지 않는다.
     _clusterRefreshTimer ??= Timer(const Duration(milliseconds: 150), () {
       _clusterRefreshTimer = null;
-      if (!_isDisposed) clusterManager?.updateMap();
+      if (_isDisposed) return;
+      clusterManager?.updateMap();
+      unawaited(_groupRoutePins());
     });
   }
 
@@ -1008,6 +1060,7 @@ class MapSampleViewModel extends ChangeNotifier {
     _clusterRefreshTimer?.cancel();
     _clusterRefreshTimer = null;
     clusterManager?.updateMap();
+    unawaited(_groupRoutePins());
   }
 
   Future<BitmapDescriptor> createCustomMarkerImage(
@@ -1044,8 +1097,7 @@ class MapSampleViewModel extends ChangeNotifier {
 
   // 리스트에 있는 마커를 필터링하여 지도에 표시
   void setFilteredMarkers(List<Marker> markers) {
-    _routeRevision++;
-    _routeMarkers = null;
+    _clearRoutePins();
     _filteredMarkers = markers.toSet();
 
     _filteredPlaces = markers.map((marker) {

@@ -242,12 +242,16 @@ class MapPlaceRow extends StatelessWidget {
       required this.subtitle,
       required this.onTap,
       this.trailing,
+      this.leading,
       this.padding = const EdgeInsets.symmetric(horizontal: 20, vertical: 8)});
   final IconData icon;
   final TNTone tone;
   final String title, subtitle;
   final VoidCallback onTap;
   final Widget? trailing;
+
+  /// 아이콘 칸 대신 보여 줄 표시입니다.
+  final Widget? leading;
   final EdgeInsets padding;
 
   @override
@@ -261,7 +265,7 @@ class MapPlaceRow extends StatelessWidget {
               child: Padding(
                 padding: padding,
                 child: Row(children: [
-                  TNThumb(icon: icon, size: 44, tone: tone),
+                  leading ?? TNThumb(icon: icon, size: 44, tone: tone),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -301,6 +305,28 @@ TNTone mapKeywordTone(String? keyword) =>
       _ => TNTone.neutral,
     };
 
+/// 지도의 번호 핀과 같은 모양의 방문 순서입니다.
+class RouteNumber extends StatelessWidget {
+  const RouteNumber(this.number, {super.key});
+  final int number;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        alignment: Alignment.center,
+        width: 30,
+        height: 30,
+        decoration:
+            const BoxDecoration(color: TN.primary, shape: BoxShape.circle),
+        child: Text('$number',
+            textScaler: TextScaler.noScaling,
+            semanticsLabel: '$number번째',
+            style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: Colors.white)),
+      );
+}
+
 /// 저장한 장소 한 줄입니다. 이름과 주소는 줄이 화면에 나올 때만 불러와요.
 class MapSavedPlaceRow extends StatefulWidget {
   const MapSavedPlaceRow(
@@ -308,7 +334,13 @@ class MapSavedPlaceRow extends StatefulWidget {
       required this.keyword,
       required this.isOwn,
       required this.load,
-      required this.onTap});
+      required this.onTap,
+      this.number,
+      this.padding = const EdgeInsets.symmetric(horizontal: 20, vertical: 8)});
+
+  /// 방문 순서입니다. 있으면 종류 아이콘 대신 보여 줍니다.
+  final int? number;
+  final EdgeInsets padding;
   final String keyword;
   final bool isOwn;
   final Future<PlaceText> Function() load;
@@ -331,6 +363,10 @@ class _MapSavedPlaceRowState extends State<MapSavedPlaceRow> {
           return MapPlaceRow(
             icon: placeKeywordIcon(keyword),
             tone: mapKeywordTone(keyword),
+            padding: widget.padding,
+            leading: widget.number == null
+                ? null
+                : RouteNumber(widget.number!),
             title: name.isNotEmpty
                 ? name
                 : snapshot.connectionState == ConnectionState.done

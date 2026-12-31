@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -81,22 +82,18 @@ class MarkerIconService {
   }
 
   /// 여행 리스트의 방문 순서를 적은 핀입니다. 묶음 핀과 헷갈리지 않게 색을 다르게 합니다.
-  Future<BitmapDescriptor> createRouteMarker(int number) => _cached(
-      _clusterCache,
-      'route|$number',
-      () => _drawClusterMarker(36, '$number', color: const Color(0xFF003747)));
+  ///
+  /// 겹친 장소는 '5·6'처럼 함께 적으며, 글자가 길면 옆으로만 늘어납니다.
+  Future<BitmapDescriptor> createRouteMarker(String label) {
+    if (_clusterCache.length >= _clusterCacheLimit) _clusterCache.clear();
+    return _cached(_clusterCache, 'route|$label',
+        () => _drawClusterMarker(36, label, color: const Color(0xFF003747)));
+  }
 
   Future<BitmapDescriptor> _drawClusterMarker(int size, String text,
       {Color color = const Color(0xFF222222)}) async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)..scale(3);
-    final center = Offset(size / 2, size / 2);
-    canvas.drawCircle(center, size / 2, Paint()..color = Colors.white);
-    canvas.drawCircle(
-      center,
-      size / 2 - 2,
-      Paint()..color = color,
-    );
     final painter = TextPainter(
       textDirection: TextDirection.ltr,
       text: TextSpan(
@@ -108,18 +105,28 @@ class MarkerIconService {
         ),
       ),
     )..layout();
+    // 두 자리 숫자까지는 원이고, 더 길면 양 끝이 둥근 알약 모양이 됩니다.
+    final width = math.max(size, (painter.width + 20).ceil());
+    final outer = Rect.fromLTWH(0, 0, width.toDouble(), size.toDouble());
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(outer, Radius.circular(size / 2)),
+        Paint()..color = Colors.white);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            outer.deflate(2), Radius.circular(size / 2 - 2)),
+        Paint()..color = color);
     painter.paint(
       canvas,
-      Offset(size / 2 - painter.width / 2, size / 2 - painter.height / 2),
+      Offset(width / 2 - painter.width / 2, size / 2 - painter.height / 2),
     );
     final picture = recorder.endRecording();
-    final image = await picture.toImage(size * 3, size * 3);
+    final image = await picture.toImage(width * 3, size * 3);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     // PNG로 바꾼 뒤에는 원본 이미지가 필요 없으므로 바로 해제합니다.
     image.dispose();
     picture.dispose();
     return BitmapDescriptor.bytes(bytes!.buffer.asUint8List(),
-        width: size.toDouble(), height: size.toDouble());
+        width: width.toDouble(), height: size.toDouble());
   }
 
   Future<BitmapDescriptor> createKeywordMarker(String keyword) =>

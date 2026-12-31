@@ -220,20 +220,7 @@ class _RouteCardState extends State<_RouteCard> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 0, 8),
               child: Row(children: [
-                Container(
-                  alignment: Alignment.center,
-                  width: 30,
-                  height: 30,
-                  decoration: const BoxDecoration(
-                      color: TN.primary, shape: BoxShape.circle),
-                  child: Text('${widget.index + 1}',
-                      textScaler: TextScaler.noScaling,
-                      semanticsLabel: '${widget.index + 1}번째',
-                      style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white)),
-                ),
+                RouteNumber(widget.index + 1),
                 const SizedBox(width: 11),
                 Expanded(
                   child: FutureBuilder<PlaceText>(

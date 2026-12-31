@@ -4,6 +4,7 @@ import '../../navigation/app_tab_shell.dart';
 import '../../widgets/onboarding/screen_guide_target.dart';
 import '../../widgets/map/map_loading_placeholder.dart';
 import '../../widgets/map/route_order_sheet.dart';
+import '../../widgets/map/route_group_sheet.dart';
 import '../../widgets/map/selected_location_sheet.dart';
 import '../../widgets/map/map_place_panel.dart';
 import '../../services/map/route_order.dart';
@@ -112,8 +113,9 @@ class _MapSampleViewState extends State<MapSampleView>
     if (!mounted) return null;
     FocusManager.instance.primaryFocus?.unfocus();
     // 번호 핀처럼 지금 지도에 보이는 그림을 그대로 키웁니다.
+    // 다른 번호와 묶여 있어도 이 장소의 번호만 보여 줘요.
     var shown = marker;
-    for (final item in _viewModel.displayMarkers) {
+    for (final item in _viewModel.visiblePlaces) {
       if (item.markerId == marker.markerId) shown = item;
     }
     final previous = _panel;
@@ -633,6 +635,8 @@ class _MapSampleViewState extends State<MapSampleView>
         if (mounted && deleted) await _refreshSavedPlaces();
       };
 
+      viewModel.onRouteGroupTapped = _chooseRoutePlace;
+
       if (!_markerCallbacksReady.isCompleted) _markerCallbacksReady.complete();
       final initialMarkerId = (widget).initialMarkerId;
       if (initialMarkerId != null) {
@@ -990,6 +994,30 @@ class _MapSampleViewState extends State<MapSampleView>
       onPlace: (id) => vm.onMarkerTapped(MarkerId(id)),
       onClose: _closeList,
     );
+  }
+
+  /// 번호가 함께 적힌 핀을 누르면 어느 장소를 볼지 고릅니다.
+  Future<void> _chooseRoutePlace(List<Marker> places) async {
+    if (!mounted) return;
+    final vm = _viewModel;
+    final order = [for (final marker in vm.orderedMarkers) marker.markerId];
+    _searchFocus.unfocus();
+    final id = await showAppSheet<String>(
+      context: context,
+      builder: (sheetContext) => RouteGroupSheet(
+        places: [
+          for (final marker in places)
+            RouteGroupPlace(
+                id: marker.markerId.value,
+                number: order.indexOf(marker.markerId) + 1,
+                keyword: vm.getKeywordByMarkerId(marker.markerId.value),
+                isOwn: vm.isOwnPlace(marker.markerId.value),
+                load: () => vm.placeText(marker)),
+        ],
+        onSelect: (id) => Navigator.pop(sheetContext, id),
+      ),
+    );
+    if (id != null && mounted) await vm.onMarkerTapped(MarkerId(id));
   }
 
   /// 지금 보고 있는 리스트입니다. ✕를 누르면 전체 장소로 돌아갑니다.

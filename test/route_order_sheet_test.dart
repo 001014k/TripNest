@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fluttertrip/services/map/route_order.dart';
+import 'package:fluttertrip/widgets/map/route_group_sheet.dart';
 import 'package:fluttertrip/widgets/map/route_order_sheet.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -71,5 +72,60 @@ void main() {
     expect(straightMeters(points[0], points[2]), closeTo(1112, 2));
     expect(distanceLabel(950), '950m');
     expect(distanceLabel(1240), '1.2km');
+  });
+
+  test('Overlapping pins share one pin and split when zoomed in', () {
+    const points = [
+      LatLng(37.5700, 126.9800),
+      LatLng(37.5800, 126.9800),
+      LatLng(37.5701, 126.9801),
+    ];
+    expect(groupOverlappingPins(points, 14), [
+      [0, 2],
+      [1]
+    ]);
+    expect(groupOverlappingPins(points, 19), [
+      [0],
+      [1],
+      [2]
+    ]);
+    // 같은 자리는 아무리 확대해도 묶여 있어요.
+    expect(groupOverlappingPins([points[0], points[0]], 21), [
+      [0, 1]
+    ]);
+    expect(groupOverlappingPins(const [], 14), isEmpty);
+  });
+
+  test('Shared pin label stays short', () {
+    expect(routeNumbersLabel([5]), '5');
+    expect(routeNumbersLabel([5, 6]), '5·6');
+    expect(routeNumbersLabel([1, 2, 3, 4]), '1–4');
+    expect(routeNumbersLabel([1, 4, 5, 6]), '1·4–6');
+    expect(routeNumbersLabel([1, 3, 5, 7, 9]), '1·3 +3');
+  });
+
+  testWidgets('Choosing from a shared pin opens that place', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final chosen = <String>[];
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: RouteGroupSheet(onSelect: chosen.add, places: [
+      for (final number in [5, 6])
+        RouteGroupPlace(
+            id: 'p$number',
+            number: number,
+            keyword: '카페',
+            isOwn: true,
+            load: () async => (name: '장소 $number', address: '제주시 한림읍')),
+    ]))));
+    await tester.pumpAndSettle();
+    expect(find.text('가까이 모인 장소 2곳'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
+    await tester.tap(find.text('장소 6'));
+    expect(chosen, ['p6']);
+    expect(tester.takeException(), isNull);
   });
 }
