@@ -5,16 +5,22 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../design/app_springs.dart';
 import '../../design/tripnest_tokens.dart';
+import '../../models/weather/weather_forecast.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/home/home_weather_viewmodel.dart';
 import '../../services/weather/weather_service.dart';
 
 class HomeWeatherCard extends StatefulWidget {
-  const HomeWeatherCard({super.key, this.compact = false, this.pill = false});
+  const HomeWeatherCard(
+      {super.key, this.compact = false, this.pill = false, this.date});
   final bool compact;
 
   /// Clean Minimal 홈 제목 옆에 놓는 밝은 알약형 날씨입니다.
   final bool pill;
+
+  /// 고른 날짜입니다. 오늘이 아니면 [pill]에 그날의 예보를 보여 줍니다.
+  /// 비워 두면 항상 지금 날씨를 보여 줍니다.
+  final DateTime? date;
   @override
   State<HomeWeatherCard> createState() => _HomeWeatherCardState();
 }
@@ -31,12 +37,32 @@ class _HomeWeatherCardState extends State<HomeWeatherCard>
     WidgetsBinding.instance.addObserver(this);
     // 프로바이더 트리 구성이 끝난 뒤 변경 알림을 보냅니다.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _model.initialize();
+      if (!mounted) return;
+      _model.initialize();
+      if (_otherDay != null) _model.requestForecast();
     });
     _timer = Timer.periodic(const Duration(minutes: 20), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         _model.reload();
       }
+    });
+  }
+
+  /// 오늘이 아닌 날짜를 골랐을 때만 그 날짜를 돌려줍니다.
+  DateTime? get _otherDay {
+    final date = widget.date;
+    return date == null || DateUtils.isSameDay(date, DateTime.now())
+        ? null
+        : date;
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeWeatherCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.date == widget.date || _otherDay == null) return;
+    // 화면을 그리는 중에는 변경 알림을 보낼 수 없어 그린 뒤에 요청합니다.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _model.requestForecast();
     });
   }
 
@@ -117,6 +143,11 @@ class _HomeWeatherCardState extends State<HomeWeatherCard>
                   onRegion: _pickRegion,
                   onForecast: _openForecast,
                   onRetry: () => _model.reload(force: true),
+                  forecast: switch (_otherDay) {
+                    final day? => _model.forecastFor(day),
+                    null => null,
+                  },
+                  onForecastRetry: () => _model.requestForecast(force: true),
                 )
               : widget.compact
                   ? CompactWeatherContent(
@@ -149,7 +180,7 @@ IconData _weatherIcon(WeatherData? data,
                 : data.precipitation == 3 || data.precipitation == 7
                     ? Icons.ac_unit
                     : data.precipitation != 0
-                        ? Icons.umbrella_outlined
+                        ? Icons.water_drop_outlined
                         : data.sky == 1
                             ? Icons.wb_sunny_rounded
                             : Icons.cloud_rounded;
@@ -165,25 +196,119 @@ class WeatherPill extends StatelessWidget {
       required this.error,
       required this.onRegion,
       required this.onForecast,
-      required this.onRetry});
+      required this.onRetry,
+      this.forecast,
+      this.onForecastRetry});
   final String region;
   final WeatherData? weather;
   final bool loading;
   final String? error;
   final VoidCallback onRegion, onForecast, onRetry;
 
+  /// 오늘이 아닌 날짜의 예보입니다. 비어 있으면 지금 날씨를 보여 줍니다.
+  final ({DayForecastStatus status, ForecastDay? day})? forecast;
+  final VoidCallback? onForecastRetry;
+
+  /// 제목 옆 좁은 자리라 '서울특별시'는 '서울'로 줄입니다.
+  String get _shortRegion => region == '위치 확인 중'
+      ? '지역 선택'
+      : region.replaceFirst(RegExp(r'(특별자치시|특별자치도|특별시|광역시)$'), '');
+
+  static String _degree(double value) =>
+      '${value.round()}°'.replaceFirst('-', '−');
+
+  /// '비 1°/6°'처럼 짧은 날씨와 최저/최고 기온입니다.
+  static String _forecastText(ForecastDay day) {
+    final temperatures = [
+      if (day.low != null) _degree(day.low!),
+      if (day.high != null) _degree(day.high!),
+    ].join('/');
+    return [
+      if (day.shortCondition != null) day.shortCondition!,
+      if (temperatures.isNotEmpty) temperatures,
+    ].join(' ');
+  }
+
+  static String _forecastLabel(ForecastDay day) => [
+        '${day.date.month}월 ${day.date.day}일 예보',
+        if (day.condition != null) day.condition!,
+        if (day.low != null) '최저 ${day.low!.round()}도',
+        if (day.high != null) '최고 ${day.high!.round()}도',
+      ].join(', ');
+
+  static IconData _forecastIcon(ForecastDay? day) =>
+      switch (day?.shortCondition) {
+        '비' || '비/눈' => Icons.water_drop_outlined,
+        '눈' => Icons.ac_unit,
+        '맑음' => Icons.wb_sunny_rounded,
+        _ => Icons.cloud_rounded,
+      };
+
   @override
   Widget build(BuildContext context) {
+    final selected = forecast;
+    if (selected != null) {
+      final day = selected.day;
+      return switch (selected.status) {
+        DayForecastStatus.loading => _pill(
+            icon: Icons.cloud_outlined, status: '확인 중', muted: true),
+        DayForecastStatus.failed => _pill(
+            icon: Icons.cloud_off_outlined,
+            status: '다시 시도',
+            muted: true,
+            refresh: true,
+            tooltip: '예보 다시 불러오기',
+            onStatus: onForecastRetry),
+        DayForecastStatus.none => _pill(
+            icon: Icons.cloud_off_outlined,
+            status: '예보 없음',
+            muted: true,
+            tooltip: '아직 예보가 나오지 않은 날이에요. 주간 예보 보기',
+            onStatus: onForecast),
+        DayForecastStatus.ready => _pill(
+            icon: _forecastIcon(day),
+            status: _forecastText(day!),
+            statusLabel: _forecastLabel(day),
+            tooltip: '주간 예보 보기',
+            onStatus: onForecast),
+      };
+    }
     final failed = error != null && !loading;
     final data = weather;
     final status = loading
         ? '확인 중'
-        : failed
-            ? '다시 시도'
-            : data == null
-                ? '날씨 보기'
-                : '${data.condition} ${data.temperature.round()}°';
-    final icon = _weatherIcon(data, loading: loading, failed: failed);
+        // 새로고침에 실패해도 마지막 날씨는 다시 시도 아이콘과 함께 남깁니다.
+        : data != null
+            ? '${data.condition} ${data.temperature.round()}°'
+            : failed
+                ? '다시 시도'
+                : '날씨 보기';
+    final icon =
+        _weatherIcon(data, loading: loading, failed: failed && data == null);
+    return _pill(
+      icon: icon,
+      status: status,
+      muted: failed || loading,
+      refresh: failed,
+      tooltip: error ?? (data == null ? '날씨 지역 선택' : '주간 예보 보기'),
+      onStatus: loading
+          ? null
+          : failed
+              ? onRetry
+              : data == null
+                  ? onRegion
+                  : onForecast,
+    );
+  }
+
+  Widget _pill(
+      {required IconData icon,
+      required String status,
+      String? statusLabel,
+      bool muted = false,
+      bool refresh = false,
+      String tooltip = '',
+      VoidCallback? onStatus}) {
     final sunny = icon == Icons.wb_sunny_rounded;
     const shape = StadiumBorder();
     return Material(
@@ -209,7 +334,7 @@ class WeatherPill extends StatelessWidget {
                           color: sunny ? TN.starGold : TN.onSurfaceVariant),
                       const SizedBox(width: 6),
                       Flexible(
-                          child: Text(region == '위치 확인 중' ? '지역 선택' : region,
+                          child: Text(_shortRegion,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TN.labelLg.copyWith(fontSize: 13))),
@@ -221,28 +346,23 @@ class WeatherPill extends StatelessWidget {
             const VerticalDivider(
                 width: 1, indent: 13, endIndent: 13, color: TN.outlineVariant),
             Tooltip(
-              message: error ?? (data == null ? '날씨 지역 선택' : '주간 예보 보기'),
+              message: tooltip,
               child: InkWell(
                 customBorder: shape,
-                onTap: loading
-                    ? null
-                    : failed
-                        ? onRetry
-                        : data == null
-                            ? onRegion
-                            : onForecast,
+                onTap: onStatus,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(8, 0, 12, 0),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (failed) ...[
+                    if (refresh) ...[
                       const Icon(Icons.refresh_rounded,
                           size: 15, color: TN.onSurfaceVariant),
                       const SizedBox(width: 3),
                     ],
                     Text(status,
+                        semanticsLabel: statusLabel,
                         style: TN.labelLg.copyWith(
                             fontSize: 13,
-                            color: failed || loading
+                            color: muted
                                 ? TN.onSurfaceVariant
                                 : TN.onSurface,
                             fontFeatures: const [
@@ -295,7 +415,7 @@ class CompactWeatherContent extends StatelessWidget {
                 : data.precipitation == 3 || data.precipitation == 7
                     ? Icons.ac_unit
                     : data.precipitation != 0
-                        ? Icons.umbrella_outlined
+                        ? Icons.water_drop_outlined
                         : data.sky == 1
                             ? Icons.wb_sunny_rounded
                             : Icons.cloud_rounded;
@@ -444,7 +564,7 @@ class WeatherCardContent extends StatelessWidget {
         : data.precipitation == 3 || data.precipitation == 7
             ? Icons.ac_unit
             : data.precipitation != 0
-                ? Icons.umbrella_outlined
+                ? Icons.water_drop_outlined
                 : data.sky == 1
                     ? Icons.wb_sunny_rounded
                     : Icons.cloud_rounded;

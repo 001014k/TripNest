@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'package:flutter/foundation.dart';
 import 'dart:ui' show Locale;
 import 'package:geolocator/geolocator.dart';
@@ -10,12 +11,20 @@ class HomeWeatherViewModel extends ChangeNotifier {
   HomeWeatherViewModel({WeatherService? service})
       : _service = service ?? WeatherService();
   final WeatherService _service;
+
+  /// 현재 위치의 날씨를 보여줄 수 없을 때 대신 사용하는 지역입니다.
+  static const _fallbackName = '서울';
+  static const _fallbackLat = 37.5665, _fallbackLon = 126.978;
+
   bool _disposed = false;
   bool _initialized = false;
-  double _lat = 37.5665, _lon = 126.978;
+  double _lat = _fallbackLat, _lon = _fallbackLon;
   String _region = '위치 확인 중';
   bool _automaticRegion = true;
   bool _hasRegion = false;
+
+  /// 지금 지역이 실제 현재 위치에서 찾은 곳인지 나타냅니다.
+  bool _located = false;
   WeatherData? _weather;
   String? _error;
   bool _loading = false;
@@ -25,6 +34,87 @@ class HomeWeatherViewModel extends ChangeNotifier {
   WeatherData? get weather => _weather;
   String? get error => _error;
   bool get loading => _loading;
+
+  /// 주간 예보가 다루는 날수입니다(오늘 포함).
+  static const forecastDays = 8;
+  WeeklyWeather? _week;
+
+  /// 예보를 받은 지역과 지금 받고 있는 지역의 격자입니다.
+  (int, int)? _weekPoint, _weekLoadingPoint;
+  bool _weekFailed = false;
+
+  /// 오늘이 아닌 날짜를 한 번이라도 골랐는지입니다.
+  /// 그 전에는 예보를 요청하지 않습니다.
+  bool _wantsForecast = false;
+
+  /// [date]의 예보와 상태입니다.
+  ({DayForecastStatus status, ForecastDay? day}) forecastFor(DateTime date) {
+    final now = DateTime.now();
+    final offset = DateTime.utc(date.year, date.month, date.day)
+        .difference(DateTime.utc(now.year, now.month, now.day))
+        .inDays;
+    if (offset < 0 || offset >= forecastDays) {
+      return (status: DayForecastStatus.none, day: null);
+    }
+    final point = WeatherService.grid(_lat, _lon);
+    if (_hasRegion && _weekPoint == point) {
+      final day = _week?.days
+          .where((d) =>
+              d.date.year == date.year &&
+              d.date.month == date.month &&
+              d.date.day == date.day)
+          .firstOrNull;
+      if (day != null && day.hasData) {
+        return (status: DayForecastStatus.ready, day: day);
+      }
+      if (_weekLoadingPoint == null && !_weekFailed) {
+        // 일부만 받은 경우에는 다시 시도할 수 있게 합니다.
+        return (
+          status: _week?.notice != null
+              ? DayForecastStatus.failed
+              : DayForecastStatus.none,
+          day: null
+        );
+      }
+    }
+    return (
+      status: _weekFailed && _weekLoadingPoint == null
+          ? DayForecastStatus.failed
+          : DayForecastStatus.loading,
+      day: null
+    );
+  }
+
+  /// 오늘이 아닌 날짜를 골랐을 때 부릅니다.
+  /// 20분 안에 받은 예보는 서비스가 저장해 둔 것을 씁니다.
+  Future<void> requestForecast({bool force = false}) {
+    _wantsForecast = true;
+    return _loadForecast(force: force);
+  }
+
+  Future<void> _loadForecast({bool force = false}) async {
+    // 지역을 찾는 중이면 지역이 정해진 뒤 [_reload]가 다시 부릅니다.
+    if (_disposed || !_hasRegion) return;
+    final point = WeatherService.grid(_lat, _lon);
+    if (_weekLoadingPoint == point) return;
+    _weekLoadingPoint = point;
+    _weekFailed = false;
+    notifyListeners();
+    WeeklyWeather? week;
+    try {
+      week = await _service.loadWeek(_lat, _lon, force: force);
+    } catch (_) {/* 아래에서 실패로 표시합니다. */}
+    // 기다리는 사이 지역이 바뀌었으면 새 지역의 요청에 맡깁니다.
+    if (_disposed || _weekLoadingPoint != point) return;
+    _weekLoadingPoint = null;
+    if (week == null) {
+      _weekFailed = true;
+    } else {
+      _week = week;
+      _weekPoint = point;
+    }
+    notifyListeners();
+  }
 
   Future<void> initialize() async {
     if (_initialized) {
@@ -44,6 +134,7 @@ class HomeWeatherViewModel extends ChangeNotifier {
     _initialized = true;
     _automaticRegion = false;
     _hasRegion = true;
+    _located = false;
     _requestId++;
     _loading = false;
     _lat = latitude;
@@ -106,17 +197,43 @@ class HomeWeatherViewModel extends ChangeNotifier {
       _lon = position.longitude;
       _region = name;
       _hasRegion = true;
+      _located = true;
       _weather = _service.cachedWeather(_lat, _lon);
       _loading = false;
       await _reload(force: force);
-    } catch (error) {
+    } catch (_) {
       if (_disposed || request != _requestId) return;
       _loading = false;
-      _error = error is StateError
-          ? error.message.toString()
-          : '위치를 확인하지 못했어요. 다시 시도하거나 지역을 선택해 주세요.';
-      if (!_hasRegion) _region = '지역 선택';
-      notifyListeners();
+      // 앞서 찾은 현재 위치가 있으면 그 지역을 유지하고, 없으면 서울을 보여줍니다.
+      if (!_located) {
+        _useFallbackRegion(_service.cachedWeather(_fallbackLat, _fallbackLon));
+      }
+      await _reload(force: force);
+    }
+  }
+
+  void _useFallbackRegion(WeatherData? weather) {
+    _lat = _fallbackLat;
+    _lon = _fallbackLon;
+    _region = _fallbackName;
+    _hasRegion = true;
+    _located = false;
+    _weather = weather;
+  }
+
+  /// 현재 위치의 날씨가 없을 때만 서울 날씨를 한 번 더 요청합니다.
+  /// 직접 고른 지역이나 이미 보여준 날씨는 바꾸지 않습니다.
+  Future<WeatherData?> _loadFallback({required bool force}) async {
+    if (!_automaticRegion ||
+        _weather != null ||
+        WeatherService.grid(_lat, _lon) ==
+            WeatherService.grid(_fallbackLat, _fallbackLon)) {
+      return null;
+    }
+    try {
+      return await _service.load(_fallbackLat, _fallbackLon, force: force);
+    } catch (_) {
+      return null;
     }
   }
 
@@ -133,12 +250,21 @@ class HomeWeatherViewModel extends ChangeNotifier {
       notifyListeners();
     } catch (error) {
       if (_disposed || request != _requestId) return;
+      final fallback = await _loadFallback(force: force);
+      if (_disposed || request != _requestId) return;
+      if (fallback != null) {
+        _useFallbackRegion(fallback);
+        notifyListeners();
+        return;
+      }
       _error = error is WeatherException ? error.message : '날씨를 불러오지 못했어요.';
       notifyListeners();
     } finally {
       if (!_disposed && request == _requestId) {
         _loading = false;
         notifyListeners();
+        // 지역이 바뀌었거나 시간이 지났으면 예보도 함께 새로 받습니다.
+        if (_wantsForecast) unawaited(_loadForecast(force: force));
       }
     }
   }
