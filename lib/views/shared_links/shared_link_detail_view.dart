@@ -476,13 +476,22 @@ class _ExtractedPlaceRow extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TN.titleMd),
                           const SizedBox(height: 2),
-                          LinkPlaceInfo(vm: vm, place: place),
+                          // 종류와 별점이 없는 장소도 한 줄 높이를 지킵니다.
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                                minHeight: MediaQuery.textScalerOf(context)
+                                        .scale(12) *
+                                    17 /
+                                    12),
+                            child: LinkPlaceInfo(vm: vm, place: place),
+                          ),
                           const SizedBox(height: 2),
                           Text(place.placeAddress ?? '',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TN.bodySm),
-                          const PhotoCredit(reserveSpace: false),
+                          // 사진이 늦게 떠도 아래 줄이 밀리지 않게 출처 자리를 비워 둡니다.
+                          const PhotoCredit(),
                         ]),
                   ),
                 ]),
