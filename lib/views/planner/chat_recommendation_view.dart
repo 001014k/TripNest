@@ -3,13 +3,13 @@ import '../../widgets/planner/ai_answer_text.dart';
 import '../../models/planner/place_answer_section.dart';
 import '../../navigation/app_page_route.dart';
 import '../../widgets/common/app_overlays.dart';
-import '../../widgets/navigation/tripnest_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 import '../../widgets/planner/planner_place_card.dart';
 import '../../viewmodels/planner/chat_recommendation_viewmodel.dart';
 import '../../design/app_design.dart';
+import '../../design/tripnest_tokens.dart';
 import '../../design/app_springs.dart';
 import '../../widgets/planner/theme_trip_sheet.dart';
 import '../../widgets/planner/trip_options_sheet.dart';
@@ -71,14 +71,9 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
       child: Consumer<ChatRecommendationViewModel>(
         builder: (context, vm, child) {
           return Scaffold(
-            body: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.white, Color(0xFFFAFAFB)],
-                ),
-              ),
+            backgroundColor: TN.canvas,
+            body: ColoredBox(
+              color: TN.canvas,
               child: SafeArea(
                 child: Column(
                   children: [
@@ -115,31 +110,83 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
     );
   }
 
+  /// 대화 화면 머리말에 보일 조건 요약(예: 강릉 · 맛집 · 1박 2일)입니다.
+  String? _sessionSummary(ChatRecommendationViewModel vm) {
+    final first = vm.messages
+        .firstWhere((m) => m['role'] == 'user', orElse: () => const {})['text']
+        ?.trim();
+    if (first == null || first.isEmpty) return null;
+    final details = first
+        .split('\n')
+        .where((line) =>
+            RegExp(r'^(지역|테마|동행|숙소|분위기|기간)\s*:').hasMatch(line.trim()))
+        .map((line) => line.substring(line.indexOf(':') + 1).trim())
+        .where((value) => value.isNotEmpty)
+        .map((value) => value == 'Seoul' ? '서울' : value)
+        .toList();
+    if (details.isNotEmpty) return details.take(3).join(' · ');
+    final line = first.split('\n').first;
+    return line.length > 24 ? '${line.substring(0, 24)}…' : line;
+  }
+
   Widget _buildAppBar(BuildContext context, ChatRecommendationViewModel vm) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 10, 16, 14),
-      child: TripNestHeader(
-        // 대화 화면이면 플래너 첫 화면으로, 첫 화면이면 이전 화면으로 나갑니다.
-        onBack: () async {
-          final navigator = _plannerNavigatorKey.currentState;
-          if (navigator != null && navigator.canPop()) {
-            if (vm.isLoading && !await _confirmLeaveWhileLoading(context)) {
-              return;
-            }
-            navigator.pop();
-            return;
-          }
-          if (context.mounted) Navigator.pop(context);
-        },
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (vm.messages.isNotEmpty)
-            IconButton(
-              tooltip: '대화 초기화',
-              onPressed: () => _showResetDialog(context, vm),
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-        ]),
+    final inChat = vm.messages.isNotEmpty;
+    final summary = inChat ? _sessionSummary(vm) : null;
+    Future<void> back() async {
+      // 대화 화면이면 플래너 첫 화면으로, 첫 화면이면 이전 화면으로 나갑니다.
+      final navigator = _plannerNavigatorKey.currentState;
+      if (navigator != null && navigator.canPop()) {
+        if (vm.isLoading && !await _confirmLeaveWhileLoading(context)) {
+          return;
+        }
+        navigator.pop();
+        return;
+      }
+      if (context.mounted) Navigator.pop(context);
+    }
+
+    return Container(
+      height: 56,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        border: inChat
+            ? const Border(bottom: BorderSide(color: Color(0xFFE8E8E9)))
+            : null,
       ),
+      child: Row(children: [
+        IconButton(
+            tooltip: '뒤로 가기',
+            onPressed: back,
+            color: TN.onSurface,
+            icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20)),
+        Expanded(
+          child: inChat
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('AI 여행 플래너',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TN.titleMd),
+                    if (summary != null)
+                      Text(summary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TN.bodySm),
+                  ],
+                )
+              : const SizedBox.shrink(),
+        ),
+        if (inChat)
+          IconButton(
+            tooltip: '대화 초기화',
+            onPressed: () => _showResetDialog(context, vm),
+            color: TN.onSurface,
+            icon: const Icon(Icons.restart_alt_rounded),
+          )
+        else
+          const SizedBox(width: 48),
+      ]),
     );
   }
 
@@ -185,22 +232,35 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
         Expanded(
           child: SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            padding: const EdgeInsets.fromLTRB(
+                TN.pageMargin, 4, TN.pageMargin, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('AI 여행 플래너', style: AppDesign.headingLarge),
-                const SizedBox(height: AppDesign.spacing6),
-                const Text('취향에 맞는 여행을 계획해요.', style: AppDesign.bodySmall),
+                const Row(children: [
+                  Icon(Icons.auto_awesome, size: 14, color: TN.primary),
+                  SizedBox(width: 4),
+                  Text('AI 여행 플래너',
+                      style: TextStyle(
+                          fontSize: 12,
+                          height: 16 / 12,
+                          fontWeight: FontWeight.w600,
+                          color: TN.primary)),
+                ]),
+                const SizedBox(height: 4),
+                const Text('어떤 여행을 계획할까요?', style: TN.headlineLg),
+                const SizedBox(height: 4),
+                const Text('취향에 맞는 여행을 계획해요.', style: TN.bodyMd),
                 if (vm.recoveryError != null)
                   TextButton(
                       onPressed: vm.loadPendingDrafts,
                       child: Text('${vm.recoveryError} 다시 시도')),
                 if (vm.recoveredDrafts.isNotEmpty) ...[
                   const SizedBox(height: 16),
-                  const Text('미저장 추천 복구', style: AppDesign.headingSmall),
+                  const Text('미저장 추천 복구', style: TN.headlineSm),
+                  const SizedBox(height: 2),
                   const Text('이 기기에 보관된 답변이에요. 선택하면 복구하고 저장을 다시 시도해요.',
-                      style: AppDesign.caption),
+                      style: TN.bodySm),
                   for (final draft in vm.recoveredDrafts)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -214,9 +274,7 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
                       onTap: vm.saving ? null : () => vm.restoreDraft(draft),
                     ),
                 ],
-                const SizedBox(height: AppDesign.spacing20),
-                const Text('새 여행 시작하기', style: AppDesign.headingSmall),
-                const SizedBox(height: AppDesign.spacing12),
+                const SizedBox(height: 24),
                 _QuickStartGrid(
                   onThemeSelect: () async {
                     final request = await showModalBottomSheet<String>(
@@ -224,7 +282,8 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
                       sheetAnimationStyle: AppSpring.sheetStyle(context),
                       isScrollControlled: true,
                       useSafeArea: true,
-                      showDragHandle: true,
+                      // 손잡이는 시트 안에서 시안 크기(36×4)로 직접 그려요.
+                      showDragHandle: false,
                       builder: (_) => const ThemeTripSheet(),
                     );
                     if (!context.mounted || request == null || vm.isLoading) {
@@ -249,7 +308,8 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
                       sheetAnimationStyle: AppSpring.sheetStyle(context),
                       isScrollControlled: true,
                       useSafeArea: true,
-                      showDragHandle: true,
+                      // 손잡이는 시트 안에서 시안 크기(36×4)로 직접 그려요.
+                      showDragHandle: false,
                       builder: (_) => TripOptionsSheet(
                         mode: mode,
                         locate: vm.getPlannerLocation,
@@ -263,7 +323,7 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
                   },
                 ),
                 if (vm.recentRecommendations.isNotEmpty) ...[
-                  const SizedBox(height: AppDesign.spacing24),
+                  const SizedBox(height: TN.sectionGap),
                   RecentTripSection(
                     latest: vm.recentRecommendations.first,
                     history: vm.tripHistory,
@@ -280,6 +340,7 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
         ..._saveStatus(vm),
         _PremiumInputArea(
           controller: _controller,
+          hint: '여행하고 싶은 곳을 알려 주세요.',
           onSend: () => _sendMessage(context, vm),
         ),
       ],
@@ -306,7 +367,8 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
         Expanded(
           child: ListView.builder(
             controller: _scrollController,
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(
+                TN.pageMargin, 20, TN.pageMargin, 20),
             physics: const BouncingScrollPhysics(),
             itemCount: visibleMessageCount + (isPreparingResponse ? 1 : 0),
             itemBuilder: (context, index) {
@@ -328,6 +390,7 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
         ..._saveStatus(vm),
         _PremiumInputArea(
           controller: _controller,
+          hint: '조건을 더 알려 주세요',
           onSend: () => _sendMessage(context, vm),
         ),
       ],
@@ -386,49 +449,19 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
   }
 }
 
-final _plannerCardDecoration = BoxDecoration(
-  color: Colors.white,
-  borderRadius: BorderRadius.circular(15),
-  border: Border.all(color: const Color(0xFFECEDEF)),
-  boxShadow: const [
-    BoxShadow(color: Color(0x05000000), blurRadius: 18, offset: Offset(0, 5))
-  ],
-);
-
 class _QuickStartGrid extends StatelessWidget {
   final Function(String preset, {bool isNearby}) onSelect;
   final VoidCallback onThemeSelect;
   const _QuickStartGrid({required this.onSelect, required this.onThemeSelect});
 
+  // (화면 제목, 설명, 내부 메뉴 이름, 아이콘, 근처 여부)
   static const _items = [
-    (
-      '근처 명소',
-      '내 주변 인기 장소',
-      '내 주변 인기 명소를 추천해줘',
-      Icons.location_on_outlined,
-      true
-    ),
-    (
-      '테마 여행',
-      '힐링 · 맛집 · 카페',
-      '테마별 여행 코스를 추천해줘',
-      Icons.restaurant_outlined,
-      false
-    ),
-    (
-      '스테이 & 무드',
-      '감성 숙소와 공간',
-      '인스타 감성의 독채 숙소와 사진 찍기 좋은 장소를 추천해줘',
-      Icons.home_outlined,
-      false
-    ),
-    (
-      '함께하는 여행',
-      '친구 · 가족과 함께',
-      '친구들과 함께할 수 있는 여행 코스를 추천해줘',
-      Icons.people_outline_rounded,
-      false
-    ),
+    ('근처 명소', '내 주변 인기 장소', '근처 명소', Icons.near_me_outlined, true),
+    ('테마 여행', '힐링 · 맛집 · 카페', '테마 여행', Icons.spa_outlined, false),
+    ('감성 숙소와 공간', '독채 · 한옥 · 전망', '스테이 & 무드', Icons.cottage_outlined,
+        false),
+    ('함께하는 여행', '친구 · 가족과 함께', '함께하는 여행', Icons.diversity_3_outlined,
+        false),
   ];
 
   @override
@@ -436,57 +469,86 @@ class _QuickStartGrid extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context).scale(1);
     return LayoutBuilder(builder: (context, constraints) {
       final columns = constraints.maxWidth < 300 || scale > 1.4 ? 1 : 2;
-      return GridView.count(
-        padding: EdgeInsets.zero,
-        crossAxisCount: columns,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        childAspectRatio: (constraints.maxWidth - (columns - 1) * 10) /
-            columns /
-            (144 + (scale - 1) * 90),
-        children: _items
-            .map((item) => Container(
-                  decoration: _plannerCardDecoration,
-                  child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(15),
-                        onTap: item.$1 == '테마 여행'
-                            ? onThemeSelect
-                            : () => onSelect(item.$1, isNearby: item.$5),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(item.$4, size: 34, color: Colors.black),
-                                const Spacer(),
-                                Row(children: [
-                                  Expanded(
-                                      child: Text(item.$1,
-                                          style: const TextStyle(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w700,
-                                              letterSpacing: -.6))),
-                                  const Icon(Icons.chevron_right_rounded,
-                                      size: 21, color: Color(0xFF5E626C)),
-                                ]),
-                                const SizedBox(height: 5),
-                                Text(item.$2,
-                                    style: const TextStyle(
-                                        fontSize: 13,
-                                        color: Color(0xFF666975))),
-                              ]),
-                        ),
-                      )),
-                ))
-            .toList(),
-      );
+      const gap = 12.0;
+      // 글자가 두 줄이 되거나 커져도 넘치지 않게 높이를 내용에 맞추고,
+      // 같은 줄의 카드끼리는 높이를 같게 합니다.
+      return Column(children: [
+        for (var i = 0; i < _items.length; i += columns) ...[
+          if (i > 0) const SizedBox(height: gap),
+          IntrinsicHeight(
+            child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var j = i; j < i + columns; j++) ...[
+                    if (j > i) const SizedBox(width: gap),
+                    Expanded(child: _card(_items[j])),
+                  ],
+                ]),
+          ),
+        ],
+      ]);
     });
   }
+
+  Widget _card((String, String, String, IconData, bool) item) => Container(
+      constraints: const BoxConstraints(minHeight: 148),
+      decoration: TN.card(),
+      child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(TN.radiusLg),
+            onTap: item.$3 == '테마 여행'
+                ? onThemeSelect
+                : () => onSelect(item.$3, isNearby: item.$5),
+            child: Padding(
+              padding: const EdgeInsets.all(TN.cardPadding),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                          color: TN.surfaceContainerLow,
+                          borderRadius:
+                              BorderRadius.circular(TN.radiusMd)),
+                      child: Icon(item.$4,
+                          size: 22, color: TN.primary),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(item.$1,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TN.titleMd),
+                    const SizedBox(height: 2),
+                    Text(item.$2,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TN.bodySm),
+                  ]),
+            ),
+          )),
+    );
 }
+
+/// AI 쪽 메시지 앞에 붙는 작은 아이콘입니다.
+class _AiAvatar extends StatelessWidget {
+  const _AiAvatar();
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+              color: TN.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(10)),
+          child: const Icon(Icons.auto_awesome, size: 18, color: TN.primary),
+        ),
+      );
+}
+
+const _bubbleRadius = Radius.circular(16);
+const _bubbleTail = Radius.circular(6);
 
 // ================================
 // 채팅 메시지 버블
@@ -555,263 +617,240 @@ class _ChatMessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Column(
-        crossAxisAlignment:
-            isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-        children: [
-          // 아바타와 이름
-          Padding(
-            padding: EdgeInsets.only(
-              left: isUser ? 0 : 4,
-              right: isUser ? 4 : 0,
-              bottom: 8,
+    final maxBubble = MediaQuery.sizeOf(context).width * .78;
+    if (isUser) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Semantics(
+            label: '내 메시지',
+            child: Container(
+              constraints: BoxConstraints(maxWidth: maxBubble),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: const BoxDecoration(
+                color: TN.primary,
+                borderRadius: BorderRadius.only(
+                    topLeft: _bubbleRadius,
+                    topRight: _bubbleRadius,
+                    bottomLeft: _bubbleRadius,
+                    bottomRight: _bubbleTail),
+              ),
+              child: Text(message,
+                  style: const TextStyle(
+                      fontSize: 14, height: 21 / 14, color: Colors.white)),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (!isUser) ...[
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      gradient: AppDesign.primaryGradient,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppDesign.travelBlue.withValues(alpha: 0.3),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.smart_toy_rounded,
-                      size: 16,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'AI 어시스턴트',
-                    style: AppDesign.caption.copyWith(
-                      color: AppDesign.secondaryText,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-                if (isUser) ...[
-                  Text(
-                    '나',
-                    style: AppDesign.caption.copyWith(
-                      color: AppDesign.secondaryText,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: AppDesign.travelBlue.withValues(alpha: 0.1),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: AppDesign.travelBlue.withValues(alpha: 0.3),
-                        width: 2,
+          ),
+        ),
+      );
+    }
+    final sections =
+        splitPlaceAnswer(message, vm.placesForMessage(messageIndex));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const _AiAvatar(),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final section in sections) ...[
+                if (section.text.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        border: Border.all(color: TN.outlineVariant),
+                        borderRadius: const BorderRadius.only(
+                            topLeft: _bubbleRadius,
+                            topRight: _bubbleRadius,
+                            bottomLeft: _bubbleTail,
+                            bottomRight: _bubbleRadius),
+                      ),
+                      child: AiAnswerText(
+                        text: section.text,
+                        hasPlaceCard: section.place != null,
                       ),
                     ),
-                    child: Icon(
-                      Icons.person_rounded,
-                      size: 16,
-                      color: AppDesign.travelBlue,
+                  ),
+                if (section.place != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: PlannerPlaceCard(
+                      place: section.place!,
+                      onAdd: () => _savePlaceToMap(context, section.place!),
                     ),
                   ),
-                ],
               ],
-            ),
-          ),
-          if (isUser)
-            _messageText(context, message)
-          else
-            for (final section in splitPlaceAnswer(
-                message, vm.placesForMessage(messageIndex))) ...[
-              if (section.text.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppDesign.spacing12),
-                  child: AiAnswerText(
-                    text: section.text,
-                    hasPlaceCard: section.place != null,
-                  ),
-                ),
-              if (section.place != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppDesign.spacing20),
-                  child: PlannerPlaceCard(
-                    place: section.place!,
-                    onAdd: () => _savePlaceToMap(context, section.place!),
-                  ),
-                ),
             ],
-        ],
-      ),
+          ),
+        ),
+      ]),
     );
   }
+}
 
-  Widget _messageText(BuildContext context, String text) => Container(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.75,
-        ),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 16,
-        ),
-        decoration: BoxDecoration(
-          gradient: isUser ? AppDesign.primaryGradient : null,
-          color: isUser ? null : AppDesign.cardBg,
-          borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(
-              isUser ? AppDesign.radiusLarge : AppDesign.radiusSmall,
+// ================================
+// 답변 준비 중 표시
+// ================================
+class _LoadingIndicator extends StatefulWidget {
+  const _LoadingIndicator();
+  @override
+  State<_LoadingIndicator> createState() => _LoadingIndicatorState();
+}
+
+class _LoadingIndicatorState extends State<_LoadingIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _dots = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1200));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _dots.stop();
+      _dots.value = 1;
+    } else if (!_dots.isAnimating) {
+      _dots.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _dots.dispose();
+    super.dispose();
+  }
+
+  Widget _dot(int i) => AnimatedBuilder(
+        animation: _dots,
+        builder: (_, __) {
+          final t = (_dots.value * 3 - i) % 3;
+          final opacity = t < 1 ? .4 + .6 * (1 - (t - .5).abs() * 2) : .4;
+          return Opacity(
+            opacity: opacity.clamp(.4, 1.0),
+            child: Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                    color: TN.primary, shape: BoxShape.circle)),
+          );
+        },
+      );
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Row(children: [
+          const _AiAvatar(),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Semantics(
+              liveRegion: true,
+              label: 'AI가 답변을 준비하고 있어요',
+              child: ExcludeSemantics(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border.all(color: TN.outlineVariant),
+                    borderRadius: const BorderRadius.only(
+                        topLeft: _bubbleRadius,
+                        topRight: _bubbleRadius,
+                        bottomLeft: _bubbleTail,
+                        bottomRight: _bubbleRadius),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    _dot(0),
+                    const SizedBox(width: 6),
+                    _dot(1),
+                    const SizedBox(width: 6),
+                    _dot(2),
+                    const SizedBox(width: 10),
+                    const Flexible(
+                        child: Text('AI가 답변을 준비하고 있어요', style: TN.bodySm)),
+                  ]),
+                ),
+              ),
             ),
-            topRight: Radius.circular(
-              isUser ? AppDesign.radiusSmall : AppDesign.radiusLarge,
-            ),
-            bottomLeft: const Radius.circular(AppDesign.radiusLarge),
-            bottomRight: const Radius.circular(AppDesign.radiusLarge),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: isUser
-                  ? AppDesign.travelBlue.withValues(alpha: 0.2)
-                  : Colors.black.withValues(alpha: 0.05),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-              spreadRadius: -2,
-            ),
-          ],
-        ),
-        child: Text(
-          text,
-          style: TextStyle(
-            fontSize: 15,
-            color: isUser ? Colors.white : AppDesign.primaryText,
-            height: 1.6,
-            letterSpacing: 0.2,
-          ),
-        ),
+        ]),
       );
 }
 
 // ================================
-// 로딩 인디케이터
-// ================================
-class _LoadingIndicator extends StatelessWidget {
-  const _LoadingIndicator();
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 16),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppDesign.cardBg.withValues(alpha: 0.95),
-          borderRadius: BorderRadius.circular(18),
-          border:
-              Border.all(color: AppDesign.borderColor.withValues(alpha: 0.7)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                gradient: AppDesign.primaryGradient,
-                shape: BoxShape.circle,
-              ),
-              child: const SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              'AI가 답변을 준비하고 있어요',
-              style: AppDesign.bodyMedium.copyWith(
-                color: AppDesign.secondaryText,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ================================
-// 프리미엄 입력 영역
+// 입력 영역
 // ================================
 class _PremiumInputArea extends StatelessWidget {
   final TextEditingController controller;
   final VoidCallback onSend;
-  const _PremiumInputArea({required this.controller, required this.onSend});
+  final String hint;
+  const _PremiumInputArea(
+      {required this.controller,
+      required this.onSend,
+      this.hint = '여행하고 싶은 곳을 알려 주세요.'});
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        padding: const EdgeInsets.fromLTRB(TN.pageMargin, 12, TN.pageMargin, 12),
         decoration: const BoxDecoration(
+            color: TN.canvas,
+            border: Border(top: BorderSide(color: Color(0xFFE8E8E9)))),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.fromLTRB(18, 0, 6, 0),
+          decoration: BoxDecoration(
             color: Colors.white,
-            border: Border(top: BorderSide(color: Color(0xFFF0F0F2)))),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Expanded(
-              child: TextField(
-            controller: controller,
-            textInputAction: TextInputAction.send,
-            onSubmitted: (_) => onSend(),
-            minLines: 1,
-            maxLines: 4,
-            style: const TextStyle(fontSize: 15),
-            decoration: InputDecoration(
-              hintText: '여행하고 싶은 곳을 알려 주세요.',
-              hintStyle:
-                  const TextStyle(fontSize: 14, color: Color(0xFF9B9EA8)),
-              filled: true,
-              fillColor: const Color(0xFFF5F5F6),
-              border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(28),
-                  borderSide: BorderSide.none),
-              enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(28),
-                  borderSide: BorderSide.none),
-              focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(28),
-                  borderSide: const BorderSide(color: Color(0xFFDADCE0))),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-            ),
-          )),
-          const SizedBox(width: 8),
-          IconButton.filled(
-            tooltip: '메시지 보내기',
-            onPressed: onSend,
-            style: IconButton.styleFrom(
-                backgroundColor: Colors.black,
-                foregroundColor: Colors.white,
-                fixedSize: const Size(44, 44)),
-            icon: const Icon(Icons.arrow_upward_rounded, size: 29),
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(color: TN.outlineVariant),
           ),
-        ]),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Expanded(
+                child: TextField(
+              controller: controller,
+              textInputAction: TextInputAction.send,
+              onSubmitted: (_) => onSend(),
+              minLines: 1,
+              maxLines: 4,
+              style: const TextStyle(fontSize: 15, color: TN.onSurface),
+              decoration: InputDecoration(
+                hintText: hint,
+                hintStyle:
+                    const TextStyle(fontSize: 15, color: Color(0xFF6B7276)),
+                filled: false,
+                isDense: true,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(vertical: 15),
+              ),
+            )),
+            const SizedBox(width: 8),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: controller,
+                builder: (context, value, _) {
+                  final ready = value.text.trim().isNotEmpty;
+                  return IconButton.filled(
+                    tooltip: '메시지 보내기',
+                    onPressed: onSend,
+                    style: IconButton.styleFrom(
+                        backgroundColor:
+                            ready ? TN.primary : const Color(0xFFE8E8E9),
+                        foregroundColor:
+                            ready ? Colors.white : TN.onSurfaceVariant,
+                        fixedSize: const Size(40, 40),
+                        minimumSize: const Size(40, 40)),
+                    icon: const Icon(Icons.arrow_upward_rounded, size: 20),
+                  );
+                },
+              ),
+            ),
+          ]),
+        ),
       );
 }

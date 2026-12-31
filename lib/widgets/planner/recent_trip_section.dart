@@ -8,9 +8,8 @@ import '../../models/planner/trip_history_controller.dart';
 export '../../models/planner/trip_history_controller.dart';
 
 import '../../design/app_design.dart';
-import '../../design/app_springs.dart';
+import '../../design/tripnest_tokens.dart';
 import '../common/press_scale.dart';
-import '../navigation/tripnest_navigation.dart' show TripNestHeader;
 import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class RecentTripSection extends StatefulWidget {
@@ -53,9 +52,14 @@ class _RecentTripSectionState extends State<RecentTripSection> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Expanded(
-                child: Text('최근 여행 계획', style: AppDesign.headingSmall)),
+            const Expanded(child: Text('최근 여행 계획', style: TN.headlineMd)),
             TextButton(
+                style: TextButton.styleFrom(
+                    foregroundColor: TN.onSurfaceVariant,
+                    textStyle: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w500),
+                    minimumSize: const Size(48, 40),
+                    padding: const EdgeInsets.only(left: 8)),
                 onPressed: _opening
                     ? null
                     : () async {
@@ -68,9 +72,18 @@ class _RecentTripSectionState extends State<RecentTripSection> {
                                         onNew: widget.onNew)));
                         if (mounted && record != null) widget.onSelect(record);
                       },
-                child: const Text('전체 보기')),
+                child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text('전체 보기'),
+                  Icon(Icons.chevron_right_rounded, size: 16),
+                ])),
           ]),
-          if (_opening) const LinearProgressIndicator(),
+          const SizedBox(height: 8),
+          if (_opening)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: LinearProgressIndicator(
+                  color: TN.primary, backgroundColor: Color(0xFFE8E8E9)),
+            ),
           _TripRecordCard(record: widget.latest, onTap: _openLatest),
         ],
       );
@@ -84,46 +97,68 @@ class _TripRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = _TripHistoryEntry(record).title;
-    final date =
-        DateTime.tryParse(record['created_at']?.toString() ?? '')?.toLocal();
+    final entry = _TripHistoryEntry(record);
+    final title = entry.title;
+    final date = entry.date;
+    final category = entry.category;
     return InkPressScale(
-        builder: (context, onHighlight) => Card(
-              color: AppDesign.cardBg,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppDesign.radiusMedium),
-                side: const BorderSide(color: AppDesign.borderColor),
-              ),
+        builder: (context, onHighlight) => Container(
               clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onHighlightChanged: onHighlight,
-                onTap: onTap,
-                child: Padding(
-                  padding: const EdgeInsets.all(AppDesign.spacing16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppDesign.bodyMedium
-                              .copyWith(fontWeight: FontWeight.w600)),
-                      const SizedBox(height: AppDesign.spacing8),
-                      Row(children: [
-                        Expanded(
-                          child: Text(
-                            date == null
-                                ? '저장된 추천'
-                                : '${date.year}.${date.month.toString().padLeft(2, '0')}.${date.day.toString().padLeft(2, '0')} 저장',
-                            style: AppDesign.caption,
+              decoration: TN.card(),
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onHighlightChanged: onHighlight,
+                  onTap: onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.all(TN.cardPadding),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          if (category != '기타') ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 3),
+                              decoration: BoxDecoration(
+                                  color: TN.secondaryContainer,
+                                  borderRadius: BorderRadius.circular(999)),
+                              child: Text(category,
+                                  style: TN.labelMd
+                                      .copyWith(color: TN.primaryContainer)),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: Text(
+                                date == null
+                                    ? '저장된 추천'
+                                    : '${date.month}월 ${date.day}일 · 저장된 추천',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TN.bodySm),
                           ),
-                        ),
-                        const Text('이어보기', style: AppDesign.bodyMedium),
-                        const SizedBox(width: AppDesign.spacing4),
-                        const Icon(Icons.arrow_forward_rounded,
-                            size: 18, color: AppDesign.primary),
-                      ]),
-                    ],
+                        ]),
+                        const SizedBox(height: 12),
+                        Text(title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TN.headlineSm.copyWith(color: TN.onSurface)),
+                        const SizedBox(height: 12),
+                        Row(children: [
+                          Icon(entry.icon, size: 18, color: TN.outline),
+                          const Spacer(),
+                          const Text('이어보기',
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: TN.primary)),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.arrow_forward_rounded,
+                              size: 18, color: TN.primary),
+                        ]),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -164,10 +199,7 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
           .compareTo(a['created_at']?.toString() ?? '');
       return comparison;
     });
-    if (_oldest && rows.length > 1) {
-      return [rows.first, ...rows.skip(1).toList().reversed];
-    }
-    return rows;
+    return _oldest ? rows.reversed.toList() : rows;
   }
 
   Future<void> _completePages() async {
@@ -225,19 +257,12 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
     if (_opening || _deleting.contains(id)) return;
     final confirmed = await showDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-                title: const Text('여행 계획 기록을 삭제할까요?'),
-                content: const Text('이 기록은 복구할 수 없어요. 지도에 저장한 장소는 그대로 남아요.'),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(dialogContext, false),
-                      child: const Text('취소')),
-                  FilledButton(
-                      style: FilledButton.styleFrom(
-                          backgroundColor: AppDesign.travelStamp),
-                      onPressed: () => Navigator.pop(dialogContext, true),
-                      child: const Text('삭제')),
-                ]));
+        builder: (_) => const AppConfirmDialog(
+            title: '여행 계획 기록을 삭제할까요?',
+            message: '이 기록은 복구할 수 없어요.\n지도에 저장한 장소는 그대로 남아요.',
+            confirmLabel: '삭제',
+            destructive: true,
+            icon: Icons.delete_outline_rounded));
     if (confirmed != true || !mounted) return;
     setState(() => _deleting.add(id));
     try {
@@ -265,98 +290,83 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
   Widget build(BuildContext context) {
     final records = _visible;
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F7FB),
+      backgroundColor: TN.canvas,
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 10, 16, 14),
-              child: TripNestHeader(
-                onBack: () => Navigator.pop(context),
-                trailing: const SizedBox.shrink(),
-              ),
+            SizedBox(
+              height: 56,
+              child: Row(children: [
+                const SizedBox(width: 4),
+                IconButton(
+                    tooltip: '뒤로 가기',
+                    color: TN.onSurface,
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                        size: 20)),
+              ]),
             ),
             Expanded(
                 child: RefreshIndicator(
+              color: TN.primary,
               onRefresh: () => _filter(since: history.since),
               child: ListView(
                 controller: _scroll,
                 physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(
+                    TN.pageMargin, 4, TN.pageMargin, 32),
                 children: [
-                  _header(),
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                    decoration: const BoxDecoration(
-                        color: Color(0xFFF7F7FB),
-                        borderRadius:
-                            BorderRadius.vertical(top: Radius.circular(28))),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _filters(),
-                          if (_search.text.isNotEmpty)
-                            Padding(
-                                padding: const EdgeInsets.only(top: 12),
-                                child: TextField(
-                                    controller: _search,
-                                    decoration: const InputDecoration(
-                                        hintText: '지역·제목·테마 검색',
-                                        prefixIcon: Icon(Icons.search)),
-                                    onChanged: (_) {
-                                      _debounce?.cancel();
-                                      _debounce = Timer(
-                                          const Duration(milliseconds: 350),
-                                          () => _filter(since: history.since));
-                                    },
-                                    onSubmitted: (_) =>
-                                        _filter(since: history.since))),
-                          if (_opening) const LinearProgressIndicator(),
-                          const SizedBox(height: 14),
-                          if (records.isNotEmpty)
-                            _historyCard(records.first, featured: true),
-                          if (records.length > 1) ...[
-                            const SizedBox(height: 22),
-                            Row(children: [
-                              const Text('이전 기록',
-                                  style: AppDesign.headingSmall),
-                              const SizedBox(width: 6),
-                              Text('${records.length - 1}',
-                                  style: AppDesign.bodySmall),
-                              const Spacer(),
-                              PopupMenuButton<bool>(
-                                  tooltip: '기록 정렬',
-                                  onSelected: (value) async {
-                                    setState(() => _oldest = value);
-                                    if (value) await _completePages();
-                                  },
-                                  itemBuilder: (_) => const [
-                                        PopupMenuItem(
-                                            value: false, child: Text('최신순')),
-                                        PopupMenuItem(
-                                            value: true, child: Text('오래된순'))
-                                      ],
-                                  child: Padding(
-                                      padding: const EdgeInsets.all(10),
-                                      child: Row(children: [
-                                        const Icon(Icons.swap_vert, size: 17),
-                                        Text(_oldest ? '오래된순' : '최신순'),
-                                        const Icon(Icons.expand_more, size: 17)
-                                      ]))),
-                            ]),
-                            const SizedBox(height: 10),
-                            for (final record in records.skip(1))
-                              Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: _historyCard(record)),
+                  const Text('나의 여행 추천', style: TN.headlineLg),
+                  const SizedBox(height: 4),
+                  const Text('저장한 여행 계획을 다시 이어보세요.', style: TN.bodyMd),
+                  const SizedBox(height: 20),
+                  _retentionNotice(),
+                  const SizedBox(height: 12),
+                  _searchField(),
+                  const SizedBox(height: 12),
+                  _filters(),
+                  const SizedBox(height: 12),
+                  if (_opening)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: LinearProgressIndicator(
+                          color: TN.primary,
+                          backgroundColor: Color(0xFFE8E8E9)),
+                    ),
+                  if (records.isNotEmpty) ...[
+                    Row(children: [
+                      Expanded(
+                          child: Text('기록 ${records.length}개',
+                              style: TN.labelMd)),
+                      _sortMenu(),
+                    ]),
+                    const SizedBox(height: 4),
+                    Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: TN.card(),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: Column(children: [
+                          for (var i = 0; i < records.length; i++) ...[
+                            if (i > 0)
+                              const Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: Color(0xFFE8E8E9)),
+                            _historyRow(records[i], highlight: i == 0),
                           ],
-                          _buildFooter(),
-                          if (records.isEmpty &&
-                              _records.isNotEmpty &&
-                              !_loading)
-                            const Text('선택한 분류의 기록이 없어요.',
-                                textAlign: TextAlign.center),
                         ]),
-                  ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  _buildFooter(),
+                  if (records.isEmpty && _records.isNotEmpty && !_loading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Text('선택한 분류의 기록이 없어요.',
+                          textAlign: TextAlign.center, style: TN.bodyMd),
+                    ),
                 ],
               ),
             )),
@@ -366,145 +376,141 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
     );
   }
 
-  Widget _header() => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Flexible(
-                    child: Text('나의 여행 추천', style: AppDesign.headingLarge)),
-                const SizedBox(width: 4),
-                IconButton(
-                  tooltip: '보관 정책',
-                  onPressed: _showRetentionPolicy,
-                  icon: const Icon(Icons.info_outline_rounded,
-                      size: 20, color: AppDesign.label2),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            const Text('저장한 여행 계획을 다시 이어보세요.', style: AppDesign.bodyMedium),
-            const SizedBox(height: 16),
-            _retentionNotice(),
-          ],
-        ),
-      );
-
-  Widget _retentionNotice() => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppDesign.secondaryBg,
-          border: Border.all(color: AppDesign.borderColor),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(
-              padding: EdgeInsets.only(top: 2),
-              child: Icon(Icons.history_rounded,
-                  size: 20, color: AppDesign.primary),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text.rich(
-                      TextSpan(children: [
-                        TextSpan(text: '최근 여행 계획 '),
-                        TextSpan(
-                            text: '11개 보관',
-                            style: TextStyle(color: AppDesign.primary)),
-                      ]),
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppDesign.label1)),
-                  const SizedBox(height: 5),
-                  const Text('새 계획을 저장하면 가장 오래된 기록이 자동 삭제돼요.',
-                      style: TextStyle(
-                          fontSize: 12, height: 1.5, color: AppDesign.label2)),
-                ],
+  /// 보관 정책 안내입니다. 누르면 자세한 정책을 보여줘요.
+  Widget _retentionNotice() => Material(
+        color: TN.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(TN.radiusMd),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(TN.radiusMd),
+          onTap: _showRetentionPolicy,
+          child: const Padding(
+            padding: EdgeInsets.fromLTRB(12, 10, 12, 10),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.inventory_2_outlined, size: 18, color: TN.primary),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                    '최근 계획 1개와 이전 기록 10개를 보관해요. 새 계획을 저장하면 가장 오래된 기록이 자동 삭제돼요.',
+                    style: TN.bodySm),
               ),
-            ),
-          ],
+            ]),
+          ),
         ),
       );
 
   void _showRetentionPolicy() {
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       context: context,
-      sheetAnimationStyle: AppSpring.sheetStyle(context),
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text('여행 계획 보관 정책', style: AppDesign.headingSmall),
-              const SizedBox(height: 20),
-              for (final item in [
-                (Icons.history_rounded, '최근 계획 1개와 이전 기록 10개를 보관해요.'),
-                (Icons.auto_delete_outlined, '새 계획 저장이 완료되면 오래된 기록부터 자동 삭제돼요.'),
-                (Icons.info_outline_rounded, '삭제된 AI 기록은 복구할 수 없어요.'),
-                (Icons.map_outlined, '지도에 따로 저장한 장소는 그대로 유지돼요.'),
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(item.$1, size: 20, color: AppDesign.primary),
-                      const SizedBox(width: 12),
-                      Expanded(
-                          child: Text(item.$2, style: AppDesign.bodyMedium)),
-                    ],
-                  ),
-                ),
-              const SizedBox(height: 8),
-              FilledButton(
-                onPressed: () => Navigator.pop(sheetContext),
-                child: const Text('확인'),
-              ),
-            ],
-          ),
+      builder: (sheetContext) => AppSheet(
+        title: '여행 계획 보관 정책',
+        footer: FilledButton(
+          onPressed: () => Navigator.pop(sheetContext),
+          style: FilledButton.styleFrom(
+              backgroundColor: TN.primary,
+              minimumSize: const Size.fromHeight(48),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(TN.radiusMd))),
+          child: const Text('확인'),
         ),
+        children: [
+          for (final item in [
+            (Icons.history_rounded, '최근 계획 1개와 이전 기록 10개를 보관해요.'),
+            (Icons.auto_delete_outlined, '새 계획 저장이 완료되면 오래된 기록부터 자동 삭제돼요.'),
+            (Icons.info_outline_rounded, '삭제된 AI 기록은 복구할 수 없어요.'),
+            (Icons.map_outlined, '지도에 따로 저장한 장소는 그대로 유지돼요.'),
+          ])
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(item.$1, size: 20, color: TN.primary),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: Text(item.$2,
+                        style: TN.bodyMd.copyWith(color: TN.onSurface))),
+              ]),
+            ),
+        ],
       ),
     );
   }
 
-  Future<DateTime?> _pickHistoryDate() {
+  Widget _searchField() => SizedBox(
+        height: 44,
+        child: TextField(
+          controller: _search,
+          textInputAction: TextInputAction.search,
+          style: const TextStyle(fontSize: 14, color: TN.onSurface),
+          decoration: InputDecoration(
+            hintText: '지역·제목·테마 검색',
+            hintStyle: const TextStyle(fontSize: 14, color: Color(0xFF6B7276)),
+            prefixIcon: const Icon(Icons.search_rounded,
+                size: 20, color: TN.onSurfaceVariant),
+            filled: true,
+            fillColor: Colors.white,
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide: const BorderSide(color: TN.outlineVariant)),
+            focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide: const BorderSide(color: TN.primary, width: 1.5)),
+          ),
+          onChanged: (_) {
+            _debounce?.cancel();
+            _debounce = Timer(const Duration(milliseconds: 350),
+                () => _filter(since: history.since));
+          },
+          onSubmitted: (_) => _filter(since: history.since),
+        ),
+      );
+
+  Future<({DateTime? date})?> _pickHistoryDate() {
     final today = DateUtils.dateOnly(DateTime.now());
     var selected = history.since ?? today;
     var month = DateTime(selected.year, selected.month);
-    return showAppSheet<DateTime>(
+    return showAppSheet<({DateTime? date})>(
       context: context,
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setSheetState) => AppSheet(
           title: '기록 조회 시작일',
           subtitle: '선택한 날짜 이후에 저장한 추천을 보여드려요.',
-          footer: FilledButton(
-            onPressed: () => Navigator.pop(sheetContext, selected),
-            child: const Text('적용'),
-          ),
+          footer: Row(children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () =>
+                    Navigator.pop(sheetContext, (date: null)),
+                style: OutlinedButton.styleFrom(
+                    foregroundColor: TN.onSurface,
+                    side: TN.hairline,
+                    minimumSize: const Size.fromHeight(52),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(TN.radiusMd))),
+                child: const Text('기간 해제'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton(
+                onPressed: () =>
+                    Navigator.pop(sheetContext, (date: selected)),
+                style: FilledButton.styleFrom(
+                    backgroundColor: TN.primary,
+                    minimumSize: const Size.fromHeight(52),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(TN.radiusMd))),
+                child: Text('적용 · ${selected.month}/${selected.day} 이후',
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ),
+          ]),
           children: [
             ReferenceCalendar(
               month: month,
               selected: selected,
               firstDate: DateTime(2000),
               lastDate: today,
+              activeColor: TN.primary,
               onSelected: (date) => setSheetState(() {
                 selected = date;
                 month = DateTime(date.year, date.month);
@@ -517,185 +523,295 @@ class _TripHistoryScreenState extends State<_TripHistoryScreen> {
     );
   }
 
-  Widget _filters() => SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        ActionChip(
-            avatar: const Icon(Icons.calendar_month_outlined, size: 18),
-            label: Text(history.since == null
-                ? '전체 기간 ⌄'
-                : '${history.since!.month}/${history.since!.day} 이후'),
-            onPressed: () async {
-              final date = await _pickHistoryDate();
-              if (date != null && mounted) await _filter(since: date);
-            }),
-        if (history.since != null)
-          TextButton(onPressed: () => _filter(), child: const Text('기간 해제')),
-        const SizedBox(width: 10),
-        for (final item in [
-          ('전체', Icons.grid_view),
-          ('여행', Icons.flight_outlined),
-          ('스테이', Icons.bed_outlined),
-          ('맛집', Icons.restaurant_outlined),
-          ('기타', Icons.chat_bubble_outline)
-        ])
-          Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: ChoiceChip(
-                  showCheckmark: false,
-                  selectedColor: AppDesign.primary,
-                  avatar: Icon(item.$2,
-                      size: 17,
-                      color: _category == item.$1
-                          ? Colors.white
-                          : AppDesign.primary),
-                  label: Text(item.$1,
-                      style: TextStyle(
-                          color: _category == item.$1
-                              ? Colors.white
-                              : AppDesign.primary)),
-                  selected: _category == item.$1,
-                  onSelected: (_) async {
-                    setState(() => _category = item.$1);
-                    if (_category != '전체') await _completePages();
-                  })),
-      ]));
+  ChipThemeData get _chipTheme => ChipThemeData(
+        showCheckmark: false,
+        backgroundColor: Colors.white,
+        selectedColor: TN.primary,
+        side: const BorderSide(color: TN.outlineVariant),
+        shape: const StadiumBorder(),
+        labelStyle: const TextStyle(
+            fontSize: 13, fontWeight: FontWeight.w500, color: TN.onSurfaceVariant),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+      );
 
-  Widget _historyCard(TripRecord record, {bool featured = false}) {
+  Widget _filters() {
+    final since = history.since;
+    return ChipTheme(
+      data: _chipTheme,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        child: Row(children: [
+          for (final item in ['전체', '여행', '스테이', '맛집'])
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                label: Text(item,
+                    style: TextStyle(
+                        color: _category == item
+                            ? Colors.white
+                            : TN.onSurfaceVariant)),
+                selected: _category == item,
+                side: BorderSide(
+                    color: _category == item ? TN.primary : TN.outlineVariant),
+                onSelected: (_) async {
+                  setState(() => _category = item);
+                  if (_category != '전체') await _completePages();
+                },
+              ),
+            ),
+          ActionChip(
+            backgroundColor: since == null ? Colors.white : TN.secondaryContainer,
+            side: BorderSide(
+                color: since == null ? TN.outlineVariant : TN.primaryContainer),
+            label: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(since == null ? '전체 기간' : '${since.month}/${since.day} 이후',
+                  style: TextStyle(
+                      color: since == null
+                          ? TN.onSurfaceVariant
+                          : TN.primaryContainer)),
+              const SizedBox(width: 2),
+              Icon(Icons.expand_more_rounded,
+                  size: 18,
+                  color: since == null
+                      ? TN.onSurfaceVariant
+                      : TN.primaryContainer),
+            ]),
+            onPressed: () async {
+              final result = await _pickHistoryDate();
+              if (result == null || !mounted) return;
+              await _filter(since: result.date);
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _sortMenu() => PopupMenuButton<bool>(
+        tooltip: '기록 정렬',
+        color: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        position: PopupMenuPosition.under,
+        constraints: const BoxConstraints(minWidth: 140),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(TN.radiusMd),
+            side: TN.hairline),
+        onSelected: (value) async {
+          setState(() => _oldest = value);
+          if (value) await _completePages();
+        },
+        itemBuilder: (_) => [
+          for (final (value, label) in [(false, '최신순'), (true, '오래된순')])
+            PopupMenuItem(
+              value: value,
+              height: 44,
+              child: Row(children: [
+                Expanded(
+                  child: Text(label,
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight:
+                              _oldest == value ? FontWeight.w600 : FontWeight.w400,
+                          color: _oldest == value ? TN.primary : TN.onSurface)),
+                ),
+                if (_oldest == value)
+                  const Icon(Icons.check_rounded, size: 20, color: TN.primary),
+              ]),
+            ),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(_oldest ? '오래된순' : '최신순', style: TN.labelMd),
+            const SizedBox(width: 4),
+            const Icon(Icons.swap_vert_rounded,
+                size: 16, color: TN.onSurfaceVariant),
+          ]),
+        ),
+      );
+
+  Widget _historyRow(TripRecord record, {bool highlight = false}) {
     final entry = _TripHistoryEntry(record);
     final busy = _opening || _deleting.contains(record['id']);
-    return InkPressScale(
-        builder: (context, onHighlight) => Container(
-              decoration: BoxDecoration(
+    final date = entry.date;
+    final region = entry.region;
+    return LayoutBuilder(builder: (context, box) {
+      final wide = box.maxWidth >= 330 &&
+          MediaQuery.textScalerOf(context).scale(1) <= 1.2;
+      return InkWell(
+        onTap: busy ? null : () => _select(record),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+          child: PhotoCreditScope(
+            child: Row(children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(TN.radiusMd),
+                child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: _HistoryPhoto(
+                        key: ValueKey(record['id']),
+                        record: record,
+                        scroll: _scroll,
+                        height: 48)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        if (entry.category != '기타') ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                                color: highlight
+                                    ? TN.secondaryContainer
+                                    : TN.surfaceContainerLow,
+                                borderRadius: BorderRadius.circular(999)),
+                            child: Text(entry.category,
+                                style: TN.labelMd.copyWith(
+                                    color: highlight
+                                        ? TN.primaryContainer
+                                        : TN.onSurfaceVariant)),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Flexible(
+                          child: Text(
+                              date == null
+                                  ? '저장된 추천'
+                                  : '${date.month}월 ${date.day}일',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TN.bodySm),
+                        ),
+                      ]),
+                      const SizedBox(height: 4),
+                      Text(entry.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TN.titleMd),
+                      if (region != null)
+                        Text('지역: $region',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TN.bodySm),
+                      const PhotoCredit(reserveSpace: false),
+                    ]),
+              ),
+              if (wide) ...[
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: busy ? null : () => _select(record),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: TN.surfaceContainerLow,
+                      foregroundColor: TN.primary,
+                      minimumSize: const Size(0, 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      textStyle: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w600),
+                      shape: const StadiumBorder()),
+                  child: const Text('이어보기'),
+                ),
+              ],
+              SizedBox(
+                width: 44,
+                height: 44,
+                child: PopupMenuButton<String>(
+                  tooltip: '기록 관리',
+                  enabled: !busy,
+                  padding: EdgeInsets.zero,
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppDesign.borderColor),
-                  boxShadow: AppDesign.softShadow),
-              child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onHighlightChanged: onHighlight,
-                    onTap: busy ? null : () => _select(record),
-                    child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: IntrinsicHeight(
-                            child: PhotoCreditScope(
-                                child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                              ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: SizedBox(
-                                      width: featured ? 104 : 62,
-                                      height: featured ? 140 : 68,
-                                      child: _HistoryPhoto(
-                                          key: ValueKey(record['id']),
-                                          record: record,
-                                          scroll: _scroll,
-                                          height: featured ? 140 : 68))),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                  child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                    Row(children: [
-                                      if (featured)
-                                        const Expanded(
-                                            child: Text('◷ 최근 여행 계획',
-                                                style: AppDesign.caption))
-                                      else
-                                        Expanded(
-                                            child: Text(entry.title,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: AppDesign.bodyMedium
-                                                    .copyWith(
-                                                        fontWeight:
-                                                            FontWeight.w600))),
-                                      SizedBox(
-                                          width: 48,
-                                          height: 48,
-                                          child: PopupMenuButton<String>(
-                                              tooltip: '기록 관리',
-                                              enabled: !busy,
-                                              padding: EdgeInsets.zero,
-                                              icon: const Icon(Icons.more_horiz,
-                                                  size: 20),
-                                              onSelected: (_) =>
-                                                  _delete(record),
-                                              itemBuilder: (_) => const [
-                                                    PopupMenuItem(
-                                                        value: 'delete',
-                                                        child: Text('기록 삭제'))
-                                                  ])),
-                                    ]),
-                                    if (featured)
-                                      Text(entry.title,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: AppDesign.bodyMedium.copyWith(
-                                              fontWeight: FontWeight.w700)),
-                                    const SizedBox(height: 4),
-                                    Text(entry.metadata,
-                                        style: _TripHistoryEntry.metadataStyle),
-                                    PhotoCredit(reserveSpace: !featured),
-                                    const SizedBox(height: 8),
-                                    if (featured) const Spacer(),
-                                    if (featured)
-                                      FilledButton(
-                                          onPressed: busy
-                                              ? null
-                                              : () => _select(record),
-                                          style: FilledButton.styleFrom(
-                                              backgroundColor:
-                                                  AppDesign.primary,
-                                              foregroundColor: Colors.white,
-                                              minimumSize: const Size(0, 36)),
-                                          child: const Text('이어보기  →'))
-                                    else
-                                      Row(children: [
-                                        Icon(entry.icon, size: 14),
-                                        const SizedBox(width: 4),
-                                        Text(entry.category,
-                                            style: AppDesign.caption)
-                                      ]),
-                                  ])),
-                            ])))),
-                  )),
-            ));
+                  surfaceTintColor: Colors.transparent,
+                  position: PopupMenuPosition.under,
+                  constraints: const BoxConstraints(minWidth: 184),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(TN.radiusMd),
+                      side: TN.hairline),
+                  icon: const Icon(Icons.more_vert_rounded,
+                      size: 20, color: TN.outline),
+                  onSelected: (action) => action == 'open'
+                      ? _select(record)
+                      : _delete(record),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'open',
+                      height: 44,
+                      child: Row(children: [
+                        Icon(Icons.play_arrow_rounded,
+                            size: 20, color: TN.onSurfaceVariant),
+                        SizedBox(width: 10),
+                        Text('이어보기',
+                            style:
+                                TextStyle(fontSize: 15, color: TN.onSurface)),
+                      ]),
+                    ),
+                    PopupMenuDivider(height: 9),
+                    PopupMenuItem(
+                      value: 'delete',
+                      height: 44,
+                      child: Row(children: [
+                        Icon(Icons.delete_outline_rounded,
+                            size: 20, color: TN.error),
+                        SizedBox(width: 10),
+                        Text('기록 삭제',
+                            style: TextStyle(fontSize: 15, color: TN.error)),
+                      ]),
+                    ),
+                  ],
+                ),
+              ),
+            ]),
+          ),
+        ),
+      );
+    });
   }
 
   Widget _buildFooter() {
     if (_loading) {
       return const Center(
         child: Padding(
-          padding: EdgeInsets.all(AppDesign.spacing24),
-          child: CircularProgressIndicator(),
+          padding: EdgeInsets.all(24),
+          child: CircularProgressIndicator(color: TN.primary),
         ),
       );
     }
     if (_failed) {
-      return Column(
-        children: [
-          const Text('여행 계획을 불러오지 못했어요.', style: AppDesign.bodySmall),
-          TextButton(onPressed: _loadMore, child: const Text('다시 시도')),
-        ],
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Column(children: [
+          const Text('여행 계획을 불러오지 못했어요.', style: TN.bodyMd),
+          TextButton(
+              onPressed: _loadMore,
+              style: TextButton.styleFrom(foregroundColor: TN.primary),
+              child: const Text('다시 시도')),
+        ]),
       );
     }
     if (_records.isEmpty) {
-      return Center(
-          child: Text(
-              history.search.isNotEmpty || history.since != null
-                  ? '조건에 맞는 여행 계획이 없어요.'
-                  : '저장된 여행 계획이 없어요.',
-              style: AppDesign.bodyMedium));
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32),
+        child: Center(
+            child: Text(
+                history.search.isNotEmpty || history.since != null
+                    ? '조건에 맞는 여행 계획이 없어요.'
+                    : '저장된 여행 계획이 없어요.',
+                style: TN.bodyMd)),
+      );
     }
     if (_hasMore) {
       return OutlinedButton(
         onPressed: _loadMore,
+        style: OutlinedButton.styleFrom(
+            foregroundColor: TN.onSurface,
+            side: TN.hairline,
+            minimumSize: const Size.fromHeight(48),
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(TN.radiusMd))),
         child: const Text('이전 기록 더 보기'),
       );
     }
@@ -712,8 +828,6 @@ class _TripHistoryEntry {
 
   static final _menuTitle = RegExp(r'^메뉴: *([^\r\n]+)');
   static final _region = RegExp(r'^지역: *([^\r\n]+)', multiLine: true);
-  static final metadataStyle =
-      AppDesign.caption.copyWith(color: AppDesign.label2);
 
   final String? storedCategory;
   final String rawTitle;
@@ -750,6 +864,15 @@ class _TripHistoryEntry {
         '함께하는 여행' => Icons.people_outline_rounded,
         _ => Icons.chat_bubble_outline_rounded,
       };
+
+  /// 제목에 들어 있는 여행 지역(예: 강릉)입니다. 없으면 null 이에요.
+  String? get region {
+    final value = rawTitle.startsWith('메뉴:')
+        ? _region.firstMatch(rawTitle)?.group(1)?.trim()
+        : null;
+    if (value == null || value.isEmpty) return null;
+    return value == 'Seoul' ? '서울' : value;
+  }
 
   String get metadata {
     final region = rawTitle.startsWith('메뉴:')

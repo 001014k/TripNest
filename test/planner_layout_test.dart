@@ -43,4 +43,19 @@ void main() {
           lessThanOrEqualTo(524));
     });
   }
+
+  testWidgets('Planner cards fit a 360px phone with enlarged text',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+        builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.3)),
+            child: child!),
+        home: const ChatRecommendationScreen()));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }

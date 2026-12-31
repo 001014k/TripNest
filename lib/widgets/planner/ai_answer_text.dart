@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../design/app_design.dart';
+import '../../design/tripnest_tokens.dart';
 
 /// 표시 방식만 변경하며, 파싱과 저장에 사용하는 원본 답변은 유지합니다.
 class AiAnswerText extends StatelessWidget {
@@ -30,13 +30,13 @@ class AiAnswerText extends StatelessWidget {
       }
       children.add(Padding(
         padding: EdgeInsets.only(
-            bottom: heading ? AppDesign.spacing8 : AppDesign.spacing6),
+            bottom: 6),
         child: Text(
           line,
           style: heading
-              ? AppDesign.headingSmall.copyWith(height: 1.45)
-              : AppDesign.bodyLarge.copyWith(
-                  fontSize: 15, color: AppDesign.primaryText, height: 1.7),
+              ? TN.titleMd.copyWith(color: TN.onSurface)
+              : const TextStyle(
+                  fontSize: 14, height: 21 / 14, color: TN.onSurface),
         ),
       ));
     }
