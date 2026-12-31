@@ -1,0 +1,110 @@
+# fastlane 설정 — TripNest (flutterTrip)
+# 문서: https://docs.fastlane.tools
+#
+# IPA는 Jenkins에서 `flutter build ipa`로 미리 만들고, 여기서는 업로드/제출만 담당한다.
+#
+# 필요한 환경변수 (Jenkins Credentials로 주입, 파일에 직접 쓰지 말 것)
+#   ASC_KEY_ID     : App Store Connect API 키 ID
+#   ASC_ISSUER_ID  : App Store Connect API Issuer ID
+#   ASC_KEY_PATH   : .p8 키 파일 경로 (프로젝트 폴더 밖에 둘 것)
+#
+# 사용 예
+#   bundle exec fastlane ios beta    ipa:/path/to/fluttertrip.ipa
+#   bundle exec fastlane ios release ipa:/path/to/fluttertrip.ipa            # 업로드 + 메타데이터 반영만
+#   bundle exec fastlane ios release ipa:/path/to/fluttertrip.ipa submit:true # 심사 제출까지
+
+default_platform(:ios)
+
+APP_IDENTIFIER = "com.kimmyungjong.fluttertrip"
+APPLE_ID       = "6749370358" # App Store Connect > 앱 정보 > 일반 정보 > Apple ID
+
+platform :ios do
+
+  # ---------- 공통 헬퍼 ----------
+
+  private_lane :asc_api_key do
+    %w[ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_PATH].each do |name|
+      UI.user_error!("환경변수 #{name} 가 비어 있습니다") if ENV[name].to_s.empty?
+    end
+    UI.user_error!("API 키 파일이 없습니다: #{ENV['ASC_KEY_PATH']}") unless File.file?(ENV["ASC_KEY_PATH"])
+
+    app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_ISSUER_ID"],
+      key_filepath: ENV["ASC_KEY_PATH"],
+      in_house: false
+    )
+  end
+
+  private_lane :validated_ipa do |options|
+    ipa_path = options[:ipa].to_s
+    UI.user_error!("ipa 경로가 필요합니다 (ipa:/path/to/app.ipa)") if ipa_path.empty?
+    UI.user_error!("IPA를 찾을 수 없습니다: #{ipa_path}") unless File.file?(ipa_path)
+
+    bundle_id = get_ipa_info_plist_value(ipa: ipa_path, key: "CFBundleIdentifier")
+    unless bundle_id == APP_IDENTIFIER
+      UI.user_error!("IPA 번들 ID(#{bundle_id})가 #{APP_IDENTIFIER} 와 다릅니다")
+    end
+
+    version = get_ipa_info_plist_value(ipa: ipa_path, key: "CFBundleShortVersionString")
+    build   = get_ipa_info_plist_value(ipa: ipa_path, key: "CFBundleVersion")
+    UI.message("IPA 확인: #{bundle_id} #{version} (#{build})")
+
+    { path: ipa_path, version: version, build: build }
+  end
+
+  # ---------- TestFlight ----------
+
+  desc "IPA를 TestFlight에 업로드"
+  lane :beta do |options|
+    api_key = asc_api_key
+    ipa     = validated_ipa(ipa: options[:ipa])
+
+    upload_to_testflight(
+      api_key: api_key,
+      ipa: ipa[:path],
+      app_identifier: APP_IDENTIFIER,
+      apple_id: APPLE_ID,
+      skip_waiting_for_build_processing: true
+    )
+  end
+
+  # ---------- App Store ----------
+
+  desc "IPA를 업로드하고 App Store 버전에 연결 (submit:true 면 심사 제출까지)"
+  lane :release do |options|
+    api_key = asc_api_key
+    ipa     = validated_ipa(ipa: options[:ipa])
+    submit  = options[:submit].to_s == "true"
+
+    # 1) 바이너리 업로드 — beta와 같은 경로(apple_id 지정)로 올리고 처리 완료까지 대기
+    upload_to_testflight(
+      api_key: api_key,
+      ipa: ipa[:path],
+      app_identifier: APP_IDENTIFIER,
+      apple_id: APPLE_ID,
+      skip_waiting_for_build_processing: false
+    )
+
+    # 2) App Store 버전에 빌드 연결 + 메타데이터 반영 (+ 선택적으로 심사 제출)
+    upload_to_app_store(
+      api_key: api_key,
+      app_identifier: APP_IDENTIFIER,
+      app_version: ipa[:version],
+      build_number: ipa[:build],
+      skip_binary_upload: true,       # 바이너리는 1)에서 이미 업로드함
+      skip_screenshots: true,         # 스크린샷은 App Store Connect에서 직접 관리
+      skip_metadata: false,           # fastlane/metadata 폴더가 없으면 true로 바꿀 것
+      overwrite_screenshots: false,
+      submit_for_review: submit,
+      automatic_release: false,       # 승인 후 수동 출시
+      force: true,                    # HTML 미리보기 확인 생략 (CI용)
+      run_precheck_before_submit: submit,
+      precheck_include_in_app_purchases: false,
+      submission_information: {
+        add_id_info_uses_idfa: false,
+        export_compliance_uses_encryption: false
+      }
+    )
+  end
+end
