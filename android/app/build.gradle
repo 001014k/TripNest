@@ -68,7 +68,9 @@ android {
         // For more information, see: https://docs.flutter.dev/deployment/android#reviewing-the-gradle-build-configuration.
         minSdkVersion flutter.minSdkVersion
         targetSdk = 36
-        versionCode = 4
+        // 젠킨스가 --build-number로 넘긴 번호를 씁니다. 번호 없이 직접 빌드할 때는
+        // 이미 설치된 앱보다 낮아지지 않도록 4를 씁니다.
+        versionCode = Math.max(flutterVersionCode.toInteger(), 4)
         versionName = "1.02"
         manifestPlaceholders += [MAPS_API_KEY: secretProperties.getProperty('MAPS_API_KEY', '')]
     }
