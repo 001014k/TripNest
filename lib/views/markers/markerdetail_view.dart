@@ -1,6 +1,7 @@
 import '../../models/places/place_photo.dart';
 import '../../widgets/places/lazy_place_photo.dart';
 import '../../widgets/markers/marker_delete_dialog.dart';
+import '../../widgets/markers/place_memo_sheet.dart';
 import '../../widgets/places/place_keyword_icon.dart';
 import '../../widgets/places/static_map_preview.dart';
 import '../../widgets/common/app_photo_hero.dart';
@@ -248,7 +249,9 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
                       // ── 영업시간 · 주소 · 전화 · 태그 ──
                       _InfoCard(
                           vm: vm,
-                          onHours: () => _showFullBusinessHours(ctx, vm)),
+                          onHours: () => _showFullBusinessHours(ctx, vm),
+                          onEditMemo:
+                              vm.canEditMemo ? () => _editMemo(ctx, vm) : null),
                       const SizedBox(height: TN.sectionGap),
                       // ── 저장된 리스트 ──
                       const _SectionTitle('저장된 리스트'),
@@ -400,6 +403,34 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
                       }),
               ],
             ));
+  }
+
+  // ── 설명·태그 수정 ──────────────────────
+  bool _openingMemo = false;
+  Future<void> _editMemo(BuildContext ctx, MarkerDetailViewModel vm) async {
+    if (_openingMemo) return;
+    _openingMemo = true;
+    try {
+      final current = await vm.loadEditableMemo();
+      if (!ctx.mounted) return;
+      final saved = await showAppSheet<bool>(
+          context: ctx,
+          builder: (_) => PlaceMemoSheet(
+              placeTitle: vm.title,
+              memo: current.memo,
+              tags: current.tags,
+              onSave: vm.saveMemo));
+      if (saved == true && ctx.mounted) {
+        ScaffoldMessenger.of(ctx).showSnackBar(appSnackBar('설명과 태그를 저장했어요.'));
+      }
+    } catch (_) {
+      if (ctx.mounted) {
+        ScaffoldMessenger.of(ctx)
+            .showSnackBar(appSnackBar('장소 정보를 불러오지 못했어요. 다시 시도해 주세요.'));
+      }
+    } finally {
+      _openingMemo = false;
+    }
   }
 
   // ── 더보기 메뉴 ─────────────────────────
@@ -653,9 +684,12 @@ class _SectionTitle extends StatelessWidget {
 }
 
 class _InfoCard extends StatelessWidget {
-  const _InfoCard({required this.vm, required this.onHours});
+  const _InfoCard({required this.vm, required this.onHours, this.onEditMemo});
   final MarkerDetailViewModel vm;
   final VoidCallback onHours;
+
+  /// 내 장소가 아니면 없습니다.
+  final VoidCallback? onEditMemo;
 
   @override
   Widget build(BuildContext context) {
@@ -721,6 +755,18 @@ class _InfoCard extends StatelessWidget {
         ),
       _InfoRow(
         icon: Icons.sell_outlined,
+        trailing: onEditMemo == null
+            ? null
+            : TextButton(
+                onPressed: onEditMemo,
+                style: TextButton.styleFrom(
+                    foregroundColor: TN.primary,
+                    minimumSize: const Size(48, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    textStyle: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600)),
+                child: Text(vm.tags.isEmpty && vm.memo == null ? '추가' : '수정',
+                    semanticsLabel: '설명과 태그 수정')),
         child: vm.tags.isEmpty
             ? const Text('등록된 태그 없음', style: TN.bodySm)
             : Wrap(spacing: 6, runSpacing: 6, children: [

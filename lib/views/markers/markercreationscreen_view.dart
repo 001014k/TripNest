@@ -61,7 +61,7 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
   late final TextEditingController _title;
   final _memo = TextEditingController();
   final _tagInput = TextEditingController();
-  final List<String> _tags = [];
+  List<String> _tags = [];
   final _scroll = ScrollController();
   int _step = 0;
   String? _keyword;
@@ -82,28 +82,17 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
 
   /// 입력칸의 글자를 태그로 옮깁니다. 추가하지 못한 글자가 있으면 알리고 false를 돌려줍니다.
   bool _addTags() {
-    final rejected = <String>[];
-    String? message;
+    final result = PlaceTags.add(_tags, _tagInput.text);
     setState(() {
-      for (final tag in PlaceTags.parse(_tagInput.text)) {
-        if (_tags.contains(tag)) continue;
-        if (tag.characters.length > PlaceTags.maxLength) {
-          message = '태그는 ${PlaceTags.maxLength}자까지 입력할 수 있어요.';
-          rejected.add(tag);
-        } else if (_tags.length >= PlaceTags.maxCount) {
-          message = '태그는 ${PlaceTags.maxCount}개까지 추가할 수 있어요.';
-        } else {
-          _tags.add(tag);
-        }
-      }
-      final rest = rejected.join(' ');
+      _tags = result.tags;
       _tagInput.value = TextEditingValue(
-          text: rest, selection: TextSelection.collapsed(offset: rest.length));
+          text: result.rest,
+          selection: TextSelection.collapsed(offset: result.rest.length));
     });
-    if (message != null) {
-      ScaffoldMessenger.of(context).showSnackBar(appSnackBar(message!));
+    if (result.message != null) {
+      ScaffoldMessenger.of(context).showSnackBar(appSnackBar(result.message!));
     }
-    return rejected.isEmpty;
+    return result.rest.isEmpty;
   }
 
   /// 검색·공유로 들어온 장소면 그 Google 장소 ID입니다.
@@ -306,7 +295,8 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
                   label: '${_step + 1}단계 중 3단계',
                   excludeSemantics: true,
                   child: Text('${_step + 1}/3',
-                      style: TN.monoMd(color: TN.onSurfaceVariant)
+                      style: TN
+                          .monoMd(color: TN.onSurfaceVariant)
                           .copyWith(fontSize: 13)),
                 ),
               ),
@@ -396,7 +386,7 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
                         textInputAction: TextInputAction.next,
                         style:
                             const TextStyle(fontSize: 15, color: TN.onSurface),
-                        decoration: _input('장소 이름을 입력해 주세요.')),
+                        decoration: placeInputDecoration('장소 이름을 입력해 주세요.')),
                   const SizedBox(height: 20),
                   _label('주소'),
                   _readOnly(Icons.location_on_outlined,
@@ -409,18 +399,20 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
                       maxLines: 5,
                       style: const TextStyle(
                           fontSize: 15, height: 22 / 15, color: TN.onSurface),
-                      decoration: _input('이 장소에 대한 소개나 메모를 남겨주세요.')),
+                      decoration:
+                          placeInputDecoration('이 장소에 대한 소개나 메모를 남겨주세요.')),
                   const SizedBox(height: 20),
                   _label('태그', optional: true),
                   PlaceTagField(
                       controller: _tagInput,
                       tags: _tags,
-                      decoration: _input('예: 데이트, 야경'),
+                      decoration: placeInputDecoration('예: 데이트, 야경'),
                       onAdd: () {
                         _addTags();
                         _showTags();
                       },
-                      onRemove: (tag) => setState(() => _tags.remove(tag))),
+                      onRemove: (tag) => setState(
+                          () => _tags = _tags.where((t) => t != tag).toList())),
                 ],
                 if (_step == 1) ...[
                   _heading('카테고리 선택', '이 장소에 가장 잘 맞는 카테고리를 선택해 주세요.'),
@@ -516,8 +508,8 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
                           onPressed: _loadLists,
-                          style: TextButton.styleFrom(
-                              foregroundColor: TN.primary),
+                          style:
+                              TextButton.styleFrom(foregroundColor: TN.primary),
                           icon: const Icon(Icons.refresh_rounded, size: 18),
                           label: const Text('리스트 다시 불러오기')),
                     )
@@ -675,22 +667,6 @@ class _MarkerCreationScreenState extends State<_MarkerCreationBody> {
                   style: const TextStyle(fontSize: 15, color: TN.onSurface))),
         ]),
       );
-
-  InputDecoration _input(String hint) {
-    OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(TN.radiusMd),
-        borderSide: BorderSide(color: color, width: width));
-    return InputDecoration(
-        hintText: hint,
-        filled: true,
-        fillColor: Colors.white,
-        hintStyle: const TextStyle(fontSize: 15, color: Color(0xFF6B7276)),
-        contentPadding: const EdgeInsets.all(14),
-        enabledBorder: border(TN.outlineVariant, 1),
-        focusedBorder: border(TN.primary, 1.5),
-        disabledBorder: border(const Color(0xFFE8E8E9), 1),
-        border: border(TN.outlineVariant, 1));
-  }
 
   Widget _label(String text, {bool optional = false}) => Padding(
       padding: const EdgeInsets.only(bottom: 8),

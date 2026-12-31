@@ -2,6 +2,23 @@ import 'package:flutter/material.dart';
 import '../../design/tripnest_tokens.dart';
 import '../../services/places/place_tags.dart';
 
+/// 장소 추가·수정 화면이 함께 쓰는 입력칸 모양입니다.
+InputDecoration placeInputDecoration(String hint) {
+  OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(TN.radiusMd),
+      borderSide: BorderSide(color: color, width: width));
+  return InputDecoration(
+      hintText: hint,
+      filled: true,
+      fillColor: Colors.white,
+      hintStyle: const TextStyle(fontSize: 15, color: Color(0xFF6B7276)),
+      contentPadding: const EdgeInsets.all(14),
+      enabledBorder: border(TN.outlineVariant, 1),
+      focusedBorder: border(TN.primary, 1.5),
+      disabledBorder: border(const Color(0xFFE8E8E9), 1),
+      border: border(TN.outlineVariant, 1));
+}
+
 /// 태그를 입력해 칩으로 추가하고 지우는 칸입니다.
 class PlaceTagField extends StatelessWidget {
   const PlaceTagField(
@@ -10,11 +27,13 @@ class PlaceTagField extends StatelessWidget {
       required this.decoration,
       required this.onAdd,
       required this.onRemove,
+      this.enabled = true,
       super.key});
 
   final TextEditingController controller;
   final List<String> tags;
   final InputDecoration decoration;
+  final bool enabled;
 
   /// 입력칸의 글자를 태그로 추가합니다.
   final VoidCallback onAdd;
@@ -37,14 +56,14 @@ class PlaceTagField extends StatelessWidget {
               deleteIcon: const Icon(Icons.close_rounded, size: 16),
               deleteIconColor: TN.primaryContainer,
               deleteButtonTooltipMessage: '$tag 태그 삭제',
-              onDeleted: () => onRemove(tag),
+              onDeleted: enabled ? () => onRemove(tag) : null,
             ),
         ]),
         const SizedBox(height: 8),
       ],
       TextField(
         controller: controller,
-        enabled: !full,
+        enabled: enabled && !full,
         textInputAction: TextInputAction.done,
         style: const TextStyle(fontSize: 15, color: TN.onSurface),
         // 띄어쓰기나 쉼표를 누르면 바로 태그로 바꿉니다.
@@ -59,7 +78,7 @@ class PlaceTagField extends StatelessWidget {
           suffixIcon: IconButton(
               tooltip: '태그 추가',
               color: TN.primary,
-              onPressed: full ? null : onAdd,
+              onPressed: full || !enabled ? null : onAdd,
               icon: const Icon(Icons.add_rounded, size: 22)),
         ),
       ),

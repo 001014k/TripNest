@@ -1,5 +1,6 @@
 import '../../models/places/place_photo.dart';
 import 'dart:async';
+import '../../services/places/place_reference.dart';
 import '../../services/places/place_tags.dart';
 import '../../services/places/place_lookup_repository.dart';
 import '../../services/places/place_hours.dart';
@@ -12,7 +13,7 @@ import '../../services/markers/marker_service.dart';
 import '../../services/places/places_service.dart';
 
 class MarkerDetailViewModel extends ChangeNotifier {
-  final MarkerService _markerService = MarkerService();
+  final MarkerService _markerService;
   final PlacesService _placesService = PlacesService();
   final ExternalLinkService _links = const ExternalLinkService();
 
@@ -21,6 +22,7 @@ class MarkerDetailViewModel extends ChangeNotifier {
   String? _keyword;
   String? _address;
   String? _memo;
+  String? _ownerId;
   String? _businessHours;
   bool? _isOpen;
   double? _rating;
@@ -49,7 +51,8 @@ class MarkerDetailViewModel extends ChangeNotifier {
       _fetchGooglePlaceDetails(_address ?? '', title);
 
   // 생성자 추가
-  MarkerDetailViewModel(this._marker);
+  MarkerDetailViewModel(this._marker, {MarkerService? markerService})
+      : _markerService = markerService ?? MarkerService();
 
   Marker get marker => _marker;
 
@@ -69,16 +72,44 @@ class MarkerDetailViewModel extends ChangeNotifier {
   String? get memo {
     // 태그 줄은 태그 칸에 따로 보여 주므로 설명에서는 뺍니다.
     final text = PlaceTags.withoutTagLine(_memo ?? '');
-    if (text.isEmpty) return null;
     // 검색 결과의 주소가 마커 설명에 저장되어 있을 수 있습니다.
     // 실제 메모는 유지하되 주소를 설명으로 반복 표시하지 않습니다.
+    return text.isEmpty || _isAddress(text) ? null : text;
+  }
+
+  bool _isAddress(String text) {
     String normalized(String value) =>
         value.replaceAll(RegExp(r'\s+'), '').toLowerCase();
-    if (_address != null && normalized(text) == normalized(_address!)) {
-      return null;
-    }
-    return text;
+    return _address != null && normalized(text) == normalized(_address!);
   }
+
+  /// 내가 저장한 장소만 설명과 태그를 고칠 수 있습니다.
+  bool get canEditMemo =>
+      _ownerId != null && _ownerId == _markerService.currentUserId;
+
+  /// 고칠 설명과 태그를 저장된 원본에서 다시 읽습니다.
+  /// Google 장소 ID나 주소가 들어 있으면 사용자가 쓴 글이 아니므로 빈칸으로 시작합니다.
+  Future<({String memo, List<String> tags})> loadEditableMemo() async {
+    final raw = await _markerService.loadOwnMemo(
+        _requireUser(), _marker.markerId.value);
+    final memo = PlaceTags.withoutTagLine(raw);
+    return (
+      memo: PlaceReference.isReference(memo) || _isAddress(memo) ? '' : memo,
+      tags: PlaceTags.ofTagLine(raw),
+    );
+  }
+
+  Future<void> saveMemo(String memo, List<String> tags) async {
+    final text = PlaceTags.join(memo, tags);
+    final saved = await _markerService.updateOwnMemo(
+        _requireUser(), _marker.markerId.value, text);
+    if (!saved) throw StateError('장소를 수정하지 못했어요.');
+    _memo = text;
+    notifyListeners();
+  }
+
+  String _requireUser() =>
+      _markerService.currentUserId ?? (throw StateError('로그인이 필요해요.'));
 
   String? get businessHours => _businessHours;
 
@@ -148,6 +179,7 @@ class MarkerDetailViewModel extends ChangeNotifier {
         _address = data['address'] as String?;
         _keyword = data['keyword'] as String?;
         _memo = data['snippet'] as String?;
+        _ownerId = data['user_id']?.toString();
       }
     } catch (error) {
       debugPrint('저장된 장소 정보 조회 실패');

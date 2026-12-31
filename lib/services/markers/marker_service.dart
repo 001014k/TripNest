@@ -86,6 +86,31 @@ class MarkerService {
     return rows.isNotEmpty;
   }
 
+  /// 내 장소에 저장된 메모 원본입니다. 장소 ID 표기를 주소로 바꾸지 않습니다.
+  Future<String> loadOwnMemo(String userId, String id) async {
+    final row = await supabase
+        .from('user_markers')
+        .select('snippet')
+        .eq('id', id)
+        .eq('user_id', userId)
+        .isFilter('deleted_at', null)
+        .single();
+    return row['snippet']?.toString() ?? '';
+  }
+
+  /// 내 장소의 메모를 바꾸고, 실제로 바뀐 행이 있으면 true를 돌려줍니다.
+  /// 리스트의 메모 복사본은 DB 트리거 sync_list_bookmark_copies가 맞춥니다.
+  Future<bool> updateOwnMemo(String userId, String id, String memo) async {
+    final rows = await supabase
+        .from('user_markers')
+        .update({'snippet': memo})
+        .eq('id', id)
+        .eq('user_id', userId)
+        .isFilter('deleted_at', null)
+        .select('id');
+    return rows.isNotEmpty;
+  }
+
   /// 이 장소가 담긴 리스트 목록(id, name)입니다.
   Future<List<Map<String, String>>> fetchListsContaining(
       String markerId) async {
@@ -108,7 +133,7 @@ class MarkerService {
       PlaceTextResolver.shared.fillOne(
           await supabase
               .from('user_markers')
-              .select('title, address, keyword, snippet')
+              .select('title, address, keyword, snippet, user_id')
               .eq('id', markerId)
               .maybeSingle(),
           addresses: const ['address', 'snippet']);
