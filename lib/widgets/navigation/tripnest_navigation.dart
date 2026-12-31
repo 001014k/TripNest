@@ -81,10 +81,10 @@ class TripNestNavigation extends StatelessWidget {
                     colors: highContrast
                         ? [Colors.white, Colors.white]
                         : [
-                            // 위쪽은 빛을 받은 유리처럼 밝고, 아래로 갈수록 맑아집니다.
-                            Colors.white.withValues(alpha: .52),
-                            Colors.white.withValues(alpha: .30),
-                            Colors.white.withValues(alpha: .22),
+                            // 뒤의 지도 글자가 메뉴 글자와 겹쳐 읽히지 않을 만큼 채웁니다.
+                            Colors.white.withValues(alpha: .97),
+                            Colors.white.withValues(alpha: .95),
+                            Colors.white.withValues(alpha: .93),
                           ],
                     stops: highContrast ? null : const [0, .45, 1],
                   ),
