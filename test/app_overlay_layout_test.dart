@@ -88,7 +88,7 @@ void main() {
                     child: const Text('열기'))))));
     await tester.tap(find.text('열기'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, '카페'));
+    await tester.tap(find.text('카페'));
     await tester.pumpAndSettle();
     expect(result, isNull);
     await tester.tap(find.text('1개 선택 · 완료'));

@@ -11,6 +11,9 @@ class MarkerModel {
   final double lng;
   final String markerImagePath;
 
+  /// DB에 적힌 그대로의 이름과 주소입니다. 장소 ID 표기일 수 있어 화면에 바로 쓰지 않습니다.
+  final String? rawTitle, rawAddress;
+
   MarkerModel({
     required this.id,
     this.ownerId,
@@ -21,6 +24,8 @@ class MarkerModel {
     required this.lat,
     required this.lng,
     required this.markerImagePath,
+    this.rawTitle,
+    this.rawAddress,
   });
 
   // Supabase에서 받은 Map<String, dynamic>용
@@ -41,6 +46,8 @@ class MarkerModel {
       lat: (data['lat'] ?? 0.0).toDouble(),
       lng: (data['lng'] ?? 0.0).toDouble(),
       markerImagePath: data['marker_image_path'] ?? '',
+      rawTitle: data['title']?.toString(),
+      rawAddress: data['address']?.toString(),
     );
   }
 

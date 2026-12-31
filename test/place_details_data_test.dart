@@ -50,7 +50,7 @@ void main() {
     final service = PlacesService(
         apiKey: 'test',
         client: MockClient((request) async {
-          if (request.method == 'POST')
+          if (request.method == 'POST') {
             return http.Response(
                 jsonEncode({
                   'places': [
@@ -58,6 +58,7 @@ void main() {
                   ]
                 }),
                 200);
+          }
           expect(request.url.queryParameters['fields'],
               contains('userRatingCount'));
           expect(request.url.queryParameters['languageCode'], 'ko');

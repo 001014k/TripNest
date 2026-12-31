@@ -51,10 +51,11 @@ void main() {
     var search = 0, details = 0;
     final repository =
         PlaceLookupRepository(client: MockClient((request) async {
-      if (request.method == 'POST')
+      if (request.method == 'POST') {
         search++;
-      else
+      } else {
         details++;
+      }
       return http.Response('{"id":"id","photos":[]}', 200);
     }));
     repository.rememberId('Cafe Seoul', 'id');

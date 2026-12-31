@@ -53,3 +53,32 @@ String placeMarkerAsset(String? keyword) =>
       '체험' => 'activity',
       _ => 'place',
     };
+
+/// Google 장소 분류(types, 표시 이름)를 저장용 키워드로 맞춥니다.
+/// 맞는 것이 없으면 '기타'입니다.
+String placeKeywordFromGoogle(Iterable<String> types, String? label) {
+  for (final type in types) {
+    for (final (keyword, words) in _googleTypes) {
+      if (words.any((word) => type == word || type.endsWith('_$word'))) {
+        return keyword;
+      }
+    }
+  }
+  return canonicalPlaceKeyword(label) ?? '기타';
+}
+
+// 앞에서부터 먼저 맞는 키워드를 씁니다. '_word'로 끝나는 분류도 함께 맞춥니다.
+// (예: korean_restaurant → restaurant)
+const _googleTypes = <(String, List<String>)>[
+  ('카페', ['cafe', 'coffee_shop', 'bakery', 'tea_house', 'dessert_shop']),
+  ('음식점', ['restaurant', 'bar', 'pub', 'food_court', 'meal_takeaway']),
+  ('호텔', ['hotel', 'lodging', 'motel', 'hostel', 'guest_house', 'inn']),
+  ('전시회', ['museum', 'art_gallery', 'cultural_center']),
+  (
+    '체험',
+    ['amusement_park', 'water_park', 'amusement_center', 'aquarium', 'zoo', 'spa']
+  ),
+  ('자연', ['park', 'beach', 'garden', 'hiking_area', 'natural_feature']),
+  ('쇼핑', ['shopping_mall', 'market', 'store', 'supermarket']),
+  ('관광명소', ['tourist_attraction', 'landmark', 'historical_place']),
+];

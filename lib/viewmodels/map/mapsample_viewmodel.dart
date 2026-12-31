@@ -1,3 +1,6 @@
+import '../../services/places/place_reference.dart';
+import '../../services/places/place_text_resolver.dart';
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import '../../services/map/map_marker_repository.dart';
 import '../../services/map/map_route_repository.dart';
 import '../../services/map/map_search_service.dart';
@@ -84,6 +87,34 @@ class MapSampleViewModel extends ChangeNotifier {
   int get visibleSharedPlaceCount =>
       (_routeMarkers ?? _filteredMarkers).length - visibleOwnPlaceCount;
 
+  /// 지금 필터·레이어·리스트로 지도에 보이는 장소들입니다(묶음 표시와 무관).
+  Iterable<Marker> get visiblePlaces => _routeMarkers ?? _filteredMarkers;
+
+  bool isOwnPlace(String id) => _ownPlaceIds.contains(id);
+
+  // 저장된 이름·주소입니다. 장소 ID 표기면 보여 줄 때 Google에서 받아 옵니다.
+  final Map<String, ({String? title, String? address})> _placeRows = {};
+
+  /// 이름이 바뀌면 목록 줄을 새로 그리도록 구분하는 값입니다.
+  String placeTextKey(String id) => '$id|${_placeRows[id]}';
+
+  /// 장소 이름과 주소입니다. 필요한 줄에서만 불러 요금이 늘지 않게 합니다.
+  Future<PlaceText> placeText(Marker marker) {
+    final row = _placeRows[marker.markerId.value];
+    final title = row?.title ?? marker.infoWindow.title ?? '';
+    final address = row?.address ?? '';
+    if (!PlaceReference.isReference(title) &&
+        !PlaceReference.isReference(address)) {
+      return SynchronousFuture((name: title, address: address));
+    }
+    return PlaceTextResolver.shared.fill([
+      {'title': title, 'address': address}
+    ]).then((rows) => (
+          name: rows.first['title']?.toString() ?? '',
+          address: rows.first['address']?.toString() ?? '',
+        ));
+  }
+
   Set<Marker>? _routeMarkers;
   int _routeRevision = 0;
 
@@ -111,12 +142,46 @@ class MapSampleViewModel extends ChangeNotifier {
   final Map<String, String> _listBookmarkRowIdByMarkerId = {};
 
   List<Place> _filteredPlaces = [];
+
+  /// 장소 패널로 보고 있는 장소입니다. 큰 핀으로 따로 그리므로 묶음에서 뺍니다.
+  String? _focusedPlaceId;
+  List<Place> get _clusterPlaces => _focusedPlaceId == null
+      ? _filteredPlaces
+      : _filteredPlaces.where((place) => place.id != _focusedPlaceId).toList();
+
+  void focusPlace(String? id) {
+    if (_focusedPlaceId == id || _isDisposed) return;
+    _focusedPlaceId = id;
+    clusterManager?.setItems(_clusterPlaces);
+    notifyListeners();
+  }
   Set<Marker> _allMarkers = {}; // 모든 마커 저장
 
   final Map<String, Map<String, dynamic>> searchPlaceMetadata = {};
   List<Marker> _searchResults = [];
 
   List<Marker> get searchResults => _searchResults;
+
+  /// 검색어를 보내고 결과를 기다리는 중입니다.
+  bool get searching => _searching;
+  bool _searching = false;
+
+  /// 검색을 마쳤습니다. 결과가 없거나 실패했을 때 안내를 보여 줍니다.
+  bool get searchDone => _searchDone;
+  bool _searchDone = false;
+  bool get searchFailed => _searchFailed;
+  bool _searchFailed = false;
+
+  /// 검색할 때의 지도 중심입니다.
+  LatLng? get searchOrigin => _searchOrigin;
+  LatLng? _searchOrigin;
+
+  void _setSearchState(
+      {bool searching = false, bool done = false, bool failed = false}) {
+    _searching = searching;
+    _searchDone = done;
+    _searchFailed = failed;
+  }
 
   final Set<String> _ownPlaceIds = {};
   final Map<String, Set<String>> _placeListIds = {};
@@ -278,8 +343,9 @@ class MapSampleViewModel extends ChangeNotifier {
 
   void clearSearchResults() {
     _searchRevision++;
+    _setSearchState();
     searchPlaceMetadata.clear();
-    _searchResults.clear();
+    _searchResults = [];
     temporaryMarker = null;
     notifyListeners();
   }
@@ -318,6 +384,7 @@ class MapSampleViewModel extends ChangeNotifier {
         _ownPlaceIds.remove(model.id);
       }
       _placeListIds[model.id] = model.listIds;
+      _placeRows[model.id] = (title: model.rawTitle, address: model.rawAddress);
       final String keyword = model.keyword;
       // 별칭(맛집·숙소 등)도 같은 핀 그림으로 맞춥니다.
       final markerImagePath = placeMarkerAsset(keyword);
@@ -355,7 +422,7 @@ class MapSampleViewModel extends ChangeNotifier {
       );
     }).toList();
 
-    clusterManager?.setItems(_filteredPlaces);
+    clusterManager?.setItems(_clusterPlaces);
     notifyListeners();
   }
 
@@ -393,6 +460,7 @@ class MapSampleViewModel extends ChangeNotifier {
       }
     }
 
+    _focusedPlaceId = null;
     clusterManager = null;
     controller = null;
   }
@@ -482,7 +550,7 @@ class MapSampleViewModel extends ChangeNotifier {
     debugPrint(
         'Clustered Marker IDs: ${_clusteredMarkers.map((m) => m.markerId.value).toSet().length}');
 
-    clusterManager?.setItems(_filteredPlaces); // 키워드에 맞게 클러스터링에 있는 마커 갯수 표현
+    clusterManager?.setItems(_clusterPlaces); // 키워드에 맞게 클러스터링에 있는 마커 갯수 표현
     notifyListeners(); // 상태 변경알림
   }
 
@@ -495,13 +563,22 @@ class MapSampleViewModel extends ChangeNotifier {
     }
   }
 
+  /// 이 위치에 저장해 둔 내 장소의 ID입니다. 없으면 null입니다.
   Future<String?> findSavedPlace(Marker place) async {
     final userId = _currentUserId;
     if (userId == null) throw StateError('로그인이 필요해요.');
     final rows = await _markerService.findOwnMarkersAt(
         userId, place.position.latitude, place.position.longitude);
     final title = (place.infoWindow.title ?? '').trim().toLowerCase();
+    final placeId =
+        searchPlaceMetadata[place.markerId.value]?['id']?.toString();
     for (final row in rows) {
+      // 이름을 바꿔 저장했어도 Google 장소 ID가 같으면 같은 장소입니다.
+      if (placeId != null &&
+          [row['title_ref'], row['address_ref'], row['address']]
+              .any((value) => PlaceReference.idOf(value) == placeId)) {
+        return row['id'].toString();
+      }
       // 저장된 값이 장소 ID 표기면 이름과 표기 가운데 하나만 같아도 같은 장소입니다.
       if ([row['title'], row['title_ref']].any((value) =>
           value != null && value.toString().trim().toLowerCase() == title)) {
@@ -572,7 +649,7 @@ class MapSampleViewModel extends ChangeNotifier {
       );
     }).toList();
 
-    clusterManager?.setItems(_filteredPlaces);
+    clusterManager?.setItems(_clusterPlaces);
     notifyListeners();
     return true;
   }
@@ -591,6 +668,10 @@ class MapSampleViewModel extends ChangeNotifier {
 
     for (var data in response) {
       if (data['lat'] == null || data['lng'] == null) continue;
+      _placeRows[data['id'].toString()] = (
+        title: data['title']?.toString(),
+        address: data['address']?.toString()
+      );
       final String keyword = data['keyword'] ?? 'default';
       // 별칭(맛집·숙소 등)도 같은 핀 그림으로 맞춥니다.
       final markerImagePath = placeMarkerAsset(keyword);
@@ -630,7 +711,7 @@ class MapSampleViewModel extends ChangeNotifier {
       );
     }).toList();
 
-    clusterManager?.setItems(_filteredPlaces);
+    clusterManager?.setItems(_clusterPlaces);
     clusterManager?.updateMap();
     notifyListeners();
   }
@@ -670,29 +751,41 @@ class MapSampleViewModel extends ChangeNotifier {
     clusterManager?.updateMap();
   }
 
-  Future<void> reorderMarkers(
-    int oldIndex,
-    int newIndex,
-    String listId,
-  ) async {
-    final previous = List<Marker>.of(_orderedMarkers);
-    final marker = _orderedMarkers.removeAt(oldIndex);
-    _orderedMarkers.insert(newIndex, marker);
+  /// 장소 하나를 [from]번째에서 [to]번째로 옮깁니다.
+  Future<void> reorderMarkers(int from, int to, String listId) {
+    final next = List<Marker>.of(_orderedMarkers);
+    next.insert(to, next.removeAt(from));
+    return saveMarkerOrder(next, listId);
+  }
 
-    _polygonPoints = _orderedMarkers.map((m) => m.position).toList();
+  // 서버에 저장된 마지막 순서입니다. 저장에 실패하면 이 순서로 되돌립니다.
+  List<Marker> _savedOrder = [];
+  int _orderRevision = 0;
+  Future<void> _orderQueue = Future<void>.value();
+
+  /// 순서를 지도에 먼저 반영한 뒤 저장합니다. 연달아 바꾸면 마지막 순서만 저장해요.
+  Future<void> saveMarkerOrder(List<Marker> next, String listId) async {
+    final revision = ++_orderRevision;
+    _orderedMarkers = next;
     _updatePolygonPoints();
     notifyListeners();
-
+    final save = _orderQueue.then((_) async {
+      if (revision != _orderRevision || _isDisposed) return;
+      await MapRouteRepository(null, next, _listBookmarkRowIdByMarkerId)
+          .updateMarkerOrdersForList(listId);
+      if (_selectedListId == listId) _savedOrder = next;
+    });
+    _orderQueue = save.catchError((Object _) {});
+    await startOrderedRoute();
     try {
-      await updateMarkerOrdersForList(listId);
-      debugPrint('✅ updateMarkerOrdersForList 호출 성공');
-    } catch (e) {
-      _orderedMarkers = previous;
-      _updatePolygonPoints();
-      notifyListeners();
+      await save;
+    } catch (_) {
+      // 그사이 순서를 또 바꿨거나 다른 리스트로 옮겼으면 되돌리지 않습니다.
+      if (revision != _orderRevision || _selectedListId != listId) return;
+      _orderedMarkers = List<Marker>.of(_savedOrder);
+      await startOrderedRoute();
       rethrow;
     }
-    await loadMarkersForList(listId); // 여기서 notifyListeners 포함
   }
 
   void _updatePolygonPoints() {
@@ -723,6 +816,7 @@ class MapSampleViewModel extends ChangeNotifier {
         rowIds[markerIdStr] = rowId;
       }
       final String keyword = doc['keyword']?.toString() ?? 'default';
+      _markerKeywords[MarkerId(markerIdStr)] = keyword;
       // 별칭(맛집·숙소 등)도 같은 핀 그림으로 맞춥니다.
       final markerImagePath = placeMarkerAsset(keyword);
 
@@ -751,8 +845,10 @@ class MapSampleViewModel extends ChangeNotifier {
       ..clear()
       ..addAll(rowIds);
     _orderedMarkers = markers;
+    _savedOrder = markers;
     setFilteredMarkers(markers);
-    notifyListeners();
+    // 리스트를 보는 동안에는 늘 방문 순서대로 번호 핀과 선을 보여 줍니다.
+    if (_selectedListId == listId) await startOrderedRoute();
   }
 
   Future<void> startOrderedRoute() async {
@@ -761,30 +857,17 @@ class MapSampleViewModel extends ChangeNotifier {
     final numbered =
         await Future.wait(markers.asMap().entries.map((entry) async {
       final icon =
-          await _markerIconService.createClusterMarker(40, '${entry.key + 1}');
+          await _markerIconService.createRouteMarker(entry.key + 1);
       return entry.value.copyWith(
         iconParam: icon,
         anchorParam: const Offset(.5, .5),
-        infoWindowParam: InfoWindow(
-          title: '${entry.key + 1}. ${entry.value.infoWindow.title ?? '장소'}',
-          snippet: entry.value.infoWindow.snippet,
-        ),
       );
     }));
-    if (revision != _routeRevision) return;
+    if (revision != _routeRevision || _isDisposed) return;
     _routeMarkers = numbered.toSet();
     _polygonPoints = markers.map((marker) => marker.position).toList();
     notifyListeners();
   }
-
-  void showPolyline() {
-    _polygonPoints = _orderedMarkers.map((m) => m.position).toList();
-    notifyListeners();
-  }
-
-  Future<void> updateMarkerOrdersForList(String listId) =>
-      MapRouteRepository(null, _orderedMarkers, _listBookmarkRowIdByMarkerId)
-          .updateMarkerOrdersForList(listId);
 
   Future<Marker> Function(cluster_manager.Cluster<Place>) get _markerBuilder =>
       (cluster) async {
@@ -866,7 +949,7 @@ class MapSampleViewModel extends ChangeNotifier {
     // ClusterManager 초기화
     if (clusterManager == null) {
       clusterManager = cluster_manager.ClusterManager<Place>(
-        _filteredPlaces,
+        _clusterPlaces,
         _updateMarkers,
         markerBuilder: _markerBuilder,
         levels: clusterLevels,
@@ -881,7 +964,7 @@ class MapSampleViewModel extends ChangeNotifier {
         return; // 채널 연결 실패 시 종료
       }
     } else {
-      clusterManager!.setItems(_filteredPlaces);
+      clusterManager!.setItems(_clusterPlaces);
     }
 
     // updateMap 안전 실행 (채널 준비 확인 + 재시도)
@@ -976,7 +1059,7 @@ class MapSampleViewModel extends ChangeNotifier {
 
     // 클러스터 매니저에 새 데이터 세팅
     if (clusterManager != null) {
-      clusterManager!.setItems(_filteredPlaces);
+      clusterManager!.setItems(_clusterPlaces);
       clusterManager!.updateMap();
     }
 
@@ -1105,6 +1188,7 @@ class MapSampleViewModel extends ChangeNotifier {
 
   void updateSearchResults(String query) {
     _searchRevision++;
+    _setSearchState();
     searchPlaceMetadata.clear();
     query = query.trim();
 
@@ -1141,6 +1225,7 @@ class MapSampleViewModel extends ChangeNotifier {
     searchPlaceMetadata.clear();
     query = query.trim();
     if (query.isEmpty) {
+      _setSearchState();
       _searchResults = [];
       temporaryMarker = null;
       notifyListeners();
@@ -1157,6 +1242,8 @@ class MapSampleViewModel extends ChangeNotifier {
 
     _searchResults =
         {for (var m in filteredMarkers) m.markerId: m}.values.toList();
+    _setSearchState(searching: true);
+    notifyListeners();
 
     try {
       // Places API 호출
@@ -1170,6 +1257,7 @@ class MapSampleViewModel extends ChangeNotifier {
         centerLng = _currentLocation!.longitude;
       }
 
+      _searchOrigin = LatLng(centerLat, centerLng);
       final places =
           await _searchService.search(originalQuery, centerLat, centerLng);
       if (_isDisposed || revision != _searchRevision) return;
@@ -1209,6 +1297,7 @@ class MapSampleViewModel extends ChangeNotifier {
 
         _searchResults = [..._searchResults, ...newSearchMarkers];
 
+        _setSearchState(done: true);
         // 검색 완료 신호 보내기 (카메라 이동용)
         onSearchCompleted?.call(_searchResults);
 
@@ -1218,7 +1307,11 @@ class MapSampleViewModel extends ChangeNotifier {
     } catch (e) {
       if (_isDisposed || revision != _searchRevision) return;
       debugPrint("Places 검색 오류: $e");
+      _setSearchState(done: true, failed: true);
+      notifyListeners();
+      return;
     }
+    _setSearchState(done: true);
 
     notifyListeners();
   }
@@ -1233,17 +1326,16 @@ class MapSampleViewModel extends ChangeNotifier {
     marker ??= _allMarkers.cast<Marker>().firstWhereOrNull(
           (m) => m.markerId == markerId,
         );
+    // 리스트에만 담긴 장소일 수도 있습니다.
+    marker ??=
+        _orderedMarkers.firstWhereOrNull((m) => m.markerId == markerId);
 
     if (marker == null) {
       debugPrint("클릭된 마커를 찾을 수 없음: ${markerId.value}");
       return;
     }
 
-    // 카메라 이동 (클릭한 마커 중심)
-    await controller?.animateCamera(
-      CameraUpdate.newLatLngZoom(marker.position, 18.0),
-    );
-
+    // 카메라는 장소 패널 높이를 아는 지도 화면에서 옮깁니다.
     _selectedMarker = marker;
     notifyListeners();
 

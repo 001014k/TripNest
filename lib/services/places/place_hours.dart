@@ -16,6 +16,19 @@ class PlaceHours {
           '${days[day]}\n${forDay(hours, day)}'
       ];
 
+  /// "영업 중 · 오늘 10:00 - 19:00"처럼 오늘 영업 시간을 한 줄로 적습니다.
+  /// 영업 시간 정보가 없으면 null입니다.
+  static String? todayLabel(Map<String, dynamic>? place) {
+    final raw = place?['currentOpeningHours'] ?? place?['regularOpeningHours'];
+    if (raw is! Map) return null;
+    final hours = Map<String, dynamic>.from(raw);
+    final open = hours['openNow'];
+    return [
+      if (open is bool) open ? '영업 중' : '영업 종료',
+      '오늘 ${forDay(hours, DateTime.now().weekday % 7)}',
+    ].join(' · ');
+  }
+
   static String forDay(Map<String, dynamic>? hours, int day) {
     if (hours == null) return '영업시간 정보 없음';
     for (final description in (hours['weekdayDescriptions'] as List? ?? [])) {

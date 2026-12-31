@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fluttertrip/widgets/map/map_trip_list_sheet.dart';
-import 'package:fluttertrip/widgets/common/reference_design.dart';
 
 void main() {
   testWidgets('Counts the owner once and unique invited members',
@@ -14,7 +13,9 @@ void main() {
           'id': 'list',
           'name': '함께 여행',
           'user_id': 'owner',
-          'list_bookmarks': [],
+          'list_bookmarks': [
+            {'title': '바다'}
+          ],
           'list_members': [
             {'user_id': 'owner'},
             {'user_id': 'friend'},
@@ -26,8 +27,7 @@ void main() {
       onSelect: (_) {},
       onReset: () {},
     ))));
-    expect(
-        tester.widget<ReferencePeople>(find.byType(ReferencePeople)).count, 2);
+    expect(find.text('장소 1곳 · 함께 2명'), findsOneWidget);
   });
 
   testWidgets(
@@ -49,7 +49,9 @@ void main() {
                         (i) => {
                               'id': '$i',
                               'name': '여행 리스트 $i',
-                              'list_bookmarks': [],
+                              'list_bookmarks': [
+                                if (i != 1) {'title': '장소'}
+                              ],
                               'list_members': []
                             }),
                     selectedListId: '0',
@@ -57,12 +59,16 @@ void main() {
                     onReset: () => reset = true)))));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('경로 시작').first);
-    expect(selected, '0');
-    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    expect(find.text('보는 중'), findsOneWidget);
+    // 담은 장소가 없는 리스트는 고를 수 없어요.
+    await tester.tap(find.text('여행 리스트 1'));
+    expect(selected, isNull);
+    await tester.tap(find.text('여행 리스트 2'));
+    expect(selected, '2');
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -300));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('초기화 · 전체 장소 보기'));
+    await tester.tap(find.text('전체 장소 보기'));
     expect(reset, isTrue);
   });
 }

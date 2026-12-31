@@ -23,7 +23,7 @@ void main() {
                     child: const Text('열기'))))));
     await tester.tap(find.text('열기'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, '맛집'));
+    await tester.tap(find.text('맛집'));
     await tester.pumpAndSettle();
     expect(original, {'카페'});
     expect(result, isNull);
@@ -32,7 +32,7 @@ void main() {
     expect(result, {'카페', '음식점'});
     await tester.tap(find.text('열기'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, '전체'));
+    await tester.tap(find.text('초기화'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('전체 보기 · 완료'));
     await tester.pumpAndSettle();

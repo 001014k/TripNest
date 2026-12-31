@@ -39,7 +39,7 @@ class MapSearchService {
               'Content-Type': 'application/json',
               'X-Goog-Api-Key': _apiKey,
               'X-Goog-FieldMask':
-                  'places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.primaryTypeDisplayName'
+                  'places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.types,places.primaryTypeDisplayName'
             },
             body: jsonEncode({
               'textQuery': query,

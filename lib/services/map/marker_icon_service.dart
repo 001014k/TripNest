@@ -27,6 +27,16 @@ class MarkerIconService {
     return created;
   }
 
+  /// 누른 핀을 강조할 때 쓰는 큰 핀입니다. 크기를 바꿀 수 없는 기본 핀이면 null이에요.
+  static BitmapDescriptor? enlarged(BitmapDescriptor icon,
+      {double factor = 1.4}) {
+    if (icon is! BytesMapBitmap) return null;
+    final width = icon.width, height = icon.height;
+    if (width == null || height == null) return null;
+    return BitmapDescriptor.bytes(icon.byteData,
+        width: width * factor, height: height * factor);
+  }
+
   Future<BitmapDescriptor>? _searchPin;
 
   Future<BitmapDescriptor> createSearchMarker() =>
@@ -36,7 +46,8 @@ class MarkerIconService {
     const width = 40.0;
     const height = 48.0;
     final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder)..scale(3);
+    // 지도에서 크게 강조해도 흐려지지 않도록 4배로 그립니다.
+    final canvas = Canvas(recorder)..scale(4);
     final pin = Path()
       ..moveTo(20, 44)
       ..cubicTo(16, 38, 4, 28, 4, 20)
@@ -55,7 +66,7 @@ class MarkerIconService {
     canvas.drawCircle(
         const Offset(20, 20), 5, Paint()..color = const Color(0xFF222222));
     final picture = recorder.endRecording();
-    final image = await picture.toImage(120, 144);
+    final image = await picture.toImage(160, 192);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     picture.dispose();
@@ -69,7 +80,14 @@ class MarkerIconService {
         _clusterCache, '$size|$text', () => _drawClusterMarker(size, text));
   }
 
-  Future<BitmapDescriptor> _drawClusterMarker(int size, String text) async {
+  /// 여행 리스트의 방문 순서를 적은 핀입니다. 묶음 핀과 헷갈리지 않게 색을 다르게 합니다.
+  Future<BitmapDescriptor> createRouteMarker(int number) => _cached(
+      _clusterCache,
+      'route|$number',
+      () => _drawClusterMarker(36, '$number', color: const Color(0xFF003747)));
+
+  Future<BitmapDescriptor> _drawClusterMarker(int size, String text,
+      {Color color = const Color(0xFF222222)}) async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)..scale(3);
     final center = Offset(size / 2, size / 2);
@@ -77,7 +95,7 @@ class MarkerIconService {
     canvas.drawCircle(
       center,
       size / 2 - 2,
-      Paint()..color = const Color(0xFF222222),
+      Paint()..color = color,
     );
     final painter = TextPainter(
       textDirection: TextDirection.ltr,
@@ -144,8 +162,8 @@ class MarkerIconService {
       {required bool dark, required bool saved, required bool shared}) async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
-    // 고밀도 모바일 화면에서도 윤곽이 선명하도록 3배 크기로 렌더링합니다.
-    canvas.scale(3);
+    // 고밀도 화면에서 크게 강조해도 윤곽이 선명하도록 4배 크기로 렌더링합니다.
+    canvas.scale(4);
     final pin = Path()
       ..moveTo(24, 45)
       ..cubicTo(21, 42, 19, 38, 17, 37)
@@ -201,7 +219,7 @@ class MarkerIconService {
       badge.paint(canvas, center - Offset(badge.width / 2, badge.height / 2));
     }
     final picture = recorder.endRecording();
-    final image = await picture.toImage(144, 156);
+    final image = await picture.toImage(192, 208);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     picture.dispose();
