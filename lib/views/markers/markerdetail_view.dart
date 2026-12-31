@@ -616,16 +616,19 @@ class _Pill extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         height: 24,
         padding: const EdgeInsets.symmetric(horizontal: 10),
-        alignment: Alignment.center,
         decoration: BoxDecoration(
             color: highlighted ? TN.secondaryContainer : TN.surfaceContainerLow,
             borderRadius: BorderRadius.circular(999)),
-        child: Text(text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TN.labelMd.copyWith(
-                color:
-                    highlighted ? TN.primaryContainer : TN.onSurfaceVariant)),
+        // 폭은 글자 길이에 맞추고 세로로만 가운데에 둡니다.
+        child: Center(
+          widthFactor: 1,
+          child: Text(text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TN.labelMd.copyWith(
+                  color:
+                      highlighted ? TN.primaryContainer : TN.onSurfaceVariant)),
+        ),
       );
 }
 
