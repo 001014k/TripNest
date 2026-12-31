@@ -66,7 +66,7 @@ class FixtureDetail extends MarkerDetailViewModel {
   @override
   String get region => '서울 강남구';
   @override
-  String get memo => '수제버거와 감자튀김이 맛있는 인기 맛집';
+  String? get memo => '수제버거와 감자튀김이 맛있는 인기 맛집';
   @override
   List<String> get tags => ['수제버거', '감자튀김', '브런치', '데이트'];
   @override
@@ -75,6 +75,20 @@ class FixtureDetail extends MarkerDetailViewModel {
   double get rating => 4.5;
   @override
   int get reviewCount => 1234;
+}
+
+class TagRowDetail extends FixtureDetail {
+  TagRowDetail(super.marker,
+      {required this.mine, this.note, this.labels = const []});
+  final bool mine;
+  final String? note;
+  final List<String> labels;
+  @override
+  bool get canEditMemo => mine;
+  @override
+  String? get memo => note;
+  @override
+  List<String> get tags => labels;
 }
 
 class PhotoDetail extends FixtureDetail {
@@ -109,6 +123,36 @@ void main() {
     }
   });
   tearDownAll(() => Supabase.instance.dispose());
+
+  for (final (name, mine, note, labels, text, button) in const [
+    ('내 장소가 비어 있음', true, null, <String>[], '설명과 태그를 남겨보세요', '추가'),
+    ('내 장소에 설명만 있음', true, '창가 자리', <String>[], '태그를 추가해 보세요', '수정'),
+    ('내 장소에 태그가 있음', true, null, ['야경'], '야경', '수정'),
+    ('남의 장소에 태그가 있음', false, null, ['야경'], '야경', null),
+    ('남의 장소에 태그가 없음', false, null, <String>[], null, null),
+  ]) {
+    testWidgets('태그 줄 문구: $name', (tester) async {
+      tester.view.physicalSize = const Size(390, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+          home: MarkerDetailView(
+              marker: const Marker(
+                  markerId: MarkerId('fixture'), position: LatLng(37.5, 127)),
+              keyword: '맛집',
+              viewModelFactory: (marker) => TagRowDetail(marker,
+                  mine: mine, note: note, labels: labels))));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.sell_outlined),
+          text == null ? findsNothing : findsOneWidget);
+      if (text != null) expect(find.text(text), findsOneWidget);
+      for (final label in ['추가', '수정']) {
+        expect(
+            find.text(label), label == button ? findsOneWidget : findsNothing);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets(
       'Marker detail photo label sits bottom left level with the counter',

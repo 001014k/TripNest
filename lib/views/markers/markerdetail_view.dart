@@ -753,26 +753,29 @@ class _InfoCard extends StatelessWidget {
             const GoogleMapsText(),
           ]),
         ),
-      _InfoRow(
-        icon: Icons.sell_outlined,
-        trailing: onEditMemo == null
-            ? null
-            : TextButton(
-                onPressed: onEditMemo,
-                style: TextButton.styleFrom(
-                    foregroundColor: TN.primary,
-                    minimumSize: const Size(48, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    textStyle: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w600)),
-                child: Text(vm.tags.isEmpty && vm.memo == null ? '추가' : '수정',
-                    semanticsLabel: '설명과 태그 수정')),
-        child: vm.tags.isEmpty
-            ? const Text('등록된 태그 없음', style: TN.bodySm)
-            : Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final tag in vm.tags) _Pill(text: tag),
-              ]),
-      ),
+      // 고칠 수 없는 장소에 태그가 없으면 줄을 숨깁니다.
+      if (onEditMemo != null || vm.tags.isNotEmpty)
+        _InfoRow(
+          icon: Icons.sell_outlined,
+          trailing: onEditMemo == null
+              ? null
+              : TextButton(
+                  onPressed: onEditMemo,
+                  style: TextButton.styleFrom(
+                      foregroundColor: TN.primary,
+                      minimumSize: const Size(48, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      textStyle: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w600)),
+                  child: Text(vm.tags.isEmpty && vm.memo == null ? '추가' : '수정',
+                      semanticsLabel: '설명과 태그 수정')),
+          child: vm.tags.isEmpty
+              ? Text(vm.memo == null ? '설명과 태그를 남겨보세요' : '태그를 추가해 보세요',
+                  style: TN.bodySm)
+              : Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final tag in vm.tags) _Pill(text: tag),
+                ]),
+        ),
     ];
     return Container(
       clipBehavior: Clip.antiAlias,
