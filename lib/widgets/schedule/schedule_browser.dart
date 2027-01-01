@@ -1,3 +1,4 @@
+import '../home/home_skeleton.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
@@ -499,10 +500,10 @@ class _ScheduleBrowserState extends State<ScheduleBrowser> {
           _monthCalendar(),
         ],
         // 다시 불러오는 동안에도 이전 목록을 유지해 깜빡임을 막고,
-        // 얇은 진행 막대만 보여 줍니다.
+        // 얇은 진행 막대만 보여 줍니다. 처음에는 일정 카드 자리를 보여 줘요.
         SizedBox(
             height: 12,
-            child: widget.loading
+            child: widget.loading && widget.items.isNotEmpty
                 ? const Center(
                     child: LinearProgressIndicator(
                         minHeight: 2,
@@ -510,7 +511,7 @@ class _ScheduleBrowserState extends State<ScheduleBrowser> {
                         backgroundColor: Color(0xFFE8E8E9)))
                 : null),
         if (widget.loading && widget.items.isEmpty)
-          const SizedBox.shrink()
+          const HomeScheduleSkeleton()
         else if (widget.hasError && !widget.loading)
           Center(
             child: TextButton.icon(

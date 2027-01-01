@@ -115,3 +115,49 @@ class TNSkeletonCard extends StatelessWidget {
       decoration: TN.card(),
       child: child);
 }
+
+/// 아이콘(또는 프로필)과 두 줄 글자로 된 목록 카드가 들어올 자리입니다.
+class TNRowsSkeleton extends StatelessWidget {
+  const TNRowsSkeleton(
+      {super.key, required this.label, this.count = 4, this.circle = false});
+  final String label;
+  final int count;
+
+  /// 사람 목록처럼 앞이 동그라미일 때 켭니다.
+  final bool circle;
+
+  @override
+  Widget build(BuildContext context) => TNSkeleton(
+        label: label,
+        liveRegion: true,
+        child: TNSkeletonCard(
+          child: Column(children: [
+            for (var i = 0; i < count; i++) ...[
+              if (i > 0)
+                const Divider(
+                    height: 1,
+                    thickness: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: Color(0xFFE8E8E9)),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(children: [
+                  TNBlock(40, width: 40, radius: circle ? 999 : 12),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TNBlock(14, widthFactor: .55),
+                          SizedBox(height: 8),
+                          TNBlock(12, widthFactor: .35),
+                        ]),
+                  ),
+                ]),
+              ),
+            ],
+          ]),
+        ),
+      );
+}

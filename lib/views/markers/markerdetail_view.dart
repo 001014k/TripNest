@@ -1,3 +1,4 @@
+import '../../widgets/common/tn_skeleton.dart';
 import '../../models/places/place_photo.dart';
 import '../../widgets/places/lazy_place_photo.dart';
 import '../../widgets/places/displayed_place_photos.dart';
@@ -161,6 +162,16 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
                                   padding: EdgeInsets.only(left: 4),
                                   child: GoogleMapsText()),
                             ]),
+                      ] else if (vm.isLoadingPlaceDetails) ...[
+                        // 별점이 뜰 때 아래 버튼이 밀리지 않게 한 줄을 비워 둡니다.
+                        const SizedBox(height: 8),
+                        const SizedBox(
+                            height: 20,
+                            child: TNSkeleton(
+                                label: '별점을 불러오는 중',
+                                child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: TNBlock(14, width: 168)))),
                       ],
                       const SizedBox(height: 20),
                       // ── 길찾기 · 공유 · 저장됨 ──
@@ -239,13 +250,6 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
                                 : null),
                         const SizedBox(height: TN.sectionGap),
                       ],
-                      if (vm.isLoadingPlaceDetails)
-                        const Padding(
-                            padding: EdgeInsets.only(bottom: 8),
-                            child: LinearProgressIndicator(
-                                minHeight: 2,
-                                color: TN.primary,
-                                backgroundColor: Color(0xFFE8E8E9))),
                       if (vm.placeDetailsError != null)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
@@ -585,12 +589,9 @@ class _ReferencePlaceHeroState extends State<_ReferencePlaceHero> {
                 if (snapshot.connectionState != ConnectionState.done)
                   const ColoredBox(
                       color: TN.surfaceContainerLow,
-                      child: Center(
-                          child: SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: TN.primary))))
+                      child: TNSkeleton(
+                          label: '장소 사진을 불러오는 중',
+                          child: TNBlock(double.infinity, radius: 0)))
                 else if (snapshot.hasError ||
                     widget.vm.placeDetailsError != null)
                   ColoredBox(
@@ -773,6 +774,8 @@ class _InfoCard extends StatelessWidget {
     final hasHours =
         vm.businessHours != null && vm.businessHours != '영업시간 정보 없음';
     final todayHours = hasHours ? vm.businessHours!.split('\n').last : null;
+    // 확인하기 전에 '정보 없음'이라고 먼저 말하지 않습니다.
+    final loadingHours = vm.isLoadingPlaceDetails && !hasHours;
     final openLabel = vm.isOpen == null
         ? '영업시간'
         : vm.isOpen!
@@ -781,7 +784,7 @@ class _InfoCard extends StatelessWidget {
     final rows = <Widget>[
       _InfoRow(
         icon: Icons.schedule_rounded,
-        onTap: onHours,
+        onTap: loadingHours ? null : onHours,
         trailing: hasHours
             ? const Icon(Icons.expand_more_rounded, color: TN.outline)
             : null,
@@ -790,7 +793,13 @@ class _InfoCard extends StatelessWidget {
               style: TN.titleMd.copyWith(
                   color: vm.isOpen == false ? TN.onSurfaceVariant : null)),
           const SizedBox(height: 2),
-          Text(todayHours ?? '영업시간 정보 없음', style: TN.bodySm),
+          if (loadingHours) ...const [
+            SizedBox(height: 4),
+            TNSkeleton(
+                label: '영업시간을 불러오는 중', child: TNBlock(12, widthFactor: .6)),
+            SizedBox(height: 22),
+          ] else
+            Text(todayHours ?? '영업시간 정보 없음', style: TN.bodySm),
           if (hasHours) const GoogleMapsText(),
         ]),
       ),

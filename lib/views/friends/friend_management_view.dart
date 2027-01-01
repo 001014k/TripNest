@@ -1,3 +1,4 @@
+import '../../widgets/common/tn_skeleton.dart';
 import '../../services/infrastructure/server_time.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -270,7 +271,8 @@ class _FriendManagementViewState extends State<FriendManagementView> {
                       ],
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 16, 8, 0),
-                        child: TNSectionLabel('전체 친구  ${friends.length}',
+                        child: TNSectionLabel(
+                            loading ? '전체 친구' : '전체 친구  ${friends.length}',
                             trailing: PopupMenuButton<bool>(
                                 tooltip: '정렬',
                                 color: Colors.white,
@@ -331,7 +333,10 @@ class _FriendManagementViewState extends State<FriendManagementView> {
                                     textAlign: TextAlign.center,
                                     style: TN.bodyMd))
                             : visible.isEmpty
-                                ? const SizedBox.shrink()
+                                ? (loading
+                                    ? const TNRowsSkeleton(
+                                        label: '친구 목록을 불러오는 중', circle: true)
+                                    : const SizedBox.shrink())
                                 : TNCard(dividerIndent: 16, children: [
                                     for (final f in visible) _friendRow(f),
                                   ]),
@@ -375,7 +380,12 @@ class _FriendManagementViewState extends State<FriendManagementView> {
                                 title: '받은 친구 요청이 없어요',
                                 message: '새로운 요청이 오면 이곳에서 확인할 수 있어요.')
                             : requests.isEmpty
-                                ? const SizedBox.shrink()
+                                ? (loading
+                                    ? const TNRowsSkeleton(
+                                        label: '받은 친구 요청을 불러오는 중',
+                                        count: 2,
+                                        circle: true)
+                                    : const SizedBox.shrink())
                                 : TNCard(dividerIndent: 16, children: [
                                     for (final r in requests) _requestRow(r),
                                   ]),
@@ -387,12 +397,6 @@ class _FriendManagementViewState extends State<FriendManagementView> {
                               textAlign: TextAlign.center, style: TN.bodySm),
                         ),
                     ],
-                    if (loading)
-                      const Padding(
-                          padding: EdgeInsets.all(30),
-                          child: Center(
-                              child:
-                                  CircularProgressIndicator(color: TN.primary))),
                     if (error != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 12),

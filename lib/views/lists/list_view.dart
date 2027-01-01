@@ -3,6 +3,7 @@ import '../onboarding/app_guide_view.dart';
 import '../../widgets/onboarding/guide_art.dart';
 import 'list_collaboration_view.dart';
 import '../../widgets/lists/create_list_dialog.dart';
+import '../../widgets/lists/list_skeletons.dart';
 import '../../widgets/lists/travel_list_card.dart';
 import '../../navigation/app_page_route.dart';
 import '../../widgets/common/app_overlays.dart';
@@ -90,9 +91,12 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
                       child: _buildPageHeader(viewModel),
                     ),
                   ),
-                  if (viewModel.isLoading)
-                    SliverToBoxAdapter(child: _buildLoadingState())
-                  else if (viewModel.errorMessage != null)
+                  // 다시 불러오는 동안에는 보고 있던 리스트를 그대로 둡니다.
+                  // 카드를 지웠다 그리면 대표 사진(유료)도 다시 부르게 돼요.
+                  if (viewModel.isLoading && viewModel.lists.isEmpty)
+                    const SliverToBoxAdapter(child: TravelListsSkeleton())
+                  else if (viewModel.errorMessage != null &&
+                      !viewModel.isLoading)
                     SliverToBoxAdapter(
                         child: _buildErrorState(viewModel.errorMessage!))
                   else if (viewModel.lists.isEmpty)
@@ -154,7 +158,7 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
       .length;
 
   Widget _buildPageHeader(ListViewModel viewModel) {
-    final hasLists = !viewModel.isLoading && viewModel.lists.isNotEmpty;
+    final hasLists = viewModel.lists.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -200,19 +204,6 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
       ],
     );
   }
-
-  Widget _buildLoadingState() => const Padding(
-        padding: EdgeInsets.symmetric(vertical: 80),
-        child: Column(children: [
-          SizedBox(
-              width: 28,
-              height: 28,
-              child: CircularProgressIndicator(
-                  strokeWidth: 2.5, color: TN.primary)),
-          SizedBox(height: 16),
-          Text('리스트를 불러오는 중…', style: TN.bodyMd),
-        ]),
-      );
 
   Widget _buildErrorState(String errorMessage) => Padding(
         padding: const EdgeInsets.fromLTRB(TN.pageMargin, 20, TN.pageMargin, 0),

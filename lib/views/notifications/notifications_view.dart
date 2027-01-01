@@ -1,3 +1,4 @@
+import '../../widgets/common/tn_skeleton.dart';
 import '../../services/infrastructure/server_time.dart';
 import '../../design/tripnest_tokens.dart';
 import '../../widgets/common/tn_parts.dart';
@@ -13,13 +14,16 @@ import 'notification_detail_view.dart';
 import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class NotificationsView extends StatelessWidget {
-  const NotificationsView({super.key, this.client});
+  const NotificationsView({super.key, this.client, this.service});
+
+  /// 테스트에서 서버 대신 쓸 알림함입니다.
+  final NotificationInboxService? service;
   final SupabaseClient? client;
 
   // 화면이 ViewModel을 만들고, 화면이 사라지면 Provider가 정리합니다.
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider(
-        create: (_) => NotificationsViewModel(client: client)..load(),
+        create: (_) => NotificationsViewModel(client: client, service: service)..load(),
         child: const _NotificationsBody(),
       );
 }
@@ -266,12 +270,13 @@ class _NotificationsViewState extends State<_NotificationsBody> {
                       onTap: () =>
                           _vm.setFilter(NotificationFilter.values[i])),
               ]),
-              if (_loading)
+              // 당겨서 새로 고치는 동안에는 보고 있던 알림을 그대로 둡니다.
+              if (_loading && _items.isEmpty)
                 const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 80),
-                    child: Center(
-                        child: CircularProgressIndicator(color: TN.primary)))
-              else if (_error != null)
+                    padding: EdgeInsets.fromLTRB(
+                        TN.pageMargin, 24, TN.pageMargin, 0),
+                    child: TNRowsSkeleton(label: '알림을 불러오는 중', count: 5))
+              else if (_error != null && !_loading)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(32, 72, 32, 0),
                   child: Column(children: [

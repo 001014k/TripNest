@@ -153,6 +153,15 @@ class MarkerInfoViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 저장을 마친 순서를 화면에 바로 반영합니다.
+  void moveMarker(int from, int to) {
+    if (_disposed || from >= markers.length || to >= markers.length) return;
+    final next = List<MarkerModel>.of(markers);
+    next.insert(to, next.removeAt(from));
+    markers = next;
+    notifyListeners();
+  }
+
   /// 리스트에서 장소를 뺍니다. 성공하면 되돌리기에 쓸 삭제된 행을 돌려줘요.
   Future<List<Map<String, dynamic>>?> deleteMarker(String markerId) async {
     if (_service.currentUserId == null) return null;

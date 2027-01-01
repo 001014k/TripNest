@@ -1,3 +1,5 @@
+import '../../widgets/common/tn_skeleton.dart';
+import '../../widgets/lists/list_skeletons.dart';
 import '../../widgets/places/place_keyword_icon.dart';
 import '../../navigation/app_page_route.dart';
 import '../../viewmodels/map/mapsample_viewmodel.dart';
@@ -25,13 +27,17 @@ class MarkerInfoPage extends StatefulWidget {
   final VoidCallback? onManage;
   final VoidCallback? onCollaborate;
 
+  /// 테스트에서 서버 대신 쓸 ViewModel입니다.
+  final MarkerInfoViewModel Function()? viewModelFactory;
+
   const MarkerInfoPage(
       {super.key,
       required this.listId,
       this.listName,
       this.collaboratorCount = 0,
       this.onManage,
-      this.onCollaborate});
+      this.onCollaborate,
+      this.viewModelFactory});
 
   @override
   State<MarkerInfoPage> createState() => _MarkerInfoPageState();
@@ -43,7 +49,8 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
   @override
   void initState() {
     super.initState();
-    viewModel = MarkerInfoViewModel(listId: widget.listId);
+    viewModel = widget.viewModelFactory?.call() ??
+        MarkerInfoViewModel(listId: widget.listId);
   }
 
   @override
@@ -83,9 +90,10 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
                   physics: const BouncingScrollPhysics(),
                   slivers: [
                     SliverToBoxAdapter(child: _buildPremiumAppBar(context)),
-                    if (vm.isLoading)
-                      SliverToBoxAdapter(child: _buildLoadingState())
-                    else if (vm.error != null)
+                    // 다시 불러오는 동안에는 보고 있던 장소를 그대로 둡니다.
+                    if (vm.isLoading && vm.markers.isEmpty)
+                      const SliverToBoxAdapter(child: ListPlacesSkeleton())
+                    else if (vm.error != null && !vm.isLoading)
                       SliverToBoxAdapter(child: _buildErrorState(vm.error!))
                     else if (vm.markers.isEmpty)
                       SliverToBoxAdapter(child: _buildEmptyState())
@@ -107,6 +115,8 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
                               await map.loadMarkersForList(widget.listId);
                               await map.reorderMarkers(
                                   oldIndex, newIndex, widget.listId);
+                              // 다시 불러오는 동안 예전 순서가 보이지 않게 합니다.
+                              vm.moveMarker(oldIndex, newIndex);
                               await vm.loadMarkers();
                             } catch (_) {
                               if (context.mounted) {
@@ -237,7 +247,11 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
               builder: (context, vm, _) => ClipRRect(
                   borderRadius: BorderRadius.circular(14),
                   child: SizedBox(
-                      height: 168,
+                      // 글자를 키워도 제목과 인원이 잘리지 않게 함께 커집니다.
+                      height: 168 +
+                          (MediaQuery.textScalerOf(context).scale(36) - 36)
+                                  .clamp(0, 72) *
+                              3.5,
                       child: Stack(fit: StackFit.expand, children: [
                         if (vm.markers.isNotEmpty)
                           AddressPhotoPreview(
@@ -245,8 +259,13 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
                               address: vm.markers.first.address,
                               title: vm.markers.first.title,
                               size: 168)
-                        else
+                        else ...[
                           const ColoredBox(color: Color(0xFF636C6C)),
+                          if (vm.isLoading)
+                            const TNSkeleton(
+                                label: '대표 사진을 불러오는 중',
+                                child: ColoredBox(color: Color(0xFF7C8585))),
+                        ],
                         const IgnorePointer(
                             child: DecoratedBox(
                                 decoration: BoxDecoration(
@@ -264,15 +283,23 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
                                   Text(widget.listName ?? '여행 리스트',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                           fontSize: 24,
+                                          height: 1.2,
                                           fontWeight: FontWeight.w800,
                                           color: Colors.white)),
                                   const SizedBox(height: 6),
                                   Text(
-                                      '저장한 장소 ${vm.markers.length}개 · ${widget.collaboratorCount + 1}명이 함께 편집 중',
+                                      // 아직 모르는 개수를 0개로 보여 주지 않습니다.
+                                      '${vm.isLoading && vm.markers.isEmpty ? '' : '저장한 장소 ${vm.markers.length}개 · '}${widget.collaboratorCount + 1}명이 함께 편집 중',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
-                                          color: Colors.white, fontSize: 12)),
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                          height: 1.4)),
                                   const SizedBox(height: 12),
                                   Row(children: [
                                     Expanded(
@@ -397,55 +424,6 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
         Expanded(child: Text('저장한 장소 $count개', style: AppDesign.headingSmall)),
         const Text('추가된 순', style: AppDesign.bodySmall),
       ]));
-
-  Widget _buildLoadingState() {
-    return Container(
-      height: 400,
-      margin: EdgeInsets.all(AppDesign.spacing24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          // 애니메이션 로딩 컨테이너
-          Container(
-            width: 100,
-            height: 100,
-            decoration: BoxDecoration(
-              color: AppDesign.cardBg,
-              shape: BoxShape.circle,
-              boxShadow: AppDesign.elevatedShadow,
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                CircularProgressIndicator(
-                  valueColor:
-                      AlwaysStoppedAnimation<Color>(AppDesign.travelBlue),
-                  strokeWidth: 3,
-                ),
-                Icon(
-                  Icons.location_on_outlined,
-                  color: AppDesign.travelBlue.withValues(alpha: 0.3),
-                  size: 32,
-                ),
-              ],
-            ),
-          ),
-          SizedBox(height: AppDesign.spacing32),
-          Text(
-            '장소를 불러오고 있어요',
-            style: AppDesign.headingSmall,
-          ),
-          SizedBox(height: AppDesign.spacing8),
-          Text(
-            '잠시만 기다려주세요',
-            style: AppDesign.bodyMedium.copyWith(
-              color: AppDesign.secondaryText,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   Widget _buildErrorState(String error) {
     return Container(
