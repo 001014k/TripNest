@@ -1,4 +1,4 @@
-package com.ios.fluttertrip
+package com.kimmyungjong.fluttertrip
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
