@@ -104,7 +104,7 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
                           tag: widget.photoHeroTag,
                           child: _ReferencePlaceHero(
                               vm: vm,
-                              shown: widget.handoff?.photo,
+                              shown: widget.handoff?.photos ?? const {},
                               height: 300 + topInset,
                               controller: _pageController,
                               currentPage: _currentPage)),
@@ -530,10 +530,10 @@ class _ReferencePlaceHero extends StatefulWidget {
   final double height;
   final PageController controller;
   final int currentPage;
-  final ShownPlacePhoto? shown;
+  final Map<String, ShownPlacePhoto> shown;
   const _ReferencePlaceHero(
       {required this.vm,
-      this.shown,
+      required this.shown,
       required this.height,
       required this.controller,
       required this.currentPage});
@@ -563,9 +563,8 @@ class _ReferencePlaceHeroState extends State<_ReferencePlaceHero> {
     if (_key == key) return;
     _key = key;
     // 바로 앞 화면에 떠 있는 같은 장소의 사진을 첫 장으로 이어서 씁니다.
-    _shown = widget.shown ??
-        DisplayedPlacePhotos.shared.find(DisplayedPlacePhotos.placeKey(
-            widget.vm.title, widget.vm.address));
+    _shown = DisplayedPlacePhotos.shared.find(
+        DisplayedPlacePhotos.placeKey(widget.vm.title, widget.vm.address));
     _photos = widget.vm.fetchPhotos(widget.vm.address ?? '', widget.vm.title);
   }
 
@@ -612,7 +611,9 @@ class _ReferencePlaceHeroState extends State<_ReferencePlaceHero> {
                       itemBuilder: (_, index) => LazyPlacePhoto(
                           reference: photos[index].reference,
                           photo: photos[index],
-                          shown: index == 0 ? _shown : null,
+                          // 앞 화면에서 본 사진은 그대로 쓰고, 나머지는 넘겼을 때만 요청합니다.
+                          shown: widget.shown[photos[index].reference] ??
+                              (index == 0 ? _shown : null),
                           keyword: widget.vm.keyword,
                           labelBottom: 14,
                           active: index == widget.currentPage,

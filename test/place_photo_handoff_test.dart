@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fluttertrip/models/places/place_photo.dart';
 import 'package:fluttertrip/services/markers/marker_service.dart';
 import 'package:fluttertrip/services/places/address_photo_preview_service.dart';
+import 'package:fluttertrip/services/places/place_lookup_repository.dart';
 import 'package:fluttertrip/services/places/place_photo_resolver.dart';
 import 'package:fluttertrip/services/places/places_service.dart';
 import 'package:fluttertrip/viewmodels/markers/markerdetail_viewmodel.dart';
@@ -63,6 +64,16 @@ MarkerDetailViewModel _viewModel(_Places places,
         markerService: _Markers(),
         placesService: places,
         details: details);
+
+Widget _detailPage(_Places places, {PlaceDetailHandoff? handoff}) =>
+    MaterialApp(
+        home: MarkerDetailView(
+            marker:
+                const Marker(markerId: MarkerId('m'), position: LatLng(0, 0)),
+            keyword: '카페',
+            handoff: handoff,
+            viewModelFactory: (_) =>
+                _viewModel(places, details: handoff?.details)));
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -135,38 +146,94 @@ void main() {
     expect(DisplayedPlacePhotos.shared.find('카페 서울'), isNull);
   });
 
-  for (final fromMap in [true, false]) {
-    testWidgets('상세 화면이 ${fromMap ? '지도 시트' : '아래 화면'}의 사진으로 시작한다',
-        (tester) async {
-      const photo = PlacePhoto(reference: 'https://example.invalid/p');
-      final places = _Places();
-      final owner = Object();
-      if (!fromMap) {
-        DisplayedPlacePhotos.shared.show(
-            owner,
-            DisplayedPlacePhotos.placeKey('카페', '서울'),
-            photo,
-            PhotoDisplaySession(photo.reference, bytes: _png));
-        addTearDown(() => DisplayedPlacePhotos.shared.clear(owner));
-      }
-      await tester.pumpWidget(MaterialApp(
-          home: MarkerDetailView(
-              marker:
-                  const Marker(markerId: MarkerId('m'), position: LatLng(0, 0)),
-              keyword: '카페',
-              handoff: fromMap
-                  ? PlaceDetailHandoff(
-                      details: _details, photo: (photo: photo, bytes: _png))
-                  : null,
-              viewModelFactory: (_) =>
-                  _viewModel(places, details: fromMap ? _details : null))));
-      await tester.pumpAndSettle();
-      final first = tester.widget<LazyPlacePhoto>(find.byType(LazyPlacePhoto));
-      expect(first.shown?.bytes, same(_png));
-      expect(places.calls, fromMap ? 0 : 1);
-      await tester.pumpWidget(const SizedBox());
+  testWidgets('홈처럼 아래 화면에 떠 있는 사진 1장으로 상세 화면을 시작한다', (tester) async {
+    const photo = PlacePhoto(reference: 'https://example.invalid/p');
+    final places = _Places();
+    final owner = Object();
+    DisplayedPlacePhotos.shared.show(
+        owner,
+        DisplayedPlacePhotos.placeKey('카페', '서울'),
+        photo,
+        PhotoDisplaySession(photo.reference, bytes: _png));
+    addTearDown(() => DisplayedPlacePhotos.shared.clear(owner));
+    await tester.pumpWidget(_detailPage(places));
+    await tester.pumpAndSettle();
+    final first = tester.widget<LazyPlacePhoto>(find.byType(LazyPlacePhoto));
+    expect(first.shown?.bytes, same(_png));
+    expect(places.calls, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('마커에서 본 3장은 이어서 쓰고 4·5번째는 넘겼을 때만 요청한다', (tester) async {
+    final details = {
+      'id': 'place',
+      'photos': [
+        for (var i = 1; i <= 5; i++) {'name': 'places/place/photos/$i'}
+      ]
+    };
+    final photos = PlaceLookupRepository.photos(details);
+    var downloads = 0;
+    final media = <String>[];
+    final resolver = PlacePhotoResolver(resolve: (reference) async {
+      media.add(reference);
+      return 'https://example.invalid/${media.length}';
     });
-  }
+    await http.runWithClient(() async {
+      // 마커 시트처럼 사진 3장을 띄웁니다.
+      await tester.pumpWidget(MaterialApp(
+          home: Column(children: [
+        for (final photo in photos.take(3))
+          SizedBox(
+              width: 200,
+              height: 100,
+              child: LazyPlacePhoto(
+                  reference: photo.reference,
+                  photo: photo,
+                  active: true,
+                  resolver: resolver,
+                  placeholder: const SizedBox()))
+      ])));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      expect((media.length, downloads), (3, 3));
+
+      final handoff = PlaceDetailHandoff(details: details, photos: {
+        for (final photo in photos)
+          if (DisplayedPlacePhotos.shared.find(photo.reference)
+              case final shown?)
+            photo.reference: shown
+      });
+      expect(handoff.photos, hasLength(3));
+      final places = _Places();
+      await tester.pumpWidget(_detailPage(places, handoff: handoff));
+      await tester.pumpAndSettle();
+      for (var page = 0; page < 5; page++) {
+        final current = tester
+            .widgetList<LazyPlacePhoto>(find.byType(LazyPlacePhoto))
+            .singleWhere((photo) => photo.active);
+        expect(current.reference, photos[page].reference);
+        expect(current.shown != null, page < 3, reason: '${page + 1}번째 사진');
+        // 아직 넘기지 않은 사진은 미리 요청하지 않습니다.
+        expect(
+            tester
+                .widgetList<LazyPlacePhoto>(find.byType(LazyPlacePhoto))
+                .where((photo) => photo.active && photo.shown == null)
+                .length,
+            page < 3 ? 0 : 1);
+        if (page < 4) {
+          await tester.drag(find.byType(PageView), const Offset(-800, 0));
+          await tester.pumpAndSettle();
+        }
+      }
+      expect(places.calls, 0);
+      expect((media.length, downloads), (3, 3));
+      await tester.pumpWidget(const SizedBox());
+    },
+        () => MockClient((_) async {
+              downloads++;
+              return http.Response.bytes(_png, 200);
+            }));
+  });
 
   testWidgets('잠깐 눌렀다가 다른 장소로 넘어가면 앞 장소는 조회하지 않는다', (tester) async {
     final queries = <String>[];

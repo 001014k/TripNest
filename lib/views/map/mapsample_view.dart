@@ -1858,12 +1858,12 @@ class _MarkerInfoBottomSheetState extends State<MarkerInfoBottomSheet> {
 
   void _openDetail(PlacePreviewData data) {
     // 시트를 닫으면 사진이 사라지므로, 상세 화면이 이어서 쓸 것을 먼저 챙깁니다.
-    final first = data.photos.firstOrNull;
-    final handoff = PlaceDetailHandoff(
-        details: data.place,
-        photo: first == null
-            ? null
-            : DisplayedPlacePhotos.shared.find(first.reference));
+    final handoff = PlaceDetailHandoff(details: data.place, photos: {
+      for (final photo in data.photos)
+        if (DisplayedPlacePhotos.shared.find(photo.reference)
+            case final shown?)
+          photo.reference: shown,
+    });
     PlaceSheetScope.close(context);
     widget.navigateToMarkerDetailPage(context, widget.marker, handoff);
   }
