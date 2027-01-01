@@ -28,8 +28,7 @@ void main() {
               child: MaterialApp(
                   home: Scaffold(
                       body: RecentMarkersSection(
-                          markers: ids.map(_place).toList(),
-                          onViewAll: () {}))))));
+                          markers: ids.map(_place).toList()))))));
       await tester.pump();
       await tester.pump(const Duration(seconds: 3));
     }

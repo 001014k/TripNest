@@ -88,7 +88,7 @@ class HomeScheduleCard extends StatelessWidget {
       );
 
   Widget _empty() => ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 104),
+        constraints: const BoxConstraints(minHeight: 72),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: TN.cardPadding),
           child: Row(children: [

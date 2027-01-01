@@ -223,6 +223,9 @@ const tnOnErrorContainer = Color(0xFF93000A);
       TNTone.white => (Colors.white, TN.primary),
     };
 
+/// 색 조합의 (바탕, 글자) 색입니다.
+(Color, Color) tnToneColors(TNTone tone) => _tone(tone);
+
 /// 둥근 사각 아이콘 칸. 기본은 연회색 바탕에 primary 아이콘입니다.
 class TNLead extends StatelessWidget {
   const TNLead(this.icon,

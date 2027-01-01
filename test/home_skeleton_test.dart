@@ -15,7 +15,9 @@ void main() {
       child: Scaffold(
           body: ListView(children: const [
         Padding(padding: EdgeInsets.all(20), child: HomeSkeleton()),
-        HomePhotoSkeletons(),
+        HomeListSkeleton(),
+        HomePlaceSkeletons(),
+        HomeLinkSkeletons(),
       ])),
     )));
     await tester.pumpAndSettle();

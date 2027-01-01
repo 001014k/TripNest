@@ -169,3 +169,67 @@ class _DashedPillPainter extends CustomPainter {
         oldDelegate.gapWidth != gapWidth;
   }
 }
+
+/// 점선 둥근 사각 카드입니다. 아직 비어 있어 앞으로 채워질 자리에 씁니다.
+/// [onTap]이 없으면 눌리지 않는 자리 표시로만 그립니다.
+class DashedCard extends StatelessWidget {
+  const DashedCard({
+    super.key,
+    required this.child,
+    required this.color,
+    this.background = Colors.transparent,
+    this.radius = 16,
+    this.strokeWidth = 1.5,
+    this.onTap,
+  });
+
+  final Widget child;
+  final Color color, background;
+  final double radius, strokeWidth;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        foregroundPainter: _DashedCardPainter(
+            color: color, radius: radius, strokeWidth: strokeWidth),
+        child: Material(
+          color: background,
+          borderRadius: BorderRadius.circular(radius),
+          clipBehavior: Clip.antiAlias,
+          child: onTap == null ? child : InkWell(onTap: onTap, child: child),
+        ),
+      );
+}
+
+class _DashedCardPainter extends CustomPainter {
+  const _DashedCardPainter(
+      {required this.color, required this.radius, required this.strokeWidth});
+  final Color color;
+  final double radius, strokeWidth;
+
+  static const double _dash = 5, _gap = 4;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+    final border = Path()
+      ..addRRect(RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(strokeWidth / 2),
+          Radius.circular(radius)));
+    for (final metric in border.computeMetrics()) {
+      for (var at = 0.0; at < metric.length; at += _dash + _gap) {
+        canvas.drawPath(
+            metric.extractPath(at, math.min(at + _dash, metric.length)), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedCardPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.radius != radius ||
+      oldDelegate.strokeWidth != strokeWidth;
+}
