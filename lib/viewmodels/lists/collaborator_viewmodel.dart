@@ -115,9 +115,12 @@ class CollaboratorViewModel extends ChangeNotifier {
       return true;
     } on PostgrestException catch (e) {
       // 동시에 두 번 초대하면 DB 유니크 제약(23505)에 걸릴 수 있습니다.
-      _setError(e.code == '23505'
-          ? '이미 함께 편집하고 있는 친구예요.'
-          : '친구를 초대하지 못했어요. 다시 시도해 주세요.');
+      // 친구가 아니면 DB 검사(23514)에 걸립니다.
+      _setError(switch (e.code) {
+        '23505' => '이미 함께 편집하고 있는 친구예요.',
+        '23514' => '친구만 초대할 수 있어요.',
+        _ => '친구를 초대하지 못했어요. 다시 시도해 주세요.',
+      });
       _setLoading(false);
       return false;
     } catch (e) {
