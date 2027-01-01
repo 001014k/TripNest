@@ -79,6 +79,8 @@ class _AddressPhotoPreviewState extends State<AddressPhotoPreview>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) callback?.call();
     });
+    // 화면이 멈춰 있어도 바로 알리도록 다음 프레임을 요청합니다.
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _updateUI() {
