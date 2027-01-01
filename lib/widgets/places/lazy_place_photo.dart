@@ -1,5 +1,6 @@
 import '../../models/places/place_photo.dart';
 import 'attributed_place_photo.dart';
+import 'displayed_place_photos.dart';
 import 'package:flutter/material.dart';
 import '../../services/places/place_photo_resolver.dart';
 
@@ -12,10 +13,14 @@ class LazyPlacePhoto extends StatefulWidget {
       required this.placeholder,
       this.resolver,
       this.photo,
+      this.shown,
       this.keyword,
       this.labelBottom});
   final String reference;
   final PlacePhoto? photo;
+
+  /// 앞 화면에 떠 있던 같은 장소의 사진입니다. 있으면 새로 요청하지 않습니다.
+  final ShownPlacePhoto? shown;
   final String? keyword;
   final double? labelBottom;
   final bool active;
@@ -29,7 +34,7 @@ class LazyPlacePhoto extends StatefulWidget {
 class _LazyPlacePhotoState extends State<LazyPlacePhoto>
     with AutomaticKeepAliveClientMixin {
   @override
-  bool get wantKeepAlive => _url != null;
+  bool get wantKeepAlive => _url != null || widget.shown != null;
   Future<String>? _url;
 
   @override
@@ -46,7 +51,7 @@ class _LazyPlacePhotoState extends State<LazyPlacePhoto>
   }
 
   void _load() {
-    if (!widget.active) return;
+    if (!widget.active || widget.shown != null) return;
     if (widget.active) {
       _url ??= (widget.resolver ?? PlacePhotoResolver.shared)
           .resolve(widget.reference);
@@ -57,6 +62,15 @@ class _LazyPlacePhotoState extends State<LazyPlacePhoto>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final shown = widget.shown;
+    if (shown != null) {
+      return AttributedPlacePhoto(
+          keyword: widget.keyword,
+          labelBottom: widget.labelBottom,
+          photo: shown.photo,
+          bytes: shown.bytes,
+          placeholder: widget.placeholder);
+    }
     return _url == null
         ? widget.placeholder
         : FutureBuilder<String>(
@@ -65,6 +79,7 @@ class _LazyPlacePhotoState extends State<LazyPlacePhoto>
                 ? AttributedPlacePhoto(
                     keyword: widget.keyword,
                     labelBottom: widget.labelBottom,
+                    shareKey: widget.reference,
                     photo: (widget.photo ??
                             PlacePhoto(
                                 reference: widget.reference,

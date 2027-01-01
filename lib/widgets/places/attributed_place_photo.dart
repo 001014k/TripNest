@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'place_keyword_icon.dart';
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import '../../design/app_springs.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../models/places/place_photo.dart';
 import 'no_store_image.dart';
+import 'displayed_place_photos.dart';
 import 'photo_credit.dart';
 import 'package:fluttertrip/widgets/common/app_snack.dart';
 
@@ -18,6 +20,8 @@ class AttributedPlacePhoto extends StatefulWidget {
       this.keyword,
       this.trailingInset = 0,
       this.labelBottom,
+      this.shareKey,
+      this.bytes,
       this.clientFactory});
   final http.Client Function()? clientFactory;
   final PlacePhoto photo;
@@ -27,6 +31,12 @@ class AttributedPlacePhoto extends StatefulWidget {
   /// 값을 주면 카테고리와 출처를 사진 왼쪽 아래, 바닥에서 이만큼 위에 놓습니다.
   /// 없으면 사진 맨 위에 놓습니다.
   final double? labelBottom;
+
+  /// 이 사진이 떠 있는 동안 다음 화면이 [DisplayedPlacePhotos]에서 찾을 키입니다.
+  final String? shareKey;
+
+  /// 앞 화면에서 이어받은 사진입니다. 있으면 내려받지 않습니다.
+  final Uint8List? bytes;
   final Widget placeholder;
   final BoxFit fit;
   final VoidCallback? onReady;
@@ -46,17 +56,26 @@ class _AttributedPlacePhotoState extends State<AttributedPlacePhoto> {
   @override
   void initState() {
     super.initState();
+    _openSession();
+  }
+
+  void _openSession() {
     _session = PhotoDisplaySession(photo.reference,
-        clientFactory: widget.clientFactory);
+        clientFactory: widget.clientFactory, bytes: widget.bytes);
+    DisplayedPlacePhotos.shared.clear(this);
+    final key = widget.shareKey;
+    if (key != null) {
+      DisplayedPlacePhotos.shared.show(this, key, photo, _session);
+    }
   }
 
   @override
   void didUpdateWidget(covariant AttributedPlacePhoto oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.photo.reference != photo.reference) {
+    if (oldWidget.photo.reference != photo.reference ||
+        oldWidget.shareKey != widget.shareKey) {
       _session.dispose();
-      _session = PhotoDisplaySession(photo.reference,
-          clientFactory: widget.clientFactory);
+      _openSession();
     }
   }
 
@@ -72,6 +91,7 @@ class _AttributedPlacePhotoState extends State<AttributedPlacePhoto> {
 
   @override
   void dispose() {
+    DisplayedPlacePhotos.shared.clear(this);
     final scope = _scope;
     if (scope != null) {
       WidgetsBinding.instance

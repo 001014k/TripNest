@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../design/tripnest_tokens.dart';
@@ -275,6 +276,7 @@ class PlacePreviewData {
       this.reviewCount,
       this.hours,
       this.photos = const [],
+      this.place,
       this.loading = false});
 
   factory PlacePreviewData.fromPlace(Map<String, dynamic>? place) =>
@@ -284,12 +286,16 @@ class PlacePreviewData {
           rating: (place?['rating'] as num?)?.toDouble(),
           reviewCount: (place?['userRatingCount'] as num?)?.toInt(),
           hours: PlaceHours.todayLabel(place),
-          photos: PlaceLookupRepository.photos(place));
+          photos: PlaceLookupRepository.photos(place),
+          place: place);
 
   final String? typeLabel, hours;
   final double? rating;
   final int? reviewCount;
   final List<PlacePhoto> photos;
+
+  /// 상세 화면에 그대로 넘겨 같은 정보를 다시 조회하지 않게 하는 원래 응답입니다.
+  final Map<String, dynamic>? place;
   final bool loading;
 }
 
@@ -300,12 +306,19 @@ typedef PlacePreviewFetch = Future<Map<String, dynamic>?> Function(
 /// [query]가 비어 있으면 조회하지 않고, 실패하면 빈 정보로 그립니다.
 class PlacePreviewLoader extends StatefulWidget {
   const PlacePreviewLoader(
-      {super.key, required this.query, required this.builder, this.fetch});
+      {super.key,
+      required this.query,
+      required this.builder,
+      this.fetch,
+      this.delay = const Duration(milliseconds: 300)});
   final String query;
   final Widget Function(BuildContext, PlacePreviewData) builder;
 
   /// 테스트에서 네트워크 대신 쓸 조회 함수입니다.
   final PlacePreviewFetch? fetch;
+
+  /// 잘못 눌러 바로 닫거나 다른 장소로 넘어가면 요금이 들지 않게 잠깐 기다립니다.
+  final Duration delay;
 
   @override
   State<PlacePreviewLoader> createState() => _PlacePreviewLoaderState();
@@ -314,21 +327,35 @@ class PlacePreviewLoader extends StatefulWidget {
 class _PlacePreviewLoaderState extends State<PlacePreviewLoader> {
   PlacePreviewData _data = const PlacePreviewData(loading: true);
   int _revision = 0;
+  Timer? _timer;
 
   static Future<Map<String, dynamic>?> _fetch(String query) =>
-      PlaceLookupRepository.shared.lookup(query,
-          'id,photos,rating,userRatingCount,primaryTypeDisplayName,currentOpeningHours,regularOpeningHours');
+      // 상세 화면과 같은 항목을 받아 두면 이어서 열 때 다시 조회하지 않습니다.
+      PlaceLookupRepository.shared
+          .lookup(query, PlaceLookupRepository.detailFields);
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _schedule();
   }
 
   @override
   void didUpdateWidget(PlacePreviewLoader oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.query != widget.query) _load();
+    if (oldWidget.query != widget.query) _schedule();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _schedule() {
+    _timer?.cancel();
+    if (widget.query.trim().isEmpty) return;
+    _timer = Timer(widget.delay, _load);
   }
 
   Future<void> _load() async {

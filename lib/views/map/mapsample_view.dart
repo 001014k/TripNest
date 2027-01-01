@@ -1,3 +1,4 @@
+import '../../widgets/places/displayed_place_photos.dart';
 import '../../widgets/map/map_place_info_sheet.dart';
 import '../../viewmodels/markers/marker_list_screen_viewmodel.dart';
 import '../../navigation/app_tab_shell.dart';
@@ -615,13 +616,14 @@ class _MapSampleViewState extends State<MapSampleView>
               onBookmark: (m) {
                 // 북마크 처리
               },
-              navigateToMarkerDetailPage: (_, m) async {
+              navigateToMarkerDetailPage: (_, m, handoff) async {
                 await Navigator.push(
                   context,
                   AppPageRoute(
                     builder: (_) => MarkerDetailView(
                       marker: m,
                       keyword: keyword,
+                      handoff: handoff,
                     ),
                   ),
                 );
@@ -1773,7 +1775,8 @@ class MarkerInfoBottomSheet extends StatefulWidget {
   final Function(Marker) onDelete;
   final Function(Marker) onBookmark;
   final String keyword;
-  final Function(BuildContext, Marker) navigateToMarkerDetailPage;
+  final Function(BuildContext, Marker, PlaceDetailHandoff)
+      navigateToMarkerDetailPage;
   final String listId;
 
   const MarkerInfoBottomSheet({
@@ -1853,9 +1856,16 @@ class _MarkerInfoBottomSheetState extends State<MarkerInfoBottomSheet> {
     }
   }
 
-  void _openDetail() {
+  void _openDetail(PlacePreviewData data) {
+    // 시트를 닫으면 사진이 사라지므로, 상세 화면이 이어서 쓸 것을 먼저 챙깁니다.
+    final first = data.photos.firstOrNull;
+    final handoff = PlaceDetailHandoff(
+        details: data.place,
+        photo: first == null
+            ? null
+            : DisplayedPlacePhotos.shared.find(first.reference));
     PlaceSheetScope.close(context);
-    widget.navigateToMarkerDetailPage(context, widget.marker);
+    widget.navigateToMarkerDetailPage(context, widget.marker, handoff);
   }
 
   @override
@@ -1937,7 +1947,7 @@ class _MarkerInfoBottomSheetState extends State<MarkerInfoBottomSheet> {
           width: double.infinity,
           child: FilledButton(
               style: tnPrimaryButton(height: 52),
-              onPressed: _managing ? null : _openDetail,
+              onPressed: _managing ? null : () => _openDetail(data),
               child: const Text('장소 상세 보기')),
         ),
       ),

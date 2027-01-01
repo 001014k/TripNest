@@ -140,8 +140,9 @@ class PlaceLookupRepository {
 
   /// 이 두 항목만 요청하면 Place Details도 무료입니다.
   static const photoFields = 'id,photos';
+  /// 같은 요금의 항목이라, 미리보기와 상세 화면이 함께 쓸 것을 한 번에 받습니다.
   static const detailFields =
-      'id,photos,currentOpeningHours,regularOpeningHours,rating,userRatingCount,internationalPhoneNumber,nationalPhoneNumber,formattedAddress,googleMapsUri';
+      'id,photos,primaryTypeDisplayName,currentOpeningHours,regularOpeningHours,rating,userRatingCount,internationalPhoneNumber,nationalPhoneNumber,formattedAddress,googleMapsUri';
 
   Future<Map<String, dynamic>?> _details(String id, String fields) =>
       _share('details:$id:$fields:ko', () async {

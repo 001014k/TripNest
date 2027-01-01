@@ -14,7 +14,9 @@ import '../../services/places/places_service.dart';
 
 class MarkerDetailViewModel extends ChangeNotifier {
   final MarkerService _markerService;
-  final PlacesService _placesService = PlacesService();
+  final PlacesService _placesService;
+  // 앞 화면에서 방금 받은 정보입니다. 한 번 쓰고 비웁니다.
+  Map<String, dynamic>? _handedDetails;
   final ExternalLinkService _links = const ExternalLinkService();
 
   final Marker _marker;
@@ -51,8 +53,13 @@ class MarkerDetailViewModel extends ChangeNotifier {
       _fetchGooglePlaceDetails(_address ?? '', title);
 
   // 생성자 추가
-  MarkerDetailViewModel(this._marker, {MarkerService? markerService})
-      : _markerService = markerService ?? MarkerService();
+  MarkerDetailViewModel(this._marker,
+      {MarkerService? markerService,
+      PlacesService? placesService,
+      Map<String, dynamic>? details})
+      : _markerService = markerService ?? MarkerService(),
+        _placesService = placesService ?? PlacesService(),
+        _handedDetails = details;
 
   Marker get marker => _marker;
 
@@ -224,7 +231,10 @@ class MarkerDetailViewModel extends ChangeNotifier {
     placeDetailsError = null;
     notifyListeners();
     try {
-      final details = await _placesService.searchPlaceDetails(query);
+      final handed = _handedDetails;
+      _handedDetails = null;
+      final details =
+          handed ?? await _placesService.searchPlaceDetails(query);
       if (!_photoResult.isCompleted) {
         _photoResult.complete(PlaceLookupRepository.photos(details));
       }

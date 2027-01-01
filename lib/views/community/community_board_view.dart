@@ -24,6 +24,7 @@ import '../../widgets/common/tn_parts.dart';
 import '../../widgets/common/tn_skeleton.dart';
 import '../../widgets/map/map_place_sheets.dart' show mapKeywordLabel, mapKeywordTone;
 import '../../widgets/places/lazy_place_photo.dart';
+import '../../services/places/place_lookup_repository.dart';
 import '../../widgets/places/place_preview_sheet.dart' show PlacePreviewLoader;
 import '../../design/tripnest_tokens.dart';
 import '../../design/app_springs.dart';
@@ -1092,6 +1093,9 @@ class _MarkerPhotos extends StatelessWidget {
       }
       return PlacePreviewLoader(
         query: '${marker.title} ${marker.address}',
+        // 사진만 쓰므로 별점까지 받지 않고 무료 항목만 요청합니다.
+        fetch: (query) => PlaceLookupRepository.shared
+            .lookup(query, PlaceLookupRepository.photoFields),
         builder: (context, data) {
           final placeholder = ColoredBox(
               color: TN.secondaryContainer,

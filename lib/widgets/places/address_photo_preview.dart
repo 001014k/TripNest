@@ -1,4 +1,6 @@
+import 'dart:async';
 import '../common/visible_load_gate.dart';
+import 'displayed_place_photos.dart';
 import '../../services/places/address_photo_preview_service.dart';
 import 'package:flutter/material.dart';
 import 'attributed_place_photo.dart';
@@ -44,8 +46,21 @@ class _AddressPhotoPreviewState extends State<AddressPhotoPreview>
   AddressPhotoPreviewViewModel? _vm;
   bool _reportedReady = false;
 
+  Timer? _settle;
+
+  /// 빠르게 넘기는 중에는 지나가는 사진을 요청하지 않고, 느려지면 불러옵니다.
+  bool _scrollingFast() => Axis.values.any((axis) =>
+      Scrollable.recommendDeferredLoadingForContext(context, axis: axis));
+
   void _start() {
     if (!widget.enabled || _vm != null) return;
+    if (_scrollingFast()) {
+      _settle ??= Timer(const Duration(milliseconds: 100), () {
+        _settle = null;
+        _updateUI();
+      });
+      return;
+    }
     if ((widget.title?.trim().isEmpty ?? true) &&
         widget.address.trim().isEmpty) {
       _ready();
@@ -86,6 +101,7 @@ class _AddressPhotoPreviewState extends State<AddressPhotoPreview>
 
   @override
   void dispose() {
+    _settle?.cancel();
     _vm?.removeListener(_updateUI);
     _vm?.dispose();
     super.dispose();
@@ -172,6 +188,8 @@ class _AddressPhotoPreviewState extends State<AddressPhotoPreview>
                       Positioned.fill(
                           child: AttributedPlacePhoto(
                         photo: vm.photo!,
+                        shareKey: DisplayedPlacePhotos.placeKey(
+                            widget.title, widget.address),
                         keyword: widget.keyword,
                         trailingInset: widget.trailingInset,
                         fit: widget.fit,

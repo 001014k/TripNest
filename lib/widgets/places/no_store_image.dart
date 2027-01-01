@@ -7,13 +7,17 @@ import '../common/app_photo_hero.dart';
 /// 현재 사진 위젯과 그 출처 창에서만 공유하는 표시용 상태입니다.
 /// 전역/파일 캐시로 등록하지 않으며 소유 위젯 종료 시 해제합니다.
 class PhotoDisplaySession {
-  PhotoDisplaySession(this.url, {this.clientFactory});
+  /// [bytes]를 주면 앞 화면에서 이미 받은 사진을 이어서 쓰고 내려받지 않습니다.
+  PhotoDisplaySession(this.url, {this.clientFactory, Uint8List? bytes})
+      : _bytes = bytes,
+        _pending = bytes == null ? null : Future.value(bytes);
   final String url;
   final http.Client Function()? clientFactory;
   Future<Uint8List>? _pending;
   Uint8List? _bytes;
   http.Client? _client;
   bool _disposed = false;
+  Uint8List? get bytes => _bytes;
   Future<Uint8List> load() => _pending ??= _fetch();
   Future<Uint8List> _fetch() async {
     if (_disposed) throw StateError('Photo display closed');

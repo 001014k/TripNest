@@ -1,5 +1,6 @@
 import '../../models/places/place_photo.dart';
 import '../../widgets/places/lazy_place_photo.dart';
+import '../../widgets/places/displayed_place_photos.dart';
 import '../../widgets/markers/marker_delete_dialog.dart';
 import '../../widgets/markers/place_memo_sheet.dart';
 import '../../widgets/places/place_keyword_icon.dart';
@@ -29,6 +30,9 @@ class MarkerDetailView extends StatefulWidget {
   final Marker marker;
   final String keyword;
   final Object? photoHeroTag;
+
+  /// 앞 화면에서 이미 받은 장소 정보와 사진입니다. 있으면 다시 요청하지 않습니다.
+  final PlaceDetailHandoff? handoff;
   final MarkerDetailViewModel Function(Marker)? viewModelFactory;
 
   const MarkerDetailView({
@@ -36,6 +40,7 @@ class MarkerDetailView extends StatefulWidget {
     required this.keyword,
     this.viewModelFactory,
     this.photoHeroTag,
+    this.handoff,
     super.key,
   });
 
@@ -77,7 +82,8 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
     return ChangeNotifierProvider(
       create: (_) {
         final vm = widget.viewModelFactory?.call(widget.marker) ??
-            MarkerDetailViewModel(widget.marker);
+            MarkerDetailViewModel(widget.marker,
+                details: widget.handoff?.details);
         vm.fetchUserMarkerDetail(widget.marker.markerId.value);
         return vm;
       },
@@ -98,6 +104,7 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
                           tag: widget.photoHeroTag,
                           child: _ReferencePlaceHero(
                               vm: vm,
+                              shown: widget.handoff?.photo,
                               height: 300 + topInset,
                               controller: _pageController,
                               currentPage: _currentPage)),
@@ -523,8 +530,10 @@ class _ReferencePlaceHero extends StatefulWidget {
   final double height;
   final PageController controller;
   final int currentPage;
+  final ShownPlacePhoto? shown;
   const _ReferencePlaceHero(
       {required this.vm,
+      this.shown,
       required this.height,
       required this.controller,
       required this.currentPage});
@@ -535,6 +544,7 @@ class _ReferencePlaceHero extends StatefulWidget {
 class _ReferencePlaceHeroState extends State<_ReferencePlaceHero> {
   late Future<List<PlacePhoto>> _photos;
   String _key = '';
+  ShownPlacePhoto? _shown;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -552,6 +562,10 @@ class _ReferencePlaceHeroState extends State<_ReferencePlaceHero> {
         '${widget.vm.title}|${widget.vm.address}|${widget.vm.photoRevision}';
     if (_key == key) return;
     _key = key;
+    // 바로 앞 화면에 떠 있는 같은 장소의 사진을 첫 장으로 이어서 씁니다.
+    _shown = widget.shown ??
+        DisplayedPlacePhotos.shared.find(DisplayedPlacePhotos.placeKey(
+            widget.vm.title, widget.vm.address));
     _photos = widget.vm.fetchPhotos(widget.vm.address ?? '', widget.vm.title);
   }
 
@@ -598,6 +612,7 @@ class _ReferencePlaceHeroState extends State<_ReferencePlaceHero> {
                       itemBuilder: (_, index) => LazyPlacePhoto(
                           reference: photos[index].reference,
                           photo: photos[index],
+                          shown: index == 0 ? _shown : null,
                           keyword: widget.vm.keyword,
                           labelBottom: 14,
                           active: index == widget.currentPage,
