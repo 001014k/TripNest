@@ -8,7 +8,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="fluttertrip"
+        android:label="TripNest"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="tripnest_updates" />
