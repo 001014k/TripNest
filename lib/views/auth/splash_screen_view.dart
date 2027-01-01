@@ -105,7 +105,7 @@ class _SplashScreenViewState extends State<SplashScreenView>
                 Expanded(
                   child: Center(
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      const TripNestAppMark(),
+                      const ReferenceLogo(size: 64, color: TN.primary),
                       const SizedBox(height: 20),
                       Semantics(
                         header: true,

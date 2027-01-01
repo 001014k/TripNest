@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../design/app_design.dart';
-import '../../design/tripnest_tokens.dart';
 import '../places/address_photo_preview.dart';
 
 /// 크기는 너비 390px의 기준 화면에 맞춘 논리 픽셀 단위입니다.
@@ -158,36 +157,20 @@ class ReferencePeople extends StatelessWidget {
       ]);
 }
 
+/// 홈 상단과 첫 화면이 함께 쓰는 TripNest 로고입니다.
+/// iOS 시작 화면의 LaunchImage도 이 그림(64, TN.primary)이라, 바꾸면 함께 바꿔야 합니다.
 class ReferenceLogo extends StatelessWidget {
-  const ReferenceLogo({super.key, this.color = const Color(0xFF1F1F20)});
+  const ReferenceLogo(
+      {super.key, this.size = 25, this.color = const Color(0xFF1F1F20)});
+  final double size;
 
   /// 어두운 배경에서는 헤더 글자색과 같은 색을 넘겨 로고가 묻히지 않게 합니다.
   final Color color;
   @override
   Widget build(BuildContext context) => SizedBox(
-      width: 25, height: 25, child: CustomPaint(painter: _LogoPainter(color)));
-}
-
-/// 스플래시 화면과 홈 헤더가 함께 쓰는 TripNest 앱 로고입니다.
-/// 틸 배경의 둥근 사각형 안에 여행 아이콘을 둡니다.
-class TripNestAppMark extends StatelessWidget {
-  const TripNestAppMark({super.key, this.size = 64, this.inverted = false});
-  final double size;
-
-  /// 진한 배경 위에서 흰 바탕에 틸 아이콘으로 뒤집어 보여 줍니다.
-  final bool inverted;
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-              color: inverted ? TN.onPrimary : TN.primary,
-              borderRadius: BorderRadius.circular(size * 20 / 64)),
-          child: Icon(Icons.travel_explore_rounded,
-              size: size / 2, color: inverted ? TN.primary : TN.onPrimary),
-        ),
-      );
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _LogoPainter(color)));
 }
 
 class _LogoPainter extends CustomPainter {

@@ -325,12 +325,7 @@ class TripNestHeader extends StatelessWidget {
               color: foregroundColor,
               icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20)),
         // 로고는 본문과 같은 왼쪽 선에서 시작하고 헤더 글자색을 따릅니다.
-        // 홈(Clean Minimal)은 스플래시와 같은 앱 로고를 씁니다.
-        if (serifLogo)
-          TripNestAppMark(
-              size: 32, inverted: foregroundColor.computeLuminance() > .5)
-        else
-          ReferenceLogo(color: foregroundColor),
+        ReferenceLogo(color: foregroundColor),
         const SizedBox(width: 10),
         Expanded(
             child: FittedBox(
