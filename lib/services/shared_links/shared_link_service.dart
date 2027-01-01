@@ -152,41 +152,6 @@ class SharedLinkService {
     }
   }
 
-  Future<bool> doesPlaceExist(
-    String url,
-    LinkPlacePreview placePreview,
-  ) async {
-    final user = _client.auth.currentUser;
-
-    if (user == null) {
-      return false;
-    }
-
-    final address = placePreview.storedAddress.trim();
-
-    if (address.isNotEmpty) {
-      final response = await _client
-          .from('shared_links')
-          .select('id')
-          .eq('user_id', user.id)
-          .eq('url', url)
-          .eq('place_address', address)
-          .limit(1);
-
-      return response.isNotEmpty;
-    }
-
-    final response = await _client
-        .from('shared_links')
-        .select('id')
-        .eq('user_id', user.id)
-        .eq('url', url)
-        .eq('place_title', placePreview.storedTitle.trim())
-        .limit(1);
-
-    return response.isNotEmpty;
-  }
-
   Future<bool> doesLinkExist(String url) async {
     final user = _client.auth.currentUser;
 
