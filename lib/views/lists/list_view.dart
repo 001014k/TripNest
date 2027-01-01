@@ -2,6 +2,7 @@ import '../../widgets/onboarding/screen_guide_target.dart';
 import '../onboarding/app_guide_view.dart';
 import '../../widgets/onboarding/guide_art.dart';
 import 'list_collaboration_view.dart';
+import '../../widgets/lists/create_list_dialog.dart';
 import '../../widgets/lists/travel_list_card.dart';
 import '../../navigation/app_page_route.dart';
 import '../../widgets/common/app_overlays.dart';
@@ -11,7 +12,6 @@ import 'package:provider/provider.dart';
 import '../../viewmodels/lists/list_viewmodel.dart';
 import 'marker_info_view.dart';
 import '../../design/tripnest_tokens.dart';
-import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class ListPage extends StatefulWidget {
   final int initialFilter;
@@ -61,7 +61,7 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
           priority: -1,
           description:
               '먼저 여행 리스트를 만들어주세요. 리스트를 열고 친구 초대를 누르면 게스트·편집자 역할로 초대할 수 있어요.',
-          onTry: () => _showCreateListDialog(context),
+          onTry: () => showCreateListDialog(context),
           child: FloatingActionButton.extended(
               heroTag: 'create-travel-list',
               tooltip: '리스트 만들기',
@@ -70,7 +70,7 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
               elevation: 2,
               highlightElevation: 4,
               shape: const StadiumBorder(),
-              onPressed: () => _showCreateListDialog(context),
+              onPressed: () => showCreateListDialog(context),
               icon: const Icon(Icons.add_rounded),
               label: const Text('새 리스트',
                   style:
@@ -142,7 +142,7 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
             const Spacer(),
             IconButton(
                 tooltip: '리스트 만들기',
-                onPressed: () => _showCreateListDialog(context),
+                onPressed: () => showCreateListDialog(context),
                 icon: const Icon(Icons.add_rounded)),
           ]),
         ),
@@ -256,7 +256,7 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
             width: double.infinity,
             height: 52,
             child: FilledButton.icon(
-              onPressed: () => _showCreateListDialog(context),
+              onPressed: () => showCreateListDialog(context),
               style: FilledButton.styleFrom(
                   backgroundColor: TN.primary,
                   foregroundColor: TN.onPrimary,
@@ -323,24 +323,6 @@ class _ListPageState extends State<ListPage> with TickerProviderStateMixin {
                                     tab: 1)))),
                   )));
         });
-  }
-
-  void _showCreateListDialog(BuildContext context) async {
-    final vm = context.read<ListViewModel>();
-    final name = await showDialog<String>(
-        context: context,
-        builder: (_) => const AppTextInputDialog(
-            title: '새 리스트 만들기',
-            subtitle: '새로운 여행 계획을 시작해 보세요.',
-            label: '리스트 이름',
-            hint: '리스트 이름을 입력해 주세요',
-            submitLabel: '만들기',
-            icon: Icons.create_new_folder_outlined));
-    if (name == null || !context.mounted) return;
-    await vm.createList(name);
-    if (context.mounted && vm.errorMessage != null) {
-      ScaffoldMessenger.of(context).showSnackBar(appSnackBar(vm.errorMessage!));
-    }
   }
 
   void _showCollaborationDialog(BuildContext context, String listId,
