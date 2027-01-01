@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱 화면의 ReferenceLogo와 같은 그림입니다. 원형 아이콘에서도 잘리지 않게 가운데에 둡니다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="1.867" android:scaleY="1.867" android:translateX="31.29" android:translateY="30.20">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M10,3Q12,0 14,3L23,19Q25,23 21,23L16,23Q14,23 13,21L6,9Z"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M5,12L10,20L8,23Q7,24 5,24L2,24Q0,24 1,21Z"/>
+    </group>
+</vector>
