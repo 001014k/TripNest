@@ -1,4 +1,3 @@
-import 'package:fluttertrip/widgets/places/photo_credit.dart';
 import '../../widgets/places/place_keyword_icon.dart';
 import '../../navigation/app_page_route.dart';
 import '../../viewmodels/map/mapsample_viewmodel.dart';
@@ -118,7 +117,7 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
                           },
                           itemBuilder: (context, index) {
                             final marker = vm.markers[index];
-                            return _MarkerInfoCard(
+                            return MarkerInfoCard(
                                 key: ValueKey(marker.id),
                                 marker: marker,
                                 details: {
@@ -643,14 +642,14 @@ class _MarkerInfoPageState extends State<MarkerInfoPage> {
 }
 
 // 마커 카드 위젯
-class _MarkerInfoCard extends StatelessWidget {
+class MarkerInfoCard extends StatelessWidget {
   final MarkerModel marker;
   final Map<String, String> details;
   final int index;
   final VoidCallback? onDelete;
   final bool canReorder;
 
-  const _MarkerInfoCard({
+  const MarkerInfoCard({
     super.key,
     required this.marker,
     required this.details,
@@ -697,17 +696,17 @@ class _MarkerInfoCard extends StatelessWidget {
                   child: InkWell(
                       onHighlightChanged: onHighlight,
                       onTap: () => navigateToMarkerDetail(marker),
-                      child: PhotoCreditScope(
-                          child: Row(children: [
+                      child: Row(children: [
+                        // 장소마다 유료 사진을 부르지 않도록 종류 아이콘만 보여 줍니다.
+                        // 사진은 맨 위 대표 사진과 상세 화면에서 볼 수 있어요.
                         SizedBox(
-                            width: 96,
+                            width: 72,
                             height: 80,
-                            child: Stack(children: [
-                              ReferencePhoto(
-                                  title: title,
-                                  address: address,
-                                  width: 96,
-                                  height: 80),
+                            child: Stack(fit: StackFit.expand, children: [
+                              ClipRRect(
+                                  borderRadius: BorderRadius.circular(11),
+                                  child:
+                                      PlaceKeywordThumbnail(keyword: keyword)),
                               Positioned(
                                   top: 4,
                                   left: 4,
@@ -754,7 +753,6 @@ class _MarkerInfoCard extends StatelessWidget {
                                         overflow: TextOverflow.ellipsis,
                                         style: AppDesign.caption)),
                               ]),
-                              const PhotoCredit(),
                             ])),
                         if (onDelete != null)
                           IconButton(
@@ -769,7 +767,7 @@ class _MarkerInfoCard extends StatelessWidget {
                                   padding: EdgeInsets.all(8),
                                   child: Icon(Icons.drag_handle,
                                       size: 22, color: AppDesign.subtleText))),
-                      ]))),
+                      ])),
                 )));
   }
 }
