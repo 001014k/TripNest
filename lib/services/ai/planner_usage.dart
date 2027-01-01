@@ -48,13 +48,60 @@ class PlannerUsage {
       };
 }
 
-/// 구형 SDK가 사고 토큰 메타데이터를 버리기 전에 원본 SSE를 읽습니다.
+/// 구형 SDK가 버리는 사고 토큰 메타데이터와 함수 호출 서명을 원본 SSE에서 읽습니다.
 /// 원본 바이트와 스트림 오류는 변경 없이 전달합니다.
+///
+/// Gemini 3부터는 함수 호출에 붙어 온 서명(thoughtSignature)을 검색 결과와 함께
+/// 돌려보내지 않으면 400으로 거절하므로, 보관했다가 다음 요청에 다시 붙입니다.
 class PlannerUsageClient extends http.BaseClient {
   PlannerUsageClient(this.inner, this.beginRound, {this.context});
   final Map<String, dynamic>? Function()? context;
   final http.Client inner;
   final void Function(Map<String, dynamic>)? Function() beginRound;
+  final _signatures = <String, String>{};
+
+  static Iterable<Map> _functionCallParts(Object? content) {
+    final parts = content is Map ? content['parts'] : null;
+    return parts is List
+        ? parts.whereType<Map>().where((part) => part['functionCall'] is Map)
+        : const [];
+  }
+
+  static String _callKey(Map part) {
+    final call = part['functionCall'] as Map;
+    return jsonEncode([call['name'], call['args']]);
+  }
+
+  void _rememberSignatures(Map json) {
+    final candidates = json['candidates'];
+    if (candidates is! List) return;
+    for (final candidate in candidates.whereType<Map>()) {
+      for (final part in _functionCallParts(candidate['content'])) {
+        final signature = part['thoughtSignature'];
+        if (signature is! String) continue;
+        final key = _callKey(part);
+        _signatures.remove(key); // 다시 넣어 가장 최근 항목으로 만듭니다.
+        _signatures[key] = signature;
+        if (_signatures.length > 100) {
+          _signatures.remove(_signatures.keys.first);
+        }
+      }
+    }
+  }
+
+  void _restoreSignatures(http.BaseRequest request) {
+    if (_signatures.isEmpty || request is! http.Request) return;
+    final body = jsonDecode(request.body);
+    final contents = body is Map ? body['contents'] : null;
+    if (contents is! List) return;
+    for (final content in contents) {
+      // 한 번에 여러 곳을 찾으면 첫 호출에만 서명이 붙어 옵니다.
+      final part = _functionCallParts(content).firstOrNull;
+      final signature = part == null ? null : _signatures[_callKey(part)];
+      if (signature != null) part!['thoughtSignature'] = signature;
+    }
+    request.body = jsonEncode(body);
+  }
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
@@ -66,6 +113,7 @@ class PlannerUsageClient extends http.BaseClient {
     if (usageContext != null) {
       request.headers['x-app-ai-context'] = jsonEncode(usageContext);
     }
+    if (streaming) _restoreSignatures(request);
     final response = await inner.send(request);
     if (report == null) return response;
     if (!streaming) {
@@ -81,7 +129,12 @@ class PlannerUsageClient extends http.BaseClient {
     }
     final decoder =
         const Utf8Decoder(allowMalformed: true).startChunkedConversion(
-      const LineSplitter().startChunkedConversion(_UsageLines(report)),
+      const LineSplitter().startChunkedConversion(_EventLines((json) {
+        _rememberSignatures(json);
+        if (json['usageMetadata'] is Map) {
+          report(Map<String, dynamic>.from(json['usageMetadata'] as Map));
+        }
+      })),
     );
     Stream<List<int>> observed() async* {
       try {
@@ -107,9 +160,9 @@ class PlannerUsageClient extends http.BaseClient {
   void close() => inner.close();
 }
 
-class _UsageLines implements Sink<String> {
-  _UsageLines(this.report);
-  final void Function(Map<String, dynamic>) report;
+class _EventLines implements Sink<String> {
+  _EventLines(this.onEvent);
+  final void Function(Map json) onEvent;
   final _data = <String>[];
   @override
   void add(String line) {
@@ -126,9 +179,7 @@ class _UsageLines implements Sink<String> {
     _data.clear();
     try {
       final json = jsonDecode(data);
-      if (json is Map && json['usageMetadata'] is Map) {
-        report(Map<String, dynamic>.from(json['usageMetadata'] as Map));
-      }
+      if (json is Map) onEvent(json);
     } on FormatException {/* JSON이 아닌 SSE 이벤트는 응답 처리에 영향을 주지 않습니다. */}
   }
 
