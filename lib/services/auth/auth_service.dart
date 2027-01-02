@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'auth_error_message.dart';
+import 'consent_service.dart';
 
 class AuthService {
   AuthService({SupabaseClient? client})
@@ -55,6 +56,22 @@ class AuthService {
         .maybeSingle();
     final nickname = profile?['nickname'] as String?;
     return nickname != null && nickname.isNotEmpty;
+  }
+
+  /// 로그인한 사용자가 처음 볼 화면입니다. 약관 동의 → 닉네임 → 홈 순서를 지킵니다.
+  ///
+  /// 동의 기록을 읽지 못하면 쓰던 사람은 막지 않고 다음 실행에서 다시 확인합니다.
+  /// 처음 온 사람은 동의 없이 넘어가지 않도록 약관부터 보여 줍니다.
+  Future<String> entryRoute(String userId) async {
+    final (nickname, consentNeeded) = await (
+      hasNickname(userId),
+      ConsentService(client: _supabase)
+          .isNeeded(userId)
+          .timeout(const Duration(seconds: 6))
+          .then<bool?>((needed) => needed, onError: (_) => null),
+    ).wait;
+    if (consentNeeded ?? !nickname) return '/terms_agreement';
+    return nickname ? '/home' : '/nickname_setup';
   }
 
   /// 자동 로그인 정보 저장

@@ -31,8 +31,8 @@ class LoginViewModel extends ChangeNotifier {
           data.event == AuthChangeEvent.signedIn && data.session != null)
       .map((data) => data.session!.user.id);
 
-  /// 닉네임이 없으면 약관 동의부터 진행해야 합니다.
-  Future<bool> hasNickname(String userId) => _authService.hasNickname(userId);
+  /// 약관 동의나 닉네임이 남았으면 그 화면을, 아니면 홈을 돌려줍니다.
+  Future<String> entryRoute(String userId) => _authService.entryRoute(userId);
 
   bool get isLoading => _isLoading;
   bool get rememberMe => _rememberMe;

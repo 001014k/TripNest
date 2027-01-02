@@ -28,7 +28,8 @@ class _Auth implements AuthService {
   @override
   Stream<AuthState> get authStateChanges => const Stream.empty();
   @override
-  Future<bool> hasNickname(String userId) => nickname ?? Future.value(true);
+  Future<String> entryRoute(String userId) async =>
+      await (nickname ?? Future.value(true)) ? '/home' : '/nickname_setup';
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -1,14 +1,14 @@
 import '../../services/auth/device_session_service.dart';
-import '../../navigation/app_page_route.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:fluttertrip/views/auth/terms_agreement_view.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/lists/list_viewmodel.dart';
 import '../../viewmodels/auth/login_option_viewmodel.dart';
 import '../../viewmodels/profile/profile_viewmodel.dart';
 import '../../design/tripnest_tokens.dart';
+import '../../models/auth/legal_document.dart';
 import '../../widgets/auth/auth_ui.dart';
+import '../../widgets/auth/legal_document_sheet.dart';
 import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class CombinedLoginView extends StatelessWidget {
@@ -47,27 +47,19 @@ class _CombinedLoginViewState extends State<_CombinedLoginBody> {
     _viewModel = context.read<LoginViewModel>();
     _loadPreferences();
 
-    // 로그인 상태 감시와 닉네임 확인은 ViewModel이 담당하고, 화면은 이동만 합니다.
+    // 로그인 상태 감시와 가입 절차 확인은 ViewModel이 담당하고, 화면은 이동만 합니다.
     _authSubscription = _viewModel.signedInUserIds.listen((userId) async {
       if (!_navigated) {
         _navigated = true;
 
         try {
-          final hasNickname = await _viewModel.hasNickname(userId);
+          final route = await _viewModel.entryRoute(userId);
           if (!mounted) return;
 
-          // CombinedLoginView 내부의 _authSubscription 리스너 안
-          if (!hasNickname) {
-            // 닉네임이 없다면 약관 동의 페이지로 이동
-            Navigator.pushReplacement(
-              context,
-              AppPageRoute(
-                motion: AppMotion.editor,
-                builder: (context) => TermsAgreementPage(userId: userId),
-              ),
-            );
+          if (route != '/home') {
+            // 약관 동의나 닉네임이 남았으면 그 화면부터 이어 갑니다.
+            Navigator.pushReplacementNamed(context, route, arguments: userId);
           } else {
-            // 닉네임이 있다면 기존 로직 실행 (홈으로 이동)
             await Future.wait([
               context.read<ProfileViewModel>().fetchUserStats(userId),
               context.read<ListViewModel>().loadLists(),
@@ -297,6 +289,15 @@ class _CombinedLoginViewState extends State<_CombinedLoginBody> {
                               ),
                             ],
                           ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            children: [
+                              _legalLink(LegalDocument.terms.title,
+                                  LegalDocument.terms.body!),
+                              _legalLink(privacyPolicyTitle, privacyPolicyBody),
+                            ],
+                          ),
                         ],
                       ),
                     ),
@@ -307,6 +308,17 @@ class _CombinedLoginViewState extends State<_CombinedLoginBody> {
           );
         },
       );
+
+  Widget _legalLink(String title, String body) => TextButton(
+      onPressed: () => showLegalDocument(context, title, body),
+      style: TextButton.styleFrom(
+          foregroundColor: TN.onSurfaceVariant,
+          minimumSize: const Size(48, 44)),
+      child: Text(title,
+          style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              decoration: TextDecoration.underline)));
 
   Future<void> _socialLogin(Future<void> Function() login) async {
     if (_navigated || _socialLoading || _viewModel.isLoading) return;

@@ -51,6 +51,7 @@ import 'services/shared_links/link_share_key_service.dart';
 
 // 화면 가져오기
 import 'views/auth/forgot_password_view.dart';
+import 'views/auth/terms_agreement_view.dart';
 import 'views/friends/friend_management_view.dart';
 import 'views/map/mapsample_view.dart';
 import 'views/auth/signup_view.dart';
@@ -357,6 +358,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                         '';
                 return ProfilePage(userId: args);
               },
+              '/terms_agreement': (context) =>
+                  TermsAgreementPage(userId: settings.arguments as String),
               '/nickname_setup': (context) {
                 final userId =
                     ModalRoute.of(context)!.settings.arguments as String;
@@ -389,6 +392,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                         settings.name == '/splash'
                     ? AppMotion.fade
                     : settings.name == '/signup' ||
+                            settings.name == '/terms_agreement' ||
                             settings.name == '/nickname_setup'
                         ? AppMotion.editor
                         : AppMotion.detail);

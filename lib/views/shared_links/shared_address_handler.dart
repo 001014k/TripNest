@@ -12,6 +12,7 @@ const _quietRoutes = {
   '/login_option',
   '/signup',
   '/forgot_password',
+  '/terms_agreement',
   '/nickname_setup',
 };
 

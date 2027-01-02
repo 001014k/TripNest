@@ -100,19 +100,17 @@ class SplashViewModel extends ChangeNotifier {
     _advance(_sessionChecked);
 
     try {
-      // 2. 닉네임 확인
-      final hasNickname = await _auth.hasNickname(userId).timeout(_taskLimit);
+      // 2. 약관 동의와 닉네임 확인
+      final route = await _auth.entryRoute(userId).timeout(_taskLimit);
       if (_accountDisposed) return;
 
-      debugPrint('👤 [Splash] hasNickname: $hasNickname');
-
       // ------------------------------------------------------------
-      // 닉네임이 없는 경우
+      // 가입 절차가 남은 경우
       // ------------------------------------------------------------
-      if (!hasNickname) {
-        debugPrint('📝 [Splash] 닉네임 없음 → /nickname_setup');
+      if (route != '/home') {
+        debugPrint('📝 [Splash] 가입 절차 남음 → $route');
 
-        _nextRoute = '/nickname_setup';
+        _nextRoute = route;
         _arguments = userId;
         _progress = 1;
 
@@ -171,8 +169,9 @@ class SplashViewModel extends ChangeNotifier {
           final userId = session.user.id;
 
           try {
-            if (!await _auth.hasNickname(userId)) {
-              _nextRoute = '/nickname_setup';
+            final route = await _auth.entryRoute(userId);
+            if (route != '/home') {
+              _nextRoute = route;
               _arguments = userId;
             } else {
               if (_accountDisposed) return;
@@ -184,7 +183,7 @@ class SplashViewModel extends ChangeNotifier {
             notifyListeners();
           } catch (e) {
             debugPrint(
-              '❌ [Auth] 닉네임 조회 실패: $e',
+              '❌ [Auth] 가입 상태 조회 실패: $e',
             );
 
             _nextRoute = '/home';

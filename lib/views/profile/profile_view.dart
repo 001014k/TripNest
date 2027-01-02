@@ -1,3 +1,5 @@
+import '../../models/auth/legal_document.dart';
+import '../../widgets/auth/legal_document_sheet.dart';
 import '../../widgets/profile/profile_skeleton.dart';
 import '../../navigation/app_tab_shell.dart';
 import '../../navigation/app_page_route.dart';
@@ -190,6 +192,17 @@ class _ProfilePageState extends State<ProfilePage> {
                             builder: (_) => const SecuritySettingsView()))),
                 _profileMenu(Icons.menu_book_outlined, '앱 사용 가이드',
                     () => Navigator.pushNamed(context, '/app_guide')),
+              ]),
+              const SizedBox(height: TN.sectionGap),
+              _sectionLabel('약관 및 정책'),
+              _menuCard([
+                for (final (title, body) in [
+                  (LegalDocument.terms.title, LegalDocument.terms.body!),
+                  (privacyPolicyTitle, privacyPolicyBody),
+                  (LegalDocument.location.title, LegalDocument.location.body!),
+                ])
+                  _profileMenu(Icons.description_outlined, title,
+                      () => showLegalDocument(context, title, body)),
               ]),
               // 계정을 끝내는 동작은 일반 메뉴와 떼어 두고 주의 색으로 구분합니다.
               const SizedBox(height: 20),
