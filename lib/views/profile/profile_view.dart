@@ -1,3 +1,4 @@
+import 'blocked_users_view.dart';
 import '../../models/auth/legal_document.dart';
 import '../../widgets/auth/legal_document_sheet.dart';
 import '../../widgets/profile/profile_skeleton.dart';
@@ -190,6 +191,12 @@ class _ProfilePageState extends State<ProfilePage> {
                         context,
                         AppPageRoute(
                             builder: (_) => const SecuritySettingsView()))),
+                _profileMenu(
+                    Icons.block_rounded,
+                    '차단한 사용자',
+                    () => Navigator.push(
+                        context,
+                        AppPageRoute(builder: (_) => const BlockedUsersView()))),
                 _profileMenu(Icons.menu_book_outlined, '앱 사용 가이드',
                     () => Navigator.pushNamed(context, '/app_guide')),
               ]),

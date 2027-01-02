@@ -89,6 +89,43 @@ class CommunityPostDetailViewModel extends ChangeNotifier {
     }
   }
 
+  /// 신고·차단을 보내는 중입니다.
+  bool isModerating = false;
+
+  /// 내가 쓴 글이 아니고 로그인한 상태일 때만 신고·차단할 수 있습니다.
+  bool canReport(String authorId) =>
+      _service.currentUserId != null && _service.currentUserId != authorId;
+
+  /// 신고합니다. [commentId]가 없으면 이 게시물이 대상입니다.
+  Future<bool> report(
+          {String? commentId,
+          required String reason,
+          required String detail}) =>
+      _moderate(() => _service.report(
+          type: commentId == null ? 'post' : 'comment',
+          id: commentId ?? postId,
+          reason: reason,
+          detail: detail));
+
+  Future<bool> blockUser(String userId) =>
+      _moderate(() => _service.blockUser(userId));
+
+  Future<bool> _moderate(Future<void> Function() send) async {
+    if (isModerating) return false;
+    isModerating = true;
+    notifyListeners();
+    try {
+      await send();
+      return true;
+    } catch (error) {
+      debugPrint('신고·차단 실패: ${error.runtimeType}');
+      return false;
+    } finally {
+      isModerating = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> load() => _loadComments(false);
   Future<void> loadMoreComments() => _loadComments(true);
   Future<void> _loadComments(bool append) async {

@@ -156,6 +156,41 @@ class CommunityService {
     return deleted.isNotEmpty;
   }
 
+  // ── 신고와 차단 ──
+
+  /// [type]은 'post' 또는 'comment'입니다. 신고한 글은 서버가 나에게 숨깁니다.
+  Future<void> report(
+          {required String type,
+          required String id,
+          required String reason,
+          required String detail}) =>
+      _client.rpc('report_content', params: {
+        'p_type': type,
+        'p_id': id,
+        'p_reason': reason,
+        'p_detail': detail
+      });
+
+  Future<void> blockUser(String userId) =>
+      _client.rpc('block_user', params: {'p_user': userId});
+
+  Future<void> unblockUser(String userId) =>
+      _client.from('user_blocks').delete().eq('blocked_id', userId);
+
+  Future<List<({String id, String nickname})>> fetchBlockedUsers() async {
+    final rows = await _client
+        .from('user_blocks')
+        .select('blocked_id, profiles!user_blocks_blocked_id_fkey(nickname)')
+        .order('created_at', ascending: false);
+    return [
+      for (final row in rows)
+        (
+          id: row['blocked_id'] as String,
+          nickname: (row['profiles'] as Map?)?['nickname'] as String? ?? '여행자'
+        ),
+    ];
+  }
+
   /// 댓글 한 페이지입니다. [after]를 넘기면 정렬 방향에 맞춰 이어서 가져옵니다.
   Future<List<Map<String, dynamic>>> fetchComments(String postId,
       {required bool newestFirst, Map<String, dynamic>? after}) async {

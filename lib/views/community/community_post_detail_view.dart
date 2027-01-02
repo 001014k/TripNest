@@ -1,7 +1,9 @@
+import '../../services/community/community_service.dart';
 import '../../services/community/story_saved_places.dart';
 import '../../widgets/community/story_marker_flow.dart';
 import '../../widgets/community/story_place_preview.dart';
 import '../../widgets/community/post_delete_dialog.dart';
+import '../../widgets/community/report_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:intl/intl.dart';
@@ -16,14 +18,18 @@ import '../../widgets/community/story_actions.dart';
 import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class CommunityPostDetailView extends StatelessWidget {
-  const CommunityPostDetailView({required this.post, super.key});
+  const CommunityPostDetailView({required this.post, this.service, super.key});
 
   final CommunityPost post;
+
+  /// 테스트에서 서버 대신 넣는 서비스입니다.
+  final CommunityService? service;
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
-      create: (_) => CommunityPostDetailViewModel(postId: post.id)..load(),
+      create: (_) => CommunityPostDetailViewModel(postId: post.id, service: service)
+            ..load(),
       child: _CommunityPostDetailBody(post: post),
     );
   }
@@ -93,6 +99,54 @@ class _CommunityPostDetailBodyState extends State<_CommunityPostDetailBody> {
     }
   }
 
+  void _say(String message, {bool success = false}) =>
+      ScaffoldMessenger.of(context).showSnackBar(appSnackBar(message,
+          kind: success ? AppSnackKind.success : AppSnackKind.info));
+
+  /// 글을 신고하거나 작성자를 차단하면 이 글을 더 볼 수 없어 목록으로 돌아갑니다.
+  /// 댓글이면 댓글만 다시 불러옵니다.
+  void _afterModeration(CommunityPostDetailViewModel viewModel,
+      {required bool leave}) {
+    if (leave) {
+      Navigator.pop(context, true);
+    } else {
+      viewModel.load();
+    }
+  }
+
+  Future<void> _report(CommunityPostDetailViewModel viewModel,
+      {CommunityComment? comment}) async {
+    final authorId = comment?.authorId ?? widget.post.authorId;
+    final input = await showReportSheet(context,
+        target: comment == null ? '글' : '댓글',
+        nickname: comment?.authorNickname ?? widget.post.authorNickname);
+    if (input == null || !mounted) return;
+    final reported = await viewModel.report(
+        commentId: comment?.id, reason: input.reason.name, detail: input.detail);
+    if (!mounted) return;
+    if (!reported) return _say('신고를 보내지 못했어요. 다시 시도해 주세요.');
+    final blocked = input.block && await viewModel.blockUser(authorId);
+    if (!mounted) return;
+    if (input.block && !blocked) {
+      _say('신고는 보냈지만 차단하지 못했어요. 다시 시도해 주세요.');
+    } else {
+      _say(blocked ? '신고를 보내고 차단했어요.' : '신고를 보냈어요. 확인한 뒤 조치할게요.',
+          success: true);
+    }
+    _afterModeration(viewModel,
+        leave: comment == null || blocked && authorId == widget.post.authorId);
+  }
+
+  Future<void> _block(CommunityPostDetailViewModel viewModel, String authorId,
+      String nickname) async {
+    if (!await confirmBlockUser(context, nickname) || !mounted) return;
+    final blocked = await viewModel.blockUser(authorId);
+    if (!mounted) return;
+    if (!blocked) return _say('차단하지 못했어요. 다시 시도해 주세요.');
+    _say('$nickname님을 차단했어요. MY에서 풀 수 있어요.', success: true);
+    _afterModeration(viewModel, leave: authorId == widget.post.authorId);
+  }
+
   Future<void> _submitComment(CommunityPostDetailViewModel viewModel) async {
     final created = await viewModel.addComment(_commentController.text);
     if (!mounted) return;
@@ -134,11 +188,23 @@ class _CommunityPostDetailBodyState extends State<_CommunityPostDetailBody> {
       surfaceTintColor: Colors.transparent,
       shape: tnMenuTheme.shape,
       items: [
-        tnMenuItem('delete', Icons.delete_outline_rounded, '게시글 삭제',
-            destructive: true),
+        if (viewModel.canDelete(widget.post.authorId))
+          tnMenuItem('delete', Icons.delete_outline_rounded, '게시글 삭제',
+              destructive: true)
+        else ...[
+          tnMenuItem('report', Icons.flag_outlined, '글 신고하기'),
+          tnMenuItem('block', Icons.block_rounded, '작성자 차단하기',
+              destructive: true),
+        ],
       ],
     );
-    if (choice == 'delete' && mounted) await _deletePost(viewModel);
+    if (!mounted) return;
+    if (choice == 'delete') await _deletePost(viewModel);
+    if (choice == 'report') await _report(viewModel);
+    if (choice == 'block') {
+      await _block(
+          viewModel, widget.post.authorId, widget.post.authorNickname);
+    }
   }
 
   @override
@@ -176,10 +242,12 @@ class _CommunityPostDetailBodyState extends State<_CommunityPostDetailBody> {
                         icon: const Icon(Icons.arrow_back_ios_new_rounded,
                             size: 20)),
                     const Spacer(),
-                    if (viewModel.canDelete(post.authorId))
+                    if (viewModel.canDelete(post.authorId) ||
+                        viewModel.canReport(post.authorId))
                       IconButton(
                           tooltip: '게시글 관리',
-                          onPressed: viewModel.isDeleting
+                          onPressed: viewModel.isDeleting ||
+                                  viewModel.isModerating
                               ? null
                               : () => _openPostMenu(viewModel),
                           icon: const Icon(Icons.more_horiz_rounded)),
@@ -367,7 +435,12 @@ class _CommunityPostDetailBodyState extends State<_CommunityPostDetailBody> {
                       else
                         ...viewModel.comments.map((comment) => _CommentCard(
                             comment: comment,
-                            isAuthor: comment.authorId == post.authorId)),
+                            isAuthor: comment.authorId == post.authorId,
+                            onReport: viewModel.canReport(comment.authorId)
+                                ? () => _report(viewModel, comment: comment)
+                                : null,
+                            onBlock: () => _block(viewModel, comment.authorId,
+                                comment.authorNickname))),
                       if (viewModel.errorMessage != null)
                         TextButton(
                             style:
@@ -449,7 +522,15 @@ class _PillAction extends StatelessWidget {
 }
 
 class _CommentCard extends StatelessWidget {
-  const _CommentCard({required this.comment, this.isAuthor = false});
+  const _CommentCard(
+      {required this.comment,
+      this.isAuthor = false,
+      this.onReport,
+      required this.onBlock});
+
+  /// 내 댓글이면 null이며 메뉴를 보여 주지 않습니다.
+  final VoidCallback? onReport;
+  final VoidCallback onBlock;
 
   final CommunityComment comment;
   final bool isAuthor;
@@ -491,7 +572,23 @@ class _CommentCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text(comment.content, style: TN.bodyMd.copyWith(color: TN.onSurface)),
           ],
-        ))
+        )),
+        if (onReport != null)
+          PopupMenuButton<String>(
+            tooltip: '${comment.authorNickname}님 댓글 메뉴',
+            color: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            shape: tnMenuTheme.shape,
+            icon: const Icon(Icons.more_horiz_rounded,
+                size: 20, color: TN.onSurfaceVariant),
+            onSelected: (choice) =>
+                choice == 'report' ? onReport!() : onBlock(),
+            itemBuilder: (_) => [
+              tnMenuItem('report', Icons.flag_outlined, '댓글 신고하기'),
+              tnMenuItem('block', Icons.block_rounded, '작성자 차단하기',
+                  destructive: true),
+            ],
+          ),
       ]),
     );
   }
