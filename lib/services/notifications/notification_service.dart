@@ -216,10 +216,17 @@ class NotificationService {
   Future<void> notifyListUpdated(String listId, String change) =>
       _notify('notify_list_updated', {'p_list_id': listId, 'p_change': change});
 
-  Future<void> _notify(String function, Map<String, dynamic> params) async {
+  /// 서버 함수가 이미 만든 알림을 기기로 보냅니다.
+  Future<void> sendCreated(dynamic result) =>
+      _send('report_content', () async => result);
+
+  Future<void> _notify(String function, Map<String, dynamic> params) =>
+      _send(function, () => _supabase.rpc(function, params: params));
+
+  Future<void> _send(String function, Future<dynamic> Function() create) async {
     if (_supabase.auth.currentUser == null) return;
     try {
-      final result = await _supabase.rpc(function, params: params);
+      final result = await create();
       final ids = _extractNotificationIds(result);
       if (ids.isEmpty) return;
       await _supabase.functions

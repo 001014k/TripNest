@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
 
 import '../../models/community/community_post_model.dart';
+import '../../services/community/blocked_word.dart';
 import '../../services/community/community_service.dart';
 
 class CommunityPostDetailViewModel extends ChangeNotifier {
@@ -259,8 +260,8 @@ class CommunityPostDetailViewModel extends ChangeNotifier {
       _pendingComments.remove(operationKey);
       await _showNewComments();
       return true;
-    } catch (_) {
-      errorMessage = '댓글을 등록하지 못했어요.';
+    } catch (error) {
+      errorMessage = blockedWordMessage(error) ?? '댓글을 등록하지 못했어요.';
       return false;
     } finally {
       isSubmittingComment = false;

@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
     show PostgrestException, SupabaseClient;
 
 import '../../models/community/community_post_model.dart';
+import '../../services/community/blocked_word.dart';
 import '../../services/community/community_service.dart';
 import '../../services/places/place_reference.dart';
 
@@ -256,7 +257,7 @@ class CommunityBoardViewModel extends ChangeNotifier {
       return true;
     } catch (e) {
       debugPrint('게시물 등록 실패: $e');
-      actionError = '게시물을 등록하지 못했어요.';
+      actionError = blockedWordMessage(e) ?? '게시물을 등록하지 못했어요.';
       notifyListeners();
       return false;
     }
@@ -295,7 +296,7 @@ class CommunityBoardViewModel extends ChangeNotifier {
       return true;
     } catch (e) {
       debugPrint('장소 공유 글 등록 실패: $e');
-      actionError = '장소를 이야기에 올리지 못했어요.';
+      actionError = blockedWordMessage(e) ?? '장소를 이야기에 올리지 못했어요.';
       notifyListeners();
       return false;
     }

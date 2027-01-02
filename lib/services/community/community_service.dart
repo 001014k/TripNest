@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../notifications/notification_service.dart';
 import '../places/place_text_resolver.dart';
 
 /// 이야기 게시판(게시물·좋아요·댓글·장소 공유)을 Supabase에서 다룹니다.
@@ -160,16 +163,19 @@ class CommunityService {
 
   /// [type]은 'post' 또는 'comment'입니다. 신고한 글은 서버가 나에게 숨깁니다.
   Future<void> report(
-          {required String type,
-          required String id,
-          required String reason,
-          required String detail}) =>
-      _client.rpc('report_content', params: {
-        'p_type': type,
-        'p_id': id,
-        'p_reason': reason,
-        'p_detail': detail
-      });
+      {required String type,
+      required String id,
+      required String reason,
+      required String detail}) async {
+    final result = await _client.rpc('report_content', params: {
+      'p_type': type,
+      'p_id': id,
+      'p_reason': reason,
+      'p_detail': detail
+    });
+    // 신고는 이미 저장됐으므로 운영자 알림을 기다리거나 실패로 보지 않습니다.
+    unawaited(NotificationService(supabase: _client).sendCreated(result));
+  }
 
   Future<void> blockUser(String userId) =>
       _client.rpc('block_user', params: {'p_user': userId});

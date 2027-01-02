@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+import '../../services/community/blocked_word.dart';
 import '../../services/profile/user_service.dart';
 
 class NicknameDialogViewModel extends ChangeNotifier {
@@ -116,7 +117,7 @@ class NicknameDialogViewModel extends ChangeNotifier {
       // 중복 확인 뒤 다른 사람이 먼저 같은 닉네임을 저장하면 유니크 제약(23505)에 걸려요.
       _error = e is PostgrestException && e.code == '23505'
           ? '방금 다른 사용자가 쓰기 시작한 닉네임이에요. 다른 닉네임을 입력해 주세요.'
-          : '닉네임을 저장하지 못했어요. 다시 시도해 주세요.';
+          : blockedWordMessage(e) ?? '닉네임을 저장하지 못했어요. 다시 시도해 주세요.';
       _isSaving = false;
       notifyListeners();
       return false;

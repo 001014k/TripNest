@@ -144,6 +144,7 @@ class _NotificationsViewState extends State<_NotificationsBody> {
     if (type == 'list_marker_added') return Icons.add_location_alt_outlined;
     if (type == 'list_update') return Icons.checklist_rounded;
     if (type.startsWith('shared_link')) return Icons.link_rounded;
+    if (type == 'content_report') return Icons.flag_outlined;
     return Icons.notifications_none_rounded;
   }
 
