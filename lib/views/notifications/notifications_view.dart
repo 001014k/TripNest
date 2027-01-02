@@ -91,6 +91,10 @@ class _NotificationsViewState extends State<_NotificationsBody> {
   Future<void> _open(Map<String, dynamic> item) async {
     await _read([item]);
     if (!mounted) return;
+    if (item['type'].toString().startsWith('shared_link')) {
+      await Navigator.pushNamed(context, '/shared_link');
+      return;
+    }
     await Navigator.push(context,
         AppPageRoute(builder: (_) => NotificationDetailView(item: item)));
   }
@@ -139,6 +143,7 @@ class _NotificationsViewState extends State<_NotificationsBody> {
     if (type.startsWith('friend')) return Icons.group_add_outlined;
     if (type == 'list_marker_added') return Icons.add_location_alt_outlined;
     if (type == 'list_update') return Icons.checklist_rounded;
+    if (type.startsWith('shared_link')) return Icons.link_rounded;
     return Icons.notifications_none_rounded;
   }
 

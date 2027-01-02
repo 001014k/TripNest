@@ -7,14 +7,20 @@ import '../../widgets/common/tn_parts.dart';
 class NotificationSettingsView extends StatelessWidget {
   const NotificationSettingsView({super.key});
 
-  static const _pushKeys = ['new_marker', 'list_update', 'friend_request'];
+  static const _pushKeys = [
+    'new_marker',
+    'list_update',
+    'friend_request',
+    'shared_link'
+  ];
 
-  /// 푸시 알림 전체 스위치: 세 가지 여행 소식을 한 번에 켜고 꺼요.
+  /// 푸시 알림 전체 스위치: 모든 여행 소식을 한 번에 켜고 꺼요.
   Future<void> _setAll(NotificationSettingsViewModel vm, bool value) async {
     final current = {
       'new_marker': vm.pushNewMarker,
       'list_update': vm.pushListUpdate,
       'friend_request': vm.pushFriendRequest,
+      'shared_link': vm.pushSharedLink,
     };
     for (final key in _pushKeys) {
       if (current[key] != value) await vm.updatePushSetting(key, value);
@@ -26,8 +32,10 @@ class NotificationSettingsView extends StatelessWidget {
         create: (_) => NotificationSettingsViewModel()..loadSettings(),
         child: Consumer<NotificationSettingsViewModel>(
           builder: (context, vm, _) {
-            final anyOn =
-                vm.pushNewMarker || vm.pushListUpdate || vm.pushFriendRequest;
+            final anyOn = vm.pushNewMarker ||
+                vm.pushListUpdate ||
+                vm.pushFriendRequest ||
+                vm.pushSharedLink;
             final pushBusy = _pushKeys.any(vm.pending.contains);
             return Scaffold(
               backgroundColor: TN.canvas,
@@ -36,8 +44,7 @@ class NotificationSettingsView extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 32),
                   children: [
                     TNSubAppBar(onBack: () => Navigator.maybePop(context)),
-                    const TNPageTitle('알림 설정',
-                        subtitle: '필요한 여행 소식만 받아보세요.'),
+                    const TNPageTitle('알림 설정', subtitle: '필요한 여행 소식만 받아보세요.'),
                     if (vm.errorMessage != null)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
@@ -45,8 +52,8 @@ class NotificationSettingsView extends StatelessWidget {
                           padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
                           child: Row(children: [
                             Expanded(
-                                child: Text(vm.errorMessage!,
-                                    style: TN.bodyMd)),
+                                child:
+                                    Text(vm.errorMessage!, style: TN.bodyMd)),
                             TextButton(
                                 style: TextButton.styleFrom(
                                     foregroundColor: TN.primary),
@@ -73,8 +80,8 @@ class NotificationSettingsView extends StatelessWidget {
                     if (vm.pushConnectionMessage != null)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                        child: Text(vm.pushConnectionMessage!,
-                            style: TN.bodySm),
+                        child:
+                            Text(vm.pushConnectionMessage!, style: TN.bodySm),
                       ),
                     const Padding(
                         padding: EdgeInsets.fromLTRB(20, 28, 20, 8),
@@ -83,6 +90,7 @@ class NotificationSettingsView extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 20),
                       child: vm.isLoading
                           ? const TNCard(children: [
+                              _NotificationSkeletonRow(),
                               _NotificationSkeletonRow(),
                               _NotificationSkeletonRow(),
                               _NotificationSkeletonRow(),
@@ -113,6 +121,14 @@ class NotificationSettingsView extends StatelessWidget {
                                           ? null
                                           : (value) => vm.updatePushSetting(
                                               'friend_request', value)),
+                              _NotificationTile(
+                                  title: '공유 링크',
+                                  subtitle: '공유한 글에서 장소 찾기가 끝났을 때',
+                                  value: vm.pushSharedLink,
+                                  onChanged: vm.pending.contains('shared_link')
+                                      ? null
+                                      : (value) => vm.updatePushSetting(
+                                          'shared_link', value)),
                             ]),
                     ),
                     const Padding(
@@ -140,8 +156,8 @@ class NotificationSettingsView extends StatelessWidget {
                             size: 16, color: TN.onSurfaceVariant),
                         SizedBox(width: 4),
                         Expanded(
-                            child: Text('알림 설정은 변경 즉시 적용돼요.',
-                                style: TN.bodySm)),
+                            child:
+                                Text('알림 설정은 변경 즉시 적용돼요.', style: TN.bodySm)),
                       ]),
                     ),
                   ],

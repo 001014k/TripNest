@@ -39,6 +39,7 @@ class NotificationSettingsViewModel extends ChangeNotifier {
   bool pushNewMarker = true;
   bool pushListUpdate = true;
   bool pushFriendRequest = true;
+  bool pushSharedLink = true;
 
   // 이메일 설정
   bool emailSecurity = true;
@@ -74,6 +75,7 @@ class NotificationSettingsViewModel extends ChangeNotifier {
       pushNewMarker = data['push_new_marker'] ?? true;
       pushListUpdate = data['push_list_update'] ?? true;
       pushFriendRequest = data['push_friend_request'] ?? true;
+      pushSharedLink = data['push_shared_link'] ?? true;
       emailSecurity = data['email_security'] ?? true;
     } catch (e) {
       if (!_disposed && revision == _revision) {
@@ -105,6 +107,8 @@ class NotificationSettingsViewModel extends ChangeNotifier {
           pushListUpdate = value;
         case 'friend_request':
           pushFriendRequest = value;
+        case 'shared_link':
+          pushSharedLink = value;
         case 'security':
           emailSecurity = value;
       }
@@ -138,6 +142,8 @@ class NotificationSettingsViewModel extends ChangeNotifier {
         return 'push_list_update';
       case 'friend_request':
         return 'push_friend_request';
+      case 'shared_link':
+        return 'push_shared_link';
       case 'security':
         return 'email_security';
       default:
