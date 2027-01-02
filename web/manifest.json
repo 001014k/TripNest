@@ -1,6 +1,6 @@
 {
-    "name": "fluttertrip",
-    "short_name": "fluttertrip",
+    "name": "TripNest",
+    "short_name": "TripNest",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
