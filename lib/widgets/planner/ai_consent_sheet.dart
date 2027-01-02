@@ -97,7 +97,8 @@ class AiConsentSheet extends StatelessWidget {
     (
       Icons.schedule_rounded,
       '보관',
-      '대화는 최근 11개까지 TripNest에 저장돼요. Google은 안전한 운영과 법 준수를 위해 기록을 일정 기간 보관할 수 있어요.'
+      '대화는 최근 11개까지 TripNest에 저장돼요. '
+          'Google은 보낸 내용을 자기 제품을 개선하는 데 쓰지 않아요. 잘못된 사용을 찾거나 법을 지키기 위해 일정 기간 보관할 수 있어요.'
     ),
     (
       Icons.link_rounded,
