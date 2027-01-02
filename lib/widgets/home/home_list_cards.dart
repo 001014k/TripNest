@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../design/tripnest_tokens.dart';
 import '../../models/lists/list_model.dart';
-import '../common/dashed_border.dart';
 import '../common/press_scale.dart';
 import '../common/tn_parts.dart';
 import '../map/map_place_sheets.dart' show mapKeywordLabel, mapKeywordTone;
@@ -122,77 +121,4 @@ class _People extends StatelessWidget {
       ]),
     );
   }
-}
-
-/// 리스트가 하나도 없을 때, 카드가 들어올 자리를 점선으로 보여 줍니다.
-class HomeListEmpty extends StatelessWidget {
-  const HomeListEmpty({super.key, required this.onCreate});
-  final VoidCallback onCreate;
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: TN.pageMargin),
-        child: IntrinsicHeight(
-          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SizedBox(
-              width: homeListCardWidth,
-              child: PressScale(
-                child: Semantics(
-                  button: true,
-                  label: '첫 여행 리스트 만들기',
-                  excludeSemantics: true,
-                  child: DashedCard(
-                    color: TN.outlineVariant,
-                    background: TN.surface,
-                    onTap: onCreate,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 172),
-                      child: Padding(
-                        padding: const EdgeInsets.all(TN.cardPadding),
-                        child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const TNLead(Icons.add_rounded,
-                                  size: 44,
-                                  circle: true,
-                                  background: TN.primary,
-                                  foreground: TN.onPrimary),
-                              const SizedBox(height: 10),
-                              Text('첫 여행 리스트 만들기',
-                                  textAlign: TextAlign.center,
-                                  style:
-                                      TN.titleMd.copyWith(color: TN.primary)),
-                              const SizedBox(height: 4),
-                              const Text('예: 강릉 겨울 바다 여행',
-                                  textAlign: TextAlign.center,
-                                  style: TN.bodySm),
-                            ]),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            const ExcludeSemantics(
-              child: SizedBox(
-                width: homeListCardWidth,
-                child: DashedCard(
-                  color: Color(0xFFD9DDE0),
-                  strokeWidth: 1,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Padding(
-                      padding: EdgeInsets.only(left: 34),
-                      child: Icon(Icons.luggage_outlined,
-                          size: 32, color: TN.outlineVariant),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ]),
-        ),
-      );
 }

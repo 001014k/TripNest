@@ -6,6 +6,7 @@ import 'dart:async';
 import '../../widgets/home/home_skeleton.dart';
 import '../../widgets/home/home_date_strip.dart';
 import '../../widgets/home/home_list_cards.dart';
+import '../../widgets/home/home_sample_list.dart';
 import '../../services/places/address_photo_preview_service.dart';
 import '../../widgets/home/home_saved_parts.dart';
 import '../../widgets/places/photo_credit.dart';
@@ -23,6 +24,7 @@ import '../../models/lists/list_model.dart';
 import '../../viewmodels/schedule/schedule_viewmodel.dart';
 import '../../models/schedule/schedule_model.dart';
 import '../lists/marker_info_view.dart';
+import '../lists/sample_list_view.dart';
 import '../schedule/schedule_view.dart';
 import 'package:flutter/material.dart';
 import '../../models/shared_links/link_preview_data.dart';
@@ -308,7 +310,10 @@ class _HomeDashboardViewState extends State<_HomeDashboardBody>
       if (vm.isLoading) return const HomeListSkeleton();
       // 실패는 상단 배너가 알려요. 보여줄 내용이 없으면 자리만 지켜요.
       if (vm.errorMessage != null) return const HomeListSkeleton(loading: false);
-      return HomeListEmpty(onCreate: () => showCreateListDialog(context));
+      return HomeSampleList(
+          onBrowse: () => Navigator.push(context,
+              AppPageRoute(builder: (_) => const SampleListView())),
+          onCreate: () => showCreateListDialog(context));
     }
     final lists = vm.lists.take(6).toList();
     // 카드 높이를 글자 크기에 맞춰 같게 두고 옆으로 넘겨 봅니다.

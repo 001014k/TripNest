@@ -7,6 +7,7 @@ import 'package:fluttertrip/viewmodels/home/home_viewmodel.dart';
 import 'package:fluttertrip/views/home/home_view.dart';
 import 'package:fluttertrip/widgets/common/tn_parts.dart';
 import 'package:fluttertrip/widgets/home/home_list_cards.dart';
+import 'package:fluttertrip/widgets/home/home_sample_list.dart';
 import 'package:fluttertrip/widgets/home/home_saved_parts.dart';
 import 'package:fluttertrip/widgets/places/address_photo_preview.dart';
 import 'package:provider/provider.dart';
@@ -137,7 +138,7 @@ void main() {
                         markerCount: 12,
                         collaboratorCount: 2),
                     onTap: () {}),
-                HomeListEmpty(onCreate: () {}),
+                HomeSampleList(onBrowse: () {}, onCreate: () {}),
               ]))))));
       await tester.pump();
       expect(tester.takeException(), isNull);
