@@ -11,9 +11,14 @@ class SharedLinkGuideButton extends StatefulWidget {
       required this.onPressed,
       this.forceGuide = false,
       this.enabled = true,
+      this.deferGuide = false,
       this.floating = false});
   final VoidCallback onPressed;
   final bool forceGuide, enabled;
+
+  /// 버튼은 쓸 수 있지만 안내는 나중에 보여 줄 때 켭니다.
+  final bool deferGuide;
+  bool get _canGuide => enabled && !deferGuide;
   final bool floating;
   @override
   State<SharedLinkGuideButton> createState() => _SharedLinkGuideButtonState();
@@ -31,7 +36,7 @@ class _SharedLinkGuideButtonState extends State<SharedLinkGuideButton> {
   @override
   void didUpdateWidget(covariant SharedLinkGuideButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!oldWidget.enabled && widget.enabled) _schedule();
+    if (!oldWidget._canGuide && widget._canGuide) _schedule();
   }
 
   void _schedule() {
@@ -39,7 +44,7 @@ class _SharedLinkGuideButtonState extends State<SharedLinkGuideButton> {
   }
 
   Future<void> _showIfNeeded() async {
-    if (!mounted || !widget.enabled || _checked) return;
+    if (!mounted || !widget._canGuide || _checked) return;
     final service = OnboardingService();
     try {
       if (!widget.forceGuide &&
@@ -51,7 +56,7 @@ class _SharedLinkGuideButtonState extends State<SharedLinkGuideButton> {
       return;
     }
     if (!mounted ||
-        !widget.enabled ||
+        !widget._canGuide ||
         ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
@@ -171,8 +176,8 @@ class _SharedLinkCoachState extends State<_SharedLinkCoach> {
                               children: [
                                 Row(children: [
                                   Text('${_step + 1} / 2',
-                                      style: TN.monoMd(
-                                              color: TN.onSurfaceVariant)
+                                      style: TN
+                                          .monoMd(color: TN.onSurfaceVariant)
                                           .copyWith(fontSize: 12)),
                                   const Spacer(),
                                   IconButton(
@@ -192,26 +197,26 @@ class _SharedLinkCoachState extends State<_SharedLinkCoach> {
                                           TNInner(
                                             padding: const EdgeInsets.all(12),
                                             child: Row(children: [
-                                              const Icon(Icons.ios_share_rounded,
+                                              const Icon(
+                                                  Icons.ios_share_rounded,
                                                   color: TN.primary),
                                               const SizedBox(width: 12),
                                               Expanded(
-                                                child: Text.rich(
-                                                    TextSpan(
-                                                        style: TN.bodySm,
-                                                        children: const [
-                                                          TextSpan(
-                                                              text: '게시물 공유 → '),
-                                                          TextSpan(
-                                                              text: 'TripNest',
-                                                              style: TextStyle(
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w600,
-                                                                  color: TN
-                                                                      .onSurface)),
-                                                          TextSpan(text: ' 선택'),
-                                                        ])),
+                                                child: Text.rich(TextSpan(
+                                                    style: TN.bodySm,
+                                                    children: const [
+                                                      TextSpan(
+                                                          text: '게시물 공유 → '),
+                                                      TextSpan(
+                                                          text: 'TripNest',
+                                                          style: TextStyle(
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                              color: TN
+                                                                  .onSurface)),
+                                                      TextSpan(text: ' 선택'),
+                                                    ])),
                                               ),
                                             ]),
                                           ),

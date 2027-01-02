@@ -204,15 +204,15 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final addresses = await SharedAppGroupHandler.takeSharedAddresses();
     expect(file, isNull);
-    final vm =
-        SharedLinkViewModel(service: SharedLinkService(client: _client()));
+    SharedPreferences.setMockInitialValues({});
+    final vm = SharedLinkViewModel(
+        service: SharedLinkService(client: _client()), owner: () => null);
     for (final address in addresses) {
-      vm.queueIncomingLink(address.url, sharedText: address.text);
+      await vm.queueIncomingLink(address.url, sharedText: address.text);
     }
-    expect(vm.consumePendingSharedLink()?.url, 'https://a.com/1');
     expect(vm.hasPendingSharedUrl, isTrue);
-    expect(vm.consumePendingSharedLink()?.url, 'https://b.com/2');
-    expect(vm.consumePendingSharedLink(), isNull);
+    expect([for (final item in vm.imports) item.url],
+        ['https://a.com/1', 'https://b.com/2']);
     vm.dispose();
   });
 

@@ -36,20 +36,24 @@ void main() {
       'Saving refreshes listeners and late initial response cannot remove new cards',
       () async {
     final service = _Service();
-    final vm = SharedLinkViewModel(service: service);
+    final vm = SharedLinkViewModel(
+        service: service,
+        owner: () => 'user',
+        extractPlaces: (_, {sharedText}) async => [
+              LinkPlacePreview(
+                  url: '',
+                  title: '서울숲',
+                  address: '서울 성동구',
+                  latitude: 37,
+                  longitude: 127),
+            ]);
     addTearDown(vm.dispose);
     var displayed = <String>[];
     vm.addListener(() =>
         displayed = vm.sharedLinks.map((p) => p.placeTitle ?? '').toList());
     final initial = vm.loadSharedLinks();
-    final save = vm.saveMultiplePlaces('https://blog.naver.com/trip/1', [
-      LinkPlacePreview(
-          url: '',
-          title: '서울숲',
-          address: '서울 성동구',
-          latitude: 37,
-          longitude: 127),
-    ]);
+    final save = vm.imported.first;
+    await vm.importLink('https://blog.naver.com/trip/1');
     await Future<void>.delayed(Duration.zero);
     expect(service.requests.length, 2);
     service.requests.last.complete([

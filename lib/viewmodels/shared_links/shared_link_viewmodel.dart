@@ -11,17 +11,12 @@ import '../../models/shared_links/shared_link_model.dart';
 import '../../services/shared_links/link_place_extractor_service.dart';
 import '../../services/shared_links/link_preview_service.dart';
 import '../../services/shared_links/shared_link_service.dart';
-import '../../services/shared_links/apify_service.dart';
+import 'shared_link_queue.dart';
 
-class PendingSharedLink {
-  final String url;
-  final String? sharedText;
+export 'shared_link_queue.dart' show LinkImport, LinkImportState;
 
-  const PendingSharedLink({
-    required this.url,
-    this.sharedText,
-  });
-}
+typedef PlaceExtractor = Future<List<LinkPlacePreview>> Function(String url,
+    {String? sharedText});
 
 class SharedLinkViewModel extends ChangeNotifier {
   List<String> extractUrls(String text) => RegExp(r'https?://[^\s]+')
@@ -31,10 +26,17 @@ class SharedLinkViewModel extends ChangeNotifier {
 
   Future<LinkPreviewData> loadPreview(String url) =>
       const LinkPreviewService().load(url);
-  SharedLinkViewModel({SharedLinkService? service})
-      : _service = service ?? SharedLinkService();
+  SharedLinkViewModel(
+      {SharedLinkService? service,
+      PlaceExtractor? extractPlaces,
+      String? Function()? owner})
+      : _service = service ?? SharedLinkService(),
+        _injectedExtractor = extractPlaces,
+        _owner = owner ?? (() => UserChangesService().currentUserId);
 
   final SharedLinkService _service;
+  final PlaceExtractor? _injectedExtractor;
+  final String? Function() _owner;
   int _loadRevision = 0;
   bool _disposed = false;
   bool _mutating = false;
@@ -69,11 +71,6 @@ class SharedLinkViewModel extends ChangeNotifier {
     return result;
   }
 
-  Future<void> saveLink(String url, {LinkPlacePreview? placePreview}) =>
-      _mutate('save:$url', () => _saveLink(url, placePreview: placePreview));
-  Future<void> saveMultiplePlaces(
-          String url, List<LinkPlacePreview> previews) =>
-      _mutate('places:$url', () => _saveMultiplePlaces(url, previews));
   Future<void> deleteLink(String id) =>
       _mutate('delete:$id', () => _deleteLink(id));
   Future<void> deleteLinkGroup(String url) =>
@@ -127,42 +124,79 @@ class SharedLinkViewModel extends ChangeNotifier {
     }
   }
 
-  String? _lastSavedUrl;
   RealtimeChannel? _realtimeChannel;
   String? _realtimeUserId;
-  final List<PendingSharedLink> _pendingSharedLinks = [];
-  bool get hasPendingSharedUrl => _pendingSharedLinks.isNotEmpty;
 
-  void queueIncomingLink(
-    String url, {
-    String? sharedText,
-  }) {
-    if (_pendingSharedLinks.any((link) => link.url == url)) return;
-    _pendingSharedLinks.add(PendingSharedLink(
-      url: url,
-      sharedText: sharedText,
-    ));
-    notifyListeners();
+  /// 공유받은 링크를 화면과 상관없이 차례로 처리합니다.
+  late final SharedLinkQueue _queue = SharedLinkQueue(
+      process: _importLink, owner: _owner, onChanged: notifyListeners);
+  final _imported = StreamController<({String url, int places})>.broadcast();
+  bool _hasUnseenImports = false;
+
+  /// 아직 장소를 찾지 못했거나 실패한 링크입니다.
+  List<LinkImport> get imports => _queue.items;
+
+  /// 링크 하나에서 장소를 찾아 저장할 때마다 알립니다.
+  Stream<({String url, int places})> get imported => _imported.stream;
+
+  /// 다른 앱에서 공유받고 아직 공유 링크 화면에서 보지 않은 링크가 있는지입니다.
+  bool get hasPendingSharedUrl => _hasUnseenImports;
+  void markImportsSeen() => _hasUnseenImports = false;
+
+  /// 다른 앱에서 공유한 링크를 받습니다. 기기에 적은 뒤 완료됩니다.
+  Future<void> queueIncomingLink(String url, {String? sharedText}) {
+    _hasUnseenImports = true;
+    return _queue.add(url, sharedText: sharedText);
   }
 
-  /// 먼저 공유한 링크부터 하나씩 꺼냅니다. 남은 링크가 없으면 null입니다.
-  PendingSharedLink? consumePendingSharedLink() {
-    if (_pendingSharedLinks.isEmpty) return null;
-    final pending = _pendingSharedLinks.removeAt(0);
-    notifyListeners();
-    return pending;
+  Future<void> importLink(String url) => _queue.add(url);
+  Future<void> retryImport(String url) => _queue.retry(url);
+  Future<void> removeImport(String url) => _queue.remove(url);
+  void resumeImports() => _queue.resume();
+
+  Future<void> _importLink(LinkImport item) async {
+    final url = item.url;
+    final platform = detectPlatformFromUrl(url);
+    final places = await (_injectedExtractor ?? _extractPlaces)(url,
+        sharedText: item.sharedText);
+    if (places.isEmpty) {
+      throw const FormatException('링크에서 여행 장소를 찾지 못했어요.');
+    }
+    if (_disposed) return;
+    await _mutate('import:$url', () async {
+      if (_hasManyPlaces(url)) {
+        await _service.saveSharedLinkPlaces(url, platform, places);
+      } else {
+        await _service.saveSharedLink(url, platform,
+            placePreview: places.first);
+      }
+      await _loadSharedLinks(afterMutation: true);
+    });
+    if (!_disposed) _imported.add((url: url, places: places.length));
   }
 
-  Future<LinkPlacePreview> extractPlacePreview(
-    String url, {
-    String? sharedText,
-  }) async {
-    final preview = await _placeExtractor.extract(url, sharedText: sharedText);
-    return preview.copyWith(url: url);
-  }
+  /// 글 하나에 여러 장소가 담길 수 있는 링크인지입니다.
+  bool _hasManyPlaces(String url) =>
+      const {'Instagram', 'Threads'}.contains(detectPlatformFromUrl(url)) ||
+      SharedLinkPlatform.supportsPlaces(url);
 
-  Future<List<LinkPlacePreview>> findPlacePreviews(String query) {
-    return _placeExtractor.search(query);
+  Future<List<LinkPlacePreview>> _extractPlaces(String url,
+      {String? sharedText}) async {
+    switch (detectPlatformFromUrl(url)) {
+      case 'Instagram':
+        return _placeExtractor.extractInstagramPlaces(url,
+            sharedText: sharedText);
+      case 'Threads':
+        return ThreadsPlaceExtractorService().extract(url);
+    }
+    if (SharedLinkPlatform.supportsPlaces(url)) {
+      return PortalPlaceExtractorService().extract(url, sharedText: sharedText);
+    }
+    if (SharedLinkPlatform.isExcludedPortal(url)) {
+      throw const FormatException(
+          '지도·검색 결과 대신 장소 후기가 담긴 블로그·카페 글의 링크를 공유해 주세요.');
+    }
+    return [await _placeExtractor.extract(url, sharedText: sharedText)];
   }
 
   void subscribeToChanges() {
@@ -177,121 +211,6 @@ class SharedLinkViewModel extends ChangeNotifier {
   }
 
   String detectPlatformFromUrl(String url) => SharedLinkPlatform.detect(url);
-
-  Future<List<LinkPlacePreview>> extractThreadsPlaces(String url) async {
-    errorMessage = null;
-    try {
-      return await ThreadsPlaceExtractorService().extract(url);
-    } catch (e) {
-      errorMessage = e is FormatException
-          ? e.message
-          : 'Threads 글을 분석하지 못했어요. 잠시 후 다시 시도해 주세요.';
-      notifyListeners();
-      return [];
-    }
-  }
-
-  Future<List<LinkPlacePreview>> extractPortalPlaces(String url,
-          {String? sharedText}) =>
-      PortalPlaceExtractorService().extract(url, sharedText: sharedText);
-
-  // ✅ 공유 링크 저장
-  Future<void> _saveLink(String url, {LinkPlacePreview? placePreview}) async {
-    debugPrint('🔹 [saveLink] 호출됨');
-    errorMessage = null;
-
-    if (_lastSavedUrl == url) {
-      debugPrint('⚠️ [saveLink] 동일한 URL이 이미 방금 저장됨 → 저장 스킵');
-      return;
-    }
-
-    try {
-      debugPrint('🔍 [saveLink] 중복 여부 확인 중...');
-      final alreadyExists = await _service.doesLinkExist(url);
-      if (alreadyExists) {
-        debugPrint('⚠️ [saveLink] 이미 Supabase에 존재하는 URL입니다.');
-        return;
-      }
-
-      if (_disposed) return;
-      final platform = detectPlatformFromUrl(url);
-      debugPrint('🧭 [saveLink] 플랫폼 감지됨: $platform');
-
-      await _service.saveSharedLink(
-        url,
-        platform,
-        placePreview: placePreview,
-      );
-      debugPrint('✅ [saveLink] 링크 저장 성공');
-
-      if (_disposed) return;
-      _lastSavedUrl = url;
-      await _loadSharedLinks(afterMutation: true);
-    } catch (e) {
-      if (_disposed) return;
-      // 원본 에러는 로그에만 남기고, 화면에는 안내 문구만 보여 줍니다.
-      errorMessage = '링크를 저장하지 못했어요. 다시 시도해 주세요.';
-      debugPrint('❌ [saveLink] 오류 발생: ${e.runtimeType}');
-    }
-
-    notifyListeners();
-  }
-
-  Future<void> _saveMultiplePlaces(
-    String url,
-    List<LinkPlacePreview> previews,
-  ) async {
-    debugPrint(
-      '🔹 [saveMultiplePlaces] 호출됨: '
-      'places=${previews.length}',
-    );
-
-    errorMessage = null;
-
-    if (previews.isEmpty) {
-      errorMessage = '저장할 장소가 없어요.';
-      notifyListeners();
-      return;
-    }
-
-    try {
-      if (_disposed) return;
-      final platform = detectPlatformFromUrl(url);
-
-      await _service.saveSharedLinkPlaces(url, platform, previews);
-
-      debugPrint(
-        '✅ [saveMultiplePlaces] '
-        '${previews.length}개 장소 처리 완료',
-      );
-
-      if (_disposed) return;
-      await _loadSharedLinks(afterMutation: true);
-    } catch (e) {
-      if (_disposed) return;
-      errorMessage = '장소를 저장하지 못했어요. 다시 시도해 주세요.';
-
-      debugPrint(
-        '❌ [saveMultiplePlaces] 오류: ${e.runtimeType}',
-      );
-    }
-
-    notifyListeners();
-  }
-
-  Future<List<LinkPlacePreview>> extractInstagramPlaces(String url,
-      {String? sharedText}) async {
-    errorMessage = null;
-    try {
-      return await _placeExtractor.extractInstagramPlaces(url,
-          sharedText: sharedText);
-    } catch (e) {
-      errorMessage =
-          e is InstagramAccessException ? e.message : 'Instagram 분석 실패: $e';
-      notifyListeners();
-      return const [];
-    }
-  }
 
   // ✅ 공유 링크 불러오기
   Future<void> loadSharedLinks() => _loadSharedLinks();
@@ -331,20 +250,12 @@ class SharedLinkViewModel extends ChangeNotifier {
     debugPrint('🔹 [deleteLink] 호출됨');
     errorMessage = null;
     final previousLinks = List<SharedLinkModel>.of(sharedLinks);
-    SharedLinkModel? deletedLink;
-    for (final link in sharedLinks) {
-      if (link.id == id) {
-        deletedLink = link;
-        break;
-      }
-    }
     sharedLinks.removeWhere((link) => link.id == id);
     notifyListeners();
 
     try {
       await _service.deleteSharedLink(id);
       if (_disposed) return;
-      if (_lastSavedUrl == deletedLink?.url) _lastSavedUrl = null;
       debugPrint('✅ [deleteLink] 링크 삭제 성공');
       if (_disposed) return;
       await _loadSharedLinks(afterMutation: true);
@@ -369,7 +280,6 @@ class SharedLinkViewModel extends ChangeNotifier {
     try {
       await _service.deleteSharedLinkGroup(url);
       if (_disposed) return;
-      if (_lastSavedUrl == url) _lastSavedUrl = null;
       if (_disposed) return;
       await _loadSharedLinks(afterMutation: true);
     } catch (e) {
@@ -385,6 +295,8 @@ class SharedLinkViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _loadRevision++;
+    _queue.dispose();
+    _imported.close();
     _pendingMutations.clear();
     _realtimeChannel?.unsubscribe();
     super.dispose();

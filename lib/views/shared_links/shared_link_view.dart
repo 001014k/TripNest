@@ -8,8 +8,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:provider/provider.dart';
-import 'package:receive_sharing_intent/receive_sharing_intent.dart';
-import '../../models/shared_links/link_place_preview_model.dart';
 import '../../models/shared_links/link_preview_data.dart';
 import '../../models/shared_links/shared_link_model.dart';
 import '../../viewmodels/shared_links/shared_link_viewmodel.dart';
@@ -28,46 +26,46 @@ class SharedLinkView extends StatefulWidget {
 class _SharedLinkViewState extends State<SharedLinkView>
     with TickerProviderStateMixin {
   late SharedLinkViewModel _viewModel;
-  StreamSubscription<List<SharedMediaFile>>? _intentStreamSub;
+  StreamSubscription<({String url, int places})>? _importedSub;
   late AnimationController _fadeAnimationController;
   late Animation<double> _fadeAnimation;
-  bool _isProcessingSharedLink = false;
-  String _query = '';
-  Timer? _searchDebounce;
   final _linkInput = TextEditingController();
   String? _platform;
-  bool _incomingShare = false;
 
   @override
   void initState() {
     super.initState();
     _viewModel = context.read<SharedLinkViewModel>();
-    _incomingShare = _viewModel.hasPendingSharedUrl;
     _initializeAnimations();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _initializeSharing();
-      _viewModel.subscribeToChanges();
+      _viewModel
+        ..markImportsSeen()
+        ..subscribeToChanges()
+        ..resumeImports();
+      _importedSub = _viewModel.imported.listen(_announceImported);
       unawaited(_viewModel.loadSharedLinks());
-      if (_viewModel.hasPendingSharedUrl) {
-        unawaited(_processPendingLinks());
-      } else if (widget.openAddLink) {
-        unawaited(_addLink());
-      }
+      if (widget.openAddLink) unawaited(_addLink());
     });
   }
 
-  /// 대기 중인 공유 링크를 차례로 처리합니다. 상세 화면은 마지막 링크만 엽니다.
-  Future<void> _processPendingLinks() async {
-    while (mounted && !_isProcessingSharedLink) {
-      final link = _viewModel.consumePendingSharedLink();
-      if (link == null) return;
-      await _processSharedUrl(
-        link.url,
-        sharedText: link.sharedText,
-        openDetail: !_viewModel.hasPendingSharedUrl,
-      );
+  /// 이 화면을 보고 있을 때만 결과를 알립니다. 다른 화면에서는 방해하지 않습니다.
+  void _announceImported(({String url, int places}) result) {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    SharedLinkModel? link;
+    for (final item in _viewModel.sharedLinks) {
+      if (item.url == result.url) {
+        link = item;
+        break;
+      }
     }
+    showAppSnack(context, '장소 ${result.places}곳을 찾았어요.',
+        kind: AppSnackKind.success,
+        actionLabel: link == null ? null : '보기',
+        onAction: link == null
+            ? null
+            : () => Navigator.pushNamed(context, '/shared_link_detail',
+                arguments: link));
   }
 
   void _initializeAnimations() {
@@ -77,184 +75,12 @@ class _SharedLinkViewState extends State<SharedLinkView>
     _fadeAnimation = _fadeAnimationController;
   }
 
-  void _initializeSharing() {
-    _intentStreamSub = ReceiveSharingIntent.instance.getMediaStream().listen(
-      (List<SharedMediaFile> sharedFiles) {
-        debugPrint('========== SHARE STREAM ==========');
-        debugPrint('공유 파일 개수: ${sharedFiles.length}');
-
-        for (final file in sharedFiles) {
-          if (file.type == SharedMediaType.text ||
-              file.type == SharedMediaType.url) {
-            _handleSharedFile(file);
-          }
-        }
-      },
-      onError: (err) {
-        debugPrint('공유 데이터 수신 오류: $err');
-      },
-    );
-
-    ReceiveSharingIntent.instance.getInitialMedia().then(
-      (List<SharedMediaFile> sharedFiles) {
-        debugPrint('========== INITIAL SHARE ==========');
-        debugPrint('공유 파일 개수: ${sharedFiles.length}');
-
-        for (final file in sharedFiles) {
-          if (file.type == SharedMediaType.text ||
-              file.type == SharedMediaType.url) {
-            _handleSharedFile(file);
-          }
-        }
-      },
-    );
-  }
-
   @override
   void dispose() {
-    _searchDebounce?.cancel();
     _linkInput.dispose();
-    _intentStreamSub?.cancel();
+    _importedSub?.cancel();
     _fadeAnimationController.dispose();
     super.dispose();
-  }
-
-  void _handleSharedFile(SharedMediaFile file) {
-    final sharedText = [file.path, file.message]
-        .whereType<String>()
-        .where((value) => value.trim().isNotEmpty)
-        .join('\n');
-    final urls = _viewModel.extractUrls(sharedText);
-    for (final url in urls) {
-      unawaited(_processSharedUrl(url, sharedText: sharedText));
-    }
-  }
-
-  Future<void> _processSharedUrl(
-    String url, {
-    String? sharedText,
-    bool openDetail = true,
-  }) async {
-    if (!mounted || _isProcessingSharedLink) return;
-
-    setState(() => _isProcessingSharedLink = true);
-
-    final progress = ValueNotifier<int>(0);
-    final navigator = Navigator.of(context, rootNavigator: true);
-    final dialog = DialogRoute<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _LinkProgressDialog(
-          progress: progress, platform: _viewModel.detectPlatformFromUrl(url)),
-    );
-    unawaited(navigator.push(dialog));
-    String? failure;
-    SharedLinkModel? savedLink;
-    var savedUrl = url;
-    try {
-      final platform = _viewModel.detectPlatformFromUrl(url);
-      final multiPlace = platform == 'Instagram' ||
-          platform == 'Threads' ||
-          SharedLinkPlatform.supportsPlaces(url);
-      if (!multiPlace && SharedLinkPlatform.isExcludedPortal(url)) {
-        throw const FormatException(
-            '지도·검색 결과 대신 장소 후기가 담긴 블로그·카페 글의 링크를 공유해 주세요.');
-      }
-      progress.value = 1;
-      if (multiPlace) {
-        final List<LinkPlacePreview> places;
-        if (platform == 'Instagram') {
-          places = await _viewModel.extractInstagramPlaces(url,
-              sharedText: sharedText);
-        } else if (platform == 'Threads') {
-          places = await _viewModel.extractThreadsPlaces(url);
-        } else {
-          places =
-              await _viewModel.extractPortalPlaces(url, sharedText: sharedText);
-        }
-        if (!mounted) return;
-        if (places.isEmpty) {
-          throw FormatException(
-              _viewModel.errorMessage ?? '링크에서 여행 장소를 찾지 못했어요.');
-        }
-        progress.value = 2;
-        await _viewModel.saveMultiplePlaces(url, places);
-      } else {
-        final preview =
-            await _viewModel.extractPlacePreview(url, sharedText: sharedText);
-        if (!mounted) return;
-        progress.value = 2;
-        savedUrl = preview.url;
-        await _viewModel.saveLink(preview.url, placePreview: preview);
-      }
-      if (!mounted) return;
-      failure = _viewModel.errorMessage;
-      if (failure == null) {
-        // 중복 링크는 추가가 생략될 수 있으므로 저장된 링크가
-        // 아직 로컬 목록에 반영되지 않았으면 목록을 갱신합니다.
-        if (!_viewModel.sharedLinks.any((link) => link.url == savedUrl)) {
-          await _viewModel.loadSharedLinks();
-          if (!mounted) return;
-        }
-        for (final link in _viewModel.sharedLinks) {
-          if (link.url == savedUrl) {
-            savedLink = link;
-            break;
-          }
-        }
-        if (multiPlace) {
-          setState(() {
-            _query = '';
-            _platform = null;
-          });
-          await _viewModel.filterLinks('', null);
-        }
-        progress.value = 3;
-        await Future<void>.delayed(const Duration(milliseconds: 480));
-      }
-    } catch (error, stackTrace) {
-      debugPrint('링크 처리 실패: ${error.runtimeType}\n$stackTrace');
-      failure = error is FormatException ? error.message : '링크를 처리하지 못했어요.';
-    } finally {
-      if (dialog.isActive) navigator.removeRoute(dialog);
-      await dialog.completed;
-      progress.dispose();
-      if (mounted) {
-        try {
-          if (failure != null) await _showExtractionFailedDialog(failure);
-        } finally {
-          if (mounted) {
-            setState(() {
-              _isProcessingSharedLink = false;
-              _incomingShare = false;
-            });
-          }
-        }
-      }
-    }
-    if (!openDetail) return;
-    if (mounted && failure == null && savedLink != null) {
-      unawaited(Navigator.pushNamed(
-        context,
-        '/shared_link_detail',
-        arguments: savedLink,
-      ));
-    } else if (mounted && failure == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          appSnackBar('링크 저장 처리는 완료했지만 상세 정보를 불러오지 못했어요. 목록을 새로고침해 주세요.'));
-    }
-  }
-
-  Future<void> _showExtractionFailedDialog(String message) {
-    return showDialog<void>(
-      context: context,
-      builder: (_) => TNInfoDialog(
-        icon: Icons.link_off_rounded,
-        destructive: true,
-        title: '장소를 찾지 못했어요',
-        message: message,
-      ),
-    );
   }
 
   Future<void> _submitInlineLink() async {
@@ -271,7 +97,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
     }
     FocusScope.of(context).unfocus();
     _linkInput.clear();
-    await _processSharedUrl(url);
+    await _viewModel.importLink(url);
   }
 
   bool _isValidLink(String url) {
@@ -284,7 +110,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
   Future<void> _selectPlatform(String? platform) async {
     if (_platform == platform) return;
     setState(() => _platform = platform);
-    await _viewModel.filterLinks(_query, _platform);
+    await _viewModel.filterLinks('', _platform);
   }
 
   @override
@@ -296,8 +122,9 @@ class _SharedLinkViewState extends State<SharedLinkView>
         builder: (context, vm, child) => SharedLinkGuideButton(
           floating: true,
           forceGuide: widget.showGuide,
-          enabled:
-              !_incomingShare && !_isProcessingSharedLink && !vm.isLoadingLinks,
+          enabled: !vm.isLoadingLinks,
+          // 공유한 링크를 처리하는 동안에는 안내로 화면을 가리지 않습니다.
+          deferGuide: vm.imports.isNotEmpty,
           onPressed: _addLink,
         ),
       ),
@@ -318,7 +145,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
               ...vm.sharedLinks.map((e) => e.platform),
               if (_platform != null) _platform!,
             }.where((p) => p != 'unknown').toList();
-            final busy = _incomingShare || _isProcessingSharedLink;
+            final imports = vm.imports;
 
             return FadeTransition(
               opacity: _fadeAnimation,
@@ -329,7 +156,9 @@ class _SharedLinkViewState extends State<SharedLinkView>
                   const SliverToBoxAdapter(
                       child: TNPageTitle('공유 링크',
                           subtitle: '블로그·SNS 글 속 장소를 찾아 정리해 드려요.')),
-                  SliverToBoxAdapter(child: _buildLinkInput(busy)),
+                  SliverToBoxAdapter(child: _buildLinkInput()),
+                  if (imports.isNotEmpty)
+                    SliverToBoxAdapter(child: _buildImports(vm, imports)),
                   if (sourceLinks.isNotEmpty || _platform != null)
                     SliverToBoxAdapter(
                       child: Padding(
@@ -354,13 +183,15 @@ class _SharedLinkViewState extends State<SharedLinkView>
                       child: Padding(
                         padding: EdgeInsets.symmetric(vertical: 48),
                         child: Center(
-                            child: CircularProgressIndicator(
-                                color: TN.primary)),
+                            child:
+                                CircularProgressIndicator(color: TN.primary)),
                       ),
                     )
                   else if (vm.errorMessage != null && sourceLinks.isEmpty)
                     SliverToBoxAdapter(
                         child: _buildErrorState(vm.errorMessage!))
+                  else if (sourceLinks.isEmpty && imports.isNotEmpty)
+                    const SliverToBoxAdapter(child: SizedBox.shrink())
                   else if (sourceLinks.isEmpty)
                     SliverToBoxAdapter(child: _buildEmptyState())
                   else ...[
@@ -413,7 +244,8 @@ class _SharedLinkViewState extends State<SharedLinkView>
                                 TNHintRow(
                                     icon: Icons.share_outlined,
                                     leadBackground: Colors.white,
-                                    text: '인스타그램·Threads 또는 공개 블로그·카페 글을 공유하세요'),
+                                    text:
+                                        '인스타그램·Threads 또는 공개 블로그·카페 글을 공유하세요'),
                               ]),
                         ),
                       ),
@@ -430,7 +262,32 @@ class _SharedLinkViewState extends State<SharedLinkView>
     );
   }
 
-  Widget _buildLinkInput(bool busy) => Padding(
+  Widget _buildImports(SharedLinkViewModel vm, List<LinkImport> imports) {
+    final searching =
+        imports.any((item) => item.state != LinkImportState.failed);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(TN.pageMargin, 20, TN.pageMargin, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        TNFieldLabel(searching ? '장소 찾는 중' : '확인이 필요한 링크'),
+        const SizedBox(height: 8),
+        TNCard(children: [
+          for (final item in imports)
+            _ImportRow(
+              key: ValueKey('import:${item.url}'),
+              item: item,
+              onRetry: () => vm.retryImport(item.url),
+              onRemove: () => vm.removeImport(item.url),
+            ),
+        ]),
+        if (searching) ...[
+          const SizedBox(height: 8),
+          const Text('기다리지 않아도 돼요. 다른 화면을 봐도 계속 찾아요.', style: TN.bodySm),
+        ],
+      ]),
+    );
+  }
+
+  Widget _buildLinkInput() => Padding(
         padding: const EdgeInsets.fromLTRB(TN.pageMargin, 20, TN.pageMargin, 0),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const TNFieldLabel('새 링크 가져오기'),
@@ -439,7 +296,6 @@ class _SharedLinkViewState extends State<SharedLinkView>
             Expanded(
               child: TextField(
                 controller: _linkInput,
-                enabled: !busy,
                 keyboardType: TextInputType.url,
                 textInputAction: TextInputAction.go,
                 style: const TextStyle(fontSize: 15, color: TN.onSurface),
@@ -451,7 +307,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
             const SizedBox(width: 8),
             FilledButton(
               style: tnPrimaryButton(height: 52),
-              onPressed: busy ? null : _submitInlineLink,
+              onPressed: _submitInlineLink,
               child: const Text('가져오기'),
             ),
           ]),
@@ -493,7 +349,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
           .showSnackBar(appSnackBar('올바른 링크를 입력해 주세요.'));
       return;
     }
-    await _processSharedUrl(url);
+    await _viewModel.importLink(url);
   }
 
   Widget _buildEmptyState() => Padding(
@@ -561,7 +417,10 @@ String _platformLabel(String platform) => switch (platform) {
 (IconData, TNTone) _platformThumb(String platform) => switch (platform) {
       'Instagram' => (Icons.photo_camera_outlined, TNTone.warm),
       'Threads' => (Icons.alternate_email_rounded, TNTone.neutral),
-      'Naver' || 'Daum' || 'Blogger' => (Icons.article_outlined, TNTone.primary),
+      'Naver' || 'Daum' || 'Blogger' => (
+          Icons.article_outlined,
+          TNTone.primary
+        ),
       'YouTube' || 'TikTok' => (Icons.play_circle_outline_rounded, TNTone.warm),
       _ => (Icons.link_rounded, TNTone.neutral),
     };
@@ -599,8 +458,7 @@ class _LinkRowState extends State<_LinkRow> {
   }
 
   Future<void> _openMenu() async {
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final choice = await showMenu<String>(
       context: context,
       position: RelativeRect.fromRect(
@@ -684,104 +542,66 @@ class _LinkRowState extends State<_LinkRow> {
   }
 }
 
-/// 링크 처리 진행: 플랫폼 태그 · 현재 단계 문구 · 얇은 진행 막대 · 3단계 목록.
-class _LinkProgressDialog extends StatelessWidget {
-  const _LinkProgressDialog({required this.progress, required this.platform});
-  final ValueNotifier<int> progress;
-  final String platform;
-
-  static const labels = ['링크 확인', '장소 추출', '저장'];
-  static const messages = [
-    '공유된 링크를 확인하고 있어요',
-    '링크 속 장소를 찾고 있어요',
-    '링크 정보를 저장하고 있어요',
-    '공유 링크를 저장했어요',
-  ];
+/// 장소를 찾고 있거나 실패한 링크 한 줄: 플랫폼 · 주소 · 지금 상태.
+class _ImportRow extends StatelessWidget {
+  const _ImportRow(
+      {super.key,
+      required this.item,
+      required this.onRetry,
+      required this.onRemove});
+  final LinkImport item;
+  final VoidCallback onRetry, onRemove;
 
   @override
   Widget build(BuildContext context) {
-    final (icon, _) = _platformThumb(platform);
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    return PopScope(
-      canPop: false,
-      child: Dialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 400),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-            child: ValueListenableBuilder<int>(
-              valueListenable: progress,
-              builder: (context, count, _) => Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TNTag(_platformLabel(platform), icon: icon),
-                  const SizedBox(height: 12),
-                  Semantics(
-                      liveRegion: true,
-                      child: Text(messages[count], style: TN.headlineSm)),
-                  const SizedBox(height: 12),
-                  TweenAnimationBuilder<double>(
-                      tween: Tween<double>(
-                          begin: 0,
-                          end: count >= labels.length
-                              ? 1
-                              : (count + .5) / labels.length),
-                      duration: reduce
-                          ? Duration.zero
-                          : const Duration(milliseconds: 220),
-                      builder: (_, value, __) => LinearProgressIndicator(
-                          value: value,
-                          minHeight: 4,
-                          borderRadius: BorderRadius.circular(2),
-                          color: TN.primary,
-                          backgroundColor: const Color(0xFFE8E8E9),
-                          semanticsLabel: '공유 링크 저장 진행 상황',
-                          semanticsValue: '$count/3단계 완료')),
-                  const SizedBox(height: 8),
-                  for (var i = 0; i < labels.length; i++)
-                    SizedBox(
-                      height: 40,
-                      child: Row(children: [
-                        if (i < count)
-                          const Icon(Icons.check_circle_rounded,
-                              size: 22, color: TN.primary)
-                        else if (i == count)
-                          const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: Padding(
-                                padding: EdgeInsets.all(2),
-                                child: CircularProgressIndicator(
-                                    strokeWidth: 2.4, color: TN.primary),
-                              ))
-                        else
-                          const Icon(Icons.radio_button_unchecked_rounded,
-                              size: 22, color: TN.outlineVariant),
-                        const SizedBox(width: 12),
-                        Text(labels[i],
-                            style: i == count
-                                ? TN.labelLg
-                                : TN.bodyMd.copyWith(
-                                    color: i < count
-                                        ? TN.onSurface
-                                        : TN.onSurfaceVariant)),
-                        if (i == count) ...[
-                          const Spacer(),
-                          const Text('진행 중', style: TN.bodySm),
-                        ],
-                      ]),
-                    ),
-                ],
-              ),
+    final platform = SharedLinkPlatform.detect(item.url);
+    final (icon, tone) = _platformThumb(platform);
+    final failed = item.state == LinkImportState.failed;
+    final working = item.state == LinkImportState.working;
+    final status =
+        item.message ?? (working ? '링크 속 장소를 찾고 있어요' : '앞 링크가 끝나면 이어서 찾을게요');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+      child: Row(children: [
+        TNThumb(icon: icon, tone: tone, size: 44),
+        const SizedBox(width: 12),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_platformLabel(platform), style: TN.titleMd),
+            const SizedBox(height: 2),
+            Text(item.url.replaceFirst(RegExp(r'^https?://(www\.)?'), ''),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: TN.bodySm),
+            const SizedBox(height: 4),
+            Semantics(
+              liveRegion: true,
+              child: Text(status,
+                  style: TN.bodySm.copyWith(
+                      color: failed ? tnOnErrorContainer : TN.primary)),
             ),
-          ),
+          ]),
         ),
-      ),
+        if (working)
+          const Padding(
+            padding: EdgeInsets.all(14),
+            child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                    strokeWidth: 2.4, color: TN.primary)),
+          )
+        else ...[
+          if (failed)
+            IconButton(
+                tooltip: '다시 시도',
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh_rounded, color: TN.primary)),
+          IconButton(
+              tooltip: '목록에서 지우기',
+              onPressed: onRemove,
+              icon: const Icon(Icons.close_rounded, color: TN.outline)),
+        ],
+      ]),
     );
   }
 }

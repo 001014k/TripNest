@@ -248,13 +248,10 @@ class LinkPlaceExtractorService {
       );
 
       return finalResults;
-    } on InstagramAccessException {
-      rethrow;
-    } catch (e, stackTrace) {
+    } catch (e) {
+      // 빈 결과로 바꾸면 인터넷 오류도 '장소 없음'으로 보이고 다시 시도할 수 없습니다.
       debugPrint('❌ [Instagram] 장소 분석 실패: ${e.runtimeType}');
-      debugPrint('$stackTrace');
-
-      return const [];
+      rethrow;
     }
   }
 
