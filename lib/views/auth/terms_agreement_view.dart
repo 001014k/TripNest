@@ -7,6 +7,7 @@ import '../../services/auth/auth_service.dart';
 import '../../services/auth/consent_service.dart';
 import '../../viewmodels/profile/profile_viewmodel.dart';
 import '../../widgets/auth/auth_ui.dart';
+import '../../widgets/auth/delete_account.dart';
 import '../../widgets/auth/legal_document_sheet.dart';
 import '../../widgets/common/app_snack.dart';
 
@@ -79,12 +80,20 @@ class _TermsAgreementPageState extends State<TermsAgreementPage> {
             label: '동의하고 계속하기',
             loading: _busy,
             onPressed: _canContinue ? _submit : null),
-        TextButton(
-            onPressed: _busy ? null : _leave,
-            style: TextButton.styleFrom(
-                foregroundColor: TN.onSurfaceVariant,
-                minimumSize: const Size(48, 44)),
-            child: const Text('동의하지 않고 로그아웃')),
+        Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+          TextButton(
+              onPressed: _busy ? null : _leave,
+              style: TextButton.styleFrom(
+                  foregroundColor: TN.onSurfaceVariant,
+                  minimumSize: const Size(48, 44)),
+              child: const Text('동의하지 않고 로그아웃')),
+          // 동의하지 않는 사람도 로그인할 때 만들어진 계정을 바로 지울 수 있어야 합니다.
+          TextButton(
+              onPressed: _busy ? null : () => confirmAndDeleteAccount(context),
+              style: TextButton.styleFrom(
+                  foregroundColor: TN.error, minimumSize: const Size(48, 44)),
+              child: const Text('계정 삭제')),
+        ]),
       ]),
       children: [
         const AuthHeading(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/auth/device_session_service.dart';
 import '../../services/auth/provider_disconnect_service.dart';
 import '../../services/notifications/notification_service.dart';
 import '../../services/auth/auth_service.dart';
@@ -119,10 +120,8 @@ class ProfileViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  String? deletionNotice;
   Future<bool> deleteAccount() async {
     if (_isDeleting) return false;
-    deletionNotice = null;
     _isDeleting = true;
     _deleteError = null;
     notifyListeners();
@@ -163,22 +162,27 @@ class ProfileViewModel extends ChangeNotifier {
 
       if (isSuccess) {
         // 앱 계정 삭제가 확정된 뒤 공급자 토큰만 사용합니다.
+        var notice = '계정을 삭제했어요. 그동안 이용해 주셔서 고마워요.';
         final disconnect = ProviderDisconnectService();
         try {
           final complete = await disconnect.disconnect(
               providers: providers, providerToken: providerToken);
           if (!complete) {
-            deletionNotice =
+            notice =
                 '앱 계정을 삭제했어요. Google·카카오 같은 외부 로그인 연결은 해당 계정의 연결된 앱 설정에서 확인해 주세요.';
           }
         } finally {
           disconnect.dispose();
         }
+        // 로그아웃하면 앱이 첫 화면부터 다시 시작하므로 안내를 먼저 남겨 둡니다.
+        DeviceSessionService.notice.value = notice;
         try {
+          // 로그인 화면에 기억해 둔 이메일도 지웁니다.
+          await _auth.saveUserCredentials('', '', false);
           await _auth.signOutLocally();
-        } catch (_) {
+        } catch (error) {
           // 서버에서 확정된 삭제를 실패로 되돌리지 않습니다.
-          deletionNotice ??= '앱 계정을 삭제했어요. 앱을 다시 실행해 주세요.';
+          debugPrint('탈퇴 뒤 기기 정리 실패: ${error.runtimeType}');
         }
         debugPrint("회원탈퇴 성공!");
         _isDeleting = false;

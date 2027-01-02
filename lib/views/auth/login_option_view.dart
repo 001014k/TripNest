@@ -99,25 +99,6 @@ class _CombinedLoginViewState extends State<_CombinedLoginBody> {
     super.dispose();
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-
-    // 첫 진입이고 플래그 있으면 스낵바 띄우기
-    final args =
-        ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    if (args?['showDeletedMessage'] == true) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          appSnackBar(
-              args?['deletionNotice'] as String? ??
-                  '계정을 삭제했어요. 그동안 이용해 주셔서 고마워요.',
-              kind: AppSnackKind.success),
-        );
-      });
-    }
-  }
-
   Future<void> _loadPreferences() async {
     await _viewModel.loadUserPreferences();
     if (!mounted) return;

@@ -1,6 +1,7 @@
 import 'blocked_users_view.dart';
 import '../../widgets/planner/ai_consent_sheet.dart';
 import '../../models/auth/legal_document.dart';
+import '../../widgets/auth/delete_account.dart';
 import '../../widgets/auth/legal_document_sheet.dart';
 import '../../widgets/profile/profile_skeleton.dart';
 import '../../navigation/app_tab_shell.dart';
@@ -220,7 +221,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 _accountRow(
                     Icons.logout_rounded, '로그아웃', () => _handleLogout(context)),
                 _accountRow(Icons.person_remove_outlined, '계정 탈퇴',
-                    () => _handleAccountDeletion(context),
+                    () => confirmAndDeleteAccount(context),
                     destructive: true),
               ]),
             ]),
@@ -368,52 +369,6 @@ class _ProfilePageState extends State<ProfilePage> {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       appSnackBar('로그아웃하지 못했어요. 다시 시도해 주세요.'),
-    );
-  }
-
-  // ================================
-  // 계정 탈퇴 처리
-  // ================================
-  Future<void> _handleAccountDeletion(BuildContext context) async {
-    final confirm = await showDialog<bool>(
-        context: context,
-        builder: (_) => const AppConfirmDialog(
-            title: '계정을 영구 삭제할까요?',
-            message: '저장한 장소, 리스트, 알림, 친구 관계가 모두 사라져요.\n삭제하면 되돌릴 수 없어요.',
-            confirmLabel: '영구 삭제',
-            destructive: true,
-            icon: Icons.person_off_outlined));
-
-    if (confirm != true) return;
-
-    if (!context.mounted) return;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const AppLoadingDialog(message: '계정을 삭제하고 있어요.'),
-    );
-
-    final viewModel = context.read<ProfileViewModel>();
-    final success = await viewModel.deleteAccount();
-
-    if (!context.mounted) return;
-    Navigator.of(context).pop(); // 로딩 닫기
-
-    if (success) {
-      Navigator.pushNamedAndRemoveUntil(
-        context,
-        '/login_option',
-        (route) => false,
-        arguments: {
-          'showDeletedMessage': true,
-          'deletionNotice': viewModel.deletionNotice
-        },
-      );
-      return;
-    }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      appSnackBar(viewModel.deleteError ?? '계정을 삭제하지 못했어요. 다시 시도해 주세요.'),
     );
   }
 }
