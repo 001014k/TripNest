@@ -76,6 +76,30 @@ void main() {
     expect(
         jsonEncode(writes.single['p_conversation']), isNot(contains('완료하지 못')));
   });
+  test('현재 위치는 AI에 줄여서 보내고 대화 기록에는 남기지 않는다', () async {
+    final writes = <Map<String, dynamic>>[], sent = <String>[];
+    final client = await signedClient((r) async {
+      if (r.url.path.endsWith('/save_trip_session_v2')) {
+        writes.add(Map<String, dynamic>.from(jsonDecode(r.body)));
+      }
+      return jsonResponse({'revision': 1});
+    });
+    final ai = GeminiService.withClient(MockClient((r) async {
+      sent.add(r.body);
+      return http.Response(
+          'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"완료"}]}}]}\n\n',
+          200,
+          headers: {'content-type': 'text/event-stream; charset=utf-8'});
+    }));
+    final vm = ChatRecommendationViewModel(client: client, geminiService: ai);
+    addTearDown(vm.dispose);
+    await vm.sendMessage('메뉴: 함께하는 여행\n지역: 현재 위치: 위도 37.571853, 경도 126.985648');
+    expect(sent.single, contains('위도 37.57, 경도 126.99'));
+    expect(sent.single, isNot(contains('37.571853')));
+    final saved = jsonEncode(writes.single);
+    expect(saved, contains('현재 위치 주변'));
+    expect(saved, isNot(contains('위도')));
+  });
   test('응답 유실 후 같은 쓰기를 확인한 다음 새 질문을 저장한다', () async {
     final writes = <Map<String, dynamic>>[];
     final client = await signedClient((r) async {

@@ -137,6 +137,10 @@ void main() {
       final contents = jsonDecode(request.body)['contents'] as List;
       expect(contents, hasLength(3));
       expect(contents[1]['parts'][0]['text'], contains('테스트 공원 a'));
+      // 이어지는 질문에도 AI에는 약 1km 단위로 줄인 위치만 갑니다.
+      expect(contents[0]['parts'][0]['text'],
+          contains('현재 위치: 위도 37.57, 경도 126.99'));
+      expect(request.body, isNot(contains('37.571853')));
       return http.Response(
           'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"추가 답변"}]},"finishReason":"STOP"}]}\n\n',
           200,

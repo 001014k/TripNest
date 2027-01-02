@@ -422,6 +422,8 @@ $content
     _activeUsage = usage;
     final version = _sessionVersion;
     _trimHeavyHistory();
+    // 정확한 좌표는 지도 검색에만 쓰고 AI와 이어지는 대화에는 줄인 위치를 씁니다.
+    final modelMessage = PlannerPrompts.approximateLocation(message);
     final session = _chatSession;
     final previousHistory = session.history.toList();
 
@@ -447,14 +449,14 @@ $content
         _chatSession = _model.startChat(
             history: boundedPlannerHistory([
           ...previousHistory,
-          Content.text(message),
+          Content.text(modelMessage),
           Content.model([TextPart(answer)]),
         ]));
         usage.status = 'completed';
         yield answer;
         return;
       }
-      Content nextMessage = Content.text(message);
+      Content nextMessage = Content.text(modelMessage);
       int round = 0;
       final searched = <String>{};
 

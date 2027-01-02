@@ -36,6 +36,21 @@ class PlannerPrompts {
     ].join('\n');
   }
 
+  static final _coordinates =
+      RegExp(r'현재 위치: 위도 (-?\d+(?:\.\d+)?), 경도 (-?\d+(?:\.\d+)?)');
+
+  /// AI에는 정확한 위치 대신 약 1km 단위로 줄인 위치만 보냅니다.
+  static String approximateLocation(String text) =>
+      text.replaceAllMapped(_coordinates, (match) {
+        String short(int group) =>
+            double.parse(match.group(group)!).toStringAsFixed(2);
+        return '현재 위치: 위도 ${short(1)}, 경도 ${short(2)}';
+      });
+
+  /// 대화를 저장할 때는 현재 위치를 남기지 않습니다.
+  static String withoutLocation(String text) =>
+      text.replaceAll(_coordinates, '현재 위치 주변');
+
   static String nearby(
           String region, Iterable<String> categories, String radius) =>
       [

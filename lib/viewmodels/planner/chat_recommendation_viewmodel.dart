@@ -1,4 +1,5 @@
 import '../../services/places/nearby_place_search.dart';
+import '../../services/ai/planner_prompts.dart';
 import '../../models/planner/trip_history_controller.dart';
 import 'dart:convert';
 import '../../services/ai/trip_draft_store.dart';
@@ -441,14 +442,18 @@ class ChatRecommendationViewModel extends ChangeNotifier {
       'p_id': _sessionId,
       'p_expected_revision': _sessionRevision,
       'p_write_id': const Uuid().v4(),
-      'p_title': title,
+      'p_title': PlannerPrompts.withoutLocation(title),
       'p_places': _storedPlaces(places.isNotEmpty
           ? places
           : (previousPlaces.isEmpty ? [] : previousPlaces.first)),
       'p_category': _usageMenu == 'history' ? _restoredCategory : _category,
       'p_conversation': [
         for (final m in savedMessages)
-          {...m, 'places': _storedPlaces(_placesByMessage[m])}
+          {
+            ...m,
+            'text': PlannerPrompts.withoutLocation(m['text'] ?? ''),
+            'places': _storedPlaces(_placesByMessage[m])
+          }
       ],
     };
     await retrySave();
@@ -486,12 +491,18 @@ class ChatRecommendationViewModel extends ChangeNotifier {
       return;
     }
     final payload = Map<String, dynamic>.from(draft['payload'] as Map);
-    // 예전 버전이 기기에 남긴 임시 기록에는 별점·좌표가 들어 있을 수 있습니다.
+    // 예전 버전이 기기에 남긴 임시 기록에는 별점·좌표·현재 위치가 들어 있을 수 있습니다.
+    payload['p_title'] =
+        PlannerPrompts.withoutLocation(payload['p_title']?.toString() ?? '');
     payload['p_places'] = _storedPlaces(payload['p_places']);
     payload['p_conversation'] = [
       for (final m
           in (payload['p_conversation'] as List? ?? []).whereType<Map>())
-        {...m, 'places': _storedPlaces(m['places'])}
+        {
+          ...m,
+          'text': PlannerPrompts.withoutLocation(m['text']?.toString() ?? ''),
+          'places': _storedPlaces(m['places'])
+        }
     ];
     loadRecentRecommendation({
       'id': payload['p_id'],
