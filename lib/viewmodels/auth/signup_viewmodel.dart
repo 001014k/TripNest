@@ -15,6 +15,9 @@ class SignupViewModel extends ChangeNotifier {
   bool _isLoading = false;
   bool get isLoading => _isLoading;
 
+  /// 이메일 확인 없이 가입과 함께 로그인까지 됐으면 true입니다.
+  bool get signedIn => _authService.currentSession != null;
+
   Future<String?> signUp(
       String email, String password, String confirmPassword) async {
     if (_isLoading) return '가입하고 있어요.';

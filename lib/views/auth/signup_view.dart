@@ -53,9 +53,14 @@ class _SignupPageState extends State<SignupPage> {
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     if (errorMessage == null) {
+      // 바로 로그인됐으면 첫 화면이 약관 동의로 이어 주고, 아니면 로그인부터 합니다.
+      if (viewModel.signedIn) {
+        Navigator.pushNamedAndRemoveUntil(context, '/splash', (_) => false);
+        return;
+      }
       messenger.showSnackBar(
-          appSnackBar('가입을 마쳤어요. 로그인 화면으로 이동할게요.', kind: AppSnackKind.success));
-      Navigator.pushReplacementNamed(context, '/login');
+          appSnackBar('가입을 마쳤어요. 로그인해 주세요.', kind: AppSnackKind.success));
+      Navigator.pop(context);
     } else {
       messenger.showSnackBar(appSnackBar(errorMessage));
     }
