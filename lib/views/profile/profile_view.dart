@@ -196,13 +196,13 @@ class _ProfilePageState extends State<ProfilePage> {
               const SizedBox(height: TN.sectionGap),
               _sectionLabel('약관 및 정책'),
               _menuCard([
-                for (final (title, body) in [
-                  (LegalDocument.terms.title, LegalDocument.terms.body!),
-                  (privacyPolicyTitle, privacyPolicyBody),
-                  (LegalDocument.location.title, LegalDocument.location.body!),
+                for (final (title, file) in [
+                  (LegalDocument.terms.title, LegalDocument.terms.file!),
+                  (privacyPolicyTitle, privacyPolicyFile),
+                  (LegalDocument.location.title, LegalDocument.location.file!),
                 ])
                   _profileMenu(Icons.description_outlined, title,
-                      () => showLegalDocument(context, title, body)),
+                      () => showLegalDocument(context, title, file)),
               ]),
               // 계정을 끝내는 동작은 일반 메뉴와 떼어 두고 주의 색으로 구분합니다.
               const SizedBox(height: 20),

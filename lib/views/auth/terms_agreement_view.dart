@@ -134,10 +134,10 @@ class _TermsAgreementPageState extends State<TermsAgreementPage> {
                   value: _agreed.contains(document),
                   onChanged: (value) => setState(() =>
                       value ? _agreed.add(document) : _agreed.remove(document)),
-                  onView: document.body == null
+                  onView: document.file == null
                       ? null
                       : () => showLegalDocument(
-                          context, document.title, document.body!),
+                          context, document.title, document.file!),
                 ),
               ],
             ]),

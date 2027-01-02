@@ -294,8 +294,8 @@ class _CombinedLoginViewState extends State<_CombinedLoginBody> {
                             alignment: WrapAlignment.center,
                             children: [
                               _legalLink(LegalDocument.terms.title,
-                                  LegalDocument.terms.body!),
-                              _legalLink(privacyPolicyTitle, privacyPolicyBody),
+                                  LegalDocument.terms.file!),
+                              _legalLink(privacyPolicyTitle, privacyPolicyFile),
                             ],
                           ),
                         ],
@@ -309,8 +309,8 @@ class _CombinedLoginViewState extends State<_CombinedLoginBody> {
         },
       );
 
-  Widget _legalLink(String title, String body) => TextButton(
-      onPressed: () => showLegalDocument(context, title, body),
+  Widget _legalLink(String title, String file) => TextButton(
+      onPressed: () => showLegalDocument(context, title, file),
       style: TextButton.styleFrom(
           foregroundColor: TN.onSurfaceVariant,
           minimumSize: const Size(48, 44)),

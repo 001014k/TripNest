@@ -6,6 +6,8 @@ import 'package:fluttertrip/models/auth/legal_document.dart';
 import 'package:fluttertrip/services/auth/auth_service.dart';
 import 'package:fluttertrip/services/auth/consent_service.dart';
 import 'package:fluttertrip/views/auth/terms_agreement_view.dart';
+import 'package:fluttertrip/widgets/auth/legal_document_sheet.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -110,6 +112,27 @@ void main() {
     expect({for (final row in sent) row['document']: row['agreed']},
         {'age': true, 'terms': true, 'privacy': true, 'location': false});
     expect(sent.every((row) => !(row as Map).containsKey('user_id')), isTrue);
+  });
+
+  testWidgets('모든 약관을 앱 안에서 읽을 수 있고 표 기호가 보이지 않는다', (tester) async {
+    for (final file in [
+      privacyPolicyFile,
+      for (final document in LegalDocument.values)
+        if (document.file case final file?) file
+    ]) {
+      final text = (await tester
+          .runAsync(() => rootBundle.loadString('assets/legal/$file.md')))!;
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: SingleChildScrollView(
+                  child: Column(children: legalDocumentBlocks(text))))));
+      expect(tester.takeException(), isNull, reason: file);
+      expect(find.textContaining('hm4854@gmail.com'),
+          file == 'privacy_consent' ? findsNothing : findsWidgets);
+      expect(find.textContaining(RegExp(r'^(\||#)|---')), findsNothing,
+          reason: file);
+    }
+    expect(find.textContaining('만 14세'), findsNothing);
   });
 
   testWidgets('필수를 모두 고르면 선택 없이도 계속하고, 저장에 실패하면 머문다', (tester) async {
