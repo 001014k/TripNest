@@ -287,7 +287,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(_checkDevice());
+      unawaited(_checkDevice().then((active) async {
+        if (active) {
+          await _bestEffort(() => NotificationService().connectIfNeeded());
+        }
+      }));
       final context = navigatorKey.currentContext;
       if (context != null) {
         handleIncomingSharedAddress(context);

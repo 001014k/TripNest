@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../viewmodels/lists/collaborator_viewmodel.dart';
 import '../../viewmodels/lists/list_viewmodel.dart';
 import '../../widgets/common/app_overlays.dart';
+import '../../widgets/notifications/push_permission.dart';
 import '../../widgets/common/reference_design.dart';
 import '../../design/tripnest_tokens.dart';
 import 'package:fluttertrip/widgets/common/app_snack.dart';
@@ -88,9 +89,8 @@ class _ListCollaborationViewState extends State<_ListCollaborationBody> {
     final name = friend['nickname'] ?? '친구';
     final label = role == 'editor' ? '편집자' : '게스트';
     final messenger = ScaffoldMessenger.of(context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(appSnackBar(
+    messenger.hideCurrentSnackBar();
+    final shown = messenger.showSnackBar(appSnackBar(
         '$name님을 $label로 초대했어요',
         kind: AppSnackKind.success,
         icon: Icons.person_add_alt_1_rounded,
@@ -105,6 +105,10 @@ class _ListCollaborationViewState extends State<_ListCollaborationBody> {
                     appSnackBar(undone ? '초대를 취소했어요.' : '초대를 취소하지 못했어요.'));
               },
       ));
+    // 되돌리기를 가리지 않도록 안내가 사라진 뒤에 알림을 권합니다.
+    final reason = await shown.closed;
+    if (!mounted || reason == SnackBarClosedReason.action) return;
+    await askPushPermission(context, PushMoment.list);
   }
 
   /// 친구 선택 · 역할 선택 · 초대를 한 시트에서 끝냅니다.

@@ -299,10 +299,14 @@ class AppConfirmDialog extends StatelessWidget {
       this.confirmLabel = '확인',
       this.cancelLabel = '취소',
       this.destructive = false,
+      this.showCancel = true,
       this.icon = Icons.help_outline_rounded,
       this.detail});
   final String title, message, confirmLabel, cancelLabel;
   final bool destructive;
+
+  /// 고를 것이 없는 안내면 꺼서 확인 버튼 하나만 둡니다.
+  final bool showCancel;
   final IconData icon;
 
   /// 아이콘·문구 아래에 보여줄 대상 카드입니다. 보통 [AppDialogDetail]을 넣어요.
@@ -345,10 +349,12 @@ class AppConfirmDialog extends StatelessWidget {
                   ],
                   const SizedBox(height: 24),
                   AppDialogActions(
-                    cancel: OutlinedButton(
-                        style: _dialogCancelStyle(),
-                        onPressed: () => Navigator.pop(context, false),
-                        child: Text(cancelLabel)),
+                    cancel: showCancel
+                        ? OutlinedButton(
+                            style: _dialogCancelStyle(),
+                            onPressed: () => Navigator.pop(context, false),
+                            child: Text(cancelLabel))
+                        : null,
                     confirm: FilledButton(
                         style: _dialogConfirmStyle(destructive: destructive),
                         onPressed: () => Navigator.pop(context, true),
@@ -553,16 +559,19 @@ class _AppTextInputDialogState extends State<AppTextInputDialog> {
 class AppDialogActions extends StatelessWidget {
   const AppDialogActions(
       {super.key, required this.cancel, required this.confirm});
-  final Widget cancel;
+  final Widget? cancel;
   final Widget confirm;
 
   @override
   Widget build(BuildContext context) {
     final stacked = MediaQuery.sizeOf(context).width - 96 < 260 ||
         MediaQuery.textScalerOf(context).scale(1) > 1.2;
+    final cancel = this.cancel;
     return SizedBox(
       width: double.infinity,
-      child: stacked
+      child: cancel == null
+          ? confirm
+          : stacked
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,

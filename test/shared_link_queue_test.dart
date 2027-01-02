@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,7 @@ import 'package:fluttertrip/viewmodels/shared_links/shared_link_queue.dart';
 import 'package:fluttertrip/viewmodels/shared_links/shared_link_viewmodel.dart';
 import 'package:fluttertrip/views/shared_links/shared_address_handler.dart';
 import 'package:fluttertrip/views/shared_links/shared_link_view.dart';
+import 'package:fluttertrip/widgets/notifications/push_permission.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -35,6 +37,16 @@ class _Service extends SharedLinkService {
       String url, String platform, List<LinkPlacePreview> places) async {
     saved.add(url);
   }
+}
+
+class _Push extends PushPermission {
+  int requests = 0;
+  @override
+  Future<AuthorizationStatus?> status() async => requests == 0
+      ? AuthorizationStatus.notDetermined
+      : AuthorizationStatus.authorized;
+  @override
+  Future<bool> request() async => ++requests > 0;
 }
 
 class _ViewModel extends SharedLinkViewModel {
@@ -313,6 +325,38 @@ void main() {
     expect(asked, 2);
     expect(service.saved, [_a, _b]);
     expect(find.text('안내 보고 동의하기'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    vm.dispose();
+  });
+
+  testWidgets('장소를 찾은 뒤에만 알림을 권하고 동의 창과 겹치지 않는다', (tester) async {
+    var agreed = false;
+    final answer = Completer<bool>();
+    final permission = _Push();
+    final vm = _ViewModel(_Service(), (url, {sharedText}) async => [_place],
+        aiAgreed: () async => agreed);
+    await vm.queueIncomingLink(_a);
+    await tester.pumpWidget(ChangeNotifierProvider<SharedLinkViewModel>.value(
+        value: vm,
+        child: MaterialApp(
+            home: SharedLinkView(
+                pushPermission: permission,
+                ensureConsent: (_) => answer.future))));
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await settle();
+    expect(find.text(PushMoment.link.title), findsNothing);
+    agreed = true;
+    answer.complete(true);
+    await settle();
+    expect(find.text(PushMoment.link.title), findsOneWidget);
+    await tester.tap(find.text('계속'));
+    await settle();
+    expect(permission.requests, 1);
     await tester.pumpWidget(const SizedBox());
     vm.dispose();
   });

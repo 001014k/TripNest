@@ -23,6 +23,38 @@ class NotificationService {
   static int? _initializingGeneration;
   static Future<void> _pendingTokenWrites = Future<void>.value();
 
+  /// 이 기기의 알림 연결을 마친 계정입니다.
+  static String? _connectedOwner;
+
+  static bool _allowed(AuthorizationStatus status) =>
+      status == AuthorizationStatus.authorized ||
+      status == AuthorizationStatus.provisional;
+
+  /// 권한 창을 열지 않고 상태만 읽습니다. 알림을 쓸 수 없는 환경이면 null입니다.
+  static Future<AuthorizationStatus?> permissionStatus() async {
+    if (kIsWeb || Firebase.apps.isEmpty) return null;
+    return (await FirebaseMessaging.instance.getNotificationSettings())
+        .authorizationStatus;
+  }
+
+  /// 휴대폰의 권한 창을 열고, 허용하면 바로 알림을 연결합니다.
+  Future<bool> requestPermissionAndConnect() async {
+    if (kIsWeb || Firebase.apps.isEmpty) return false;
+    final settings = await FirebaseMessaging.instance
+        .requestPermission(alert: true, badge: true, sound: true);
+    if (!_allowed(settings.authorizationStatus)) return false;
+    // 허용하기 전에 시작한 연결은 권한이 없다고 끝나므로 기다렸다가 새로 합니다.
+    await _initializing;
+    return initializePushNotifications();
+  }
+
+  /// 휴대폰 설정에서 알림을 켜고 돌아온 경우에만 새로 연결합니다.
+  Future<void> connectIfNeeded() async {
+    final owner = _supabase.auth.currentUser?.id;
+    if (owner == null || owner == _connectedOwner) return;
+    await initializePushNotifications();
+  }
+
   Future<bool> initializePushNotifications() async {
     await _clearingDevice;
     final owner = _supabase.auth.currentUser?.id;
@@ -59,6 +91,7 @@ class NotificationService {
 
   Future<void> _clearSignedOutDevice() async {
     ++_generation;
+    _connectedOwner = null;
     await _tokenRefreshSubscription?.cancel();
     _tokenRefreshSubscription = null;
     await _foregroundSubscription?.cancel();
@@ -72,6 +105,7 @@ class NotificationService {
   /// 현재 기기만 해제하며 다른 기기의 로그인과 알림은 유지합니다.
   Future<void> detachCurrentDevice() async {
     ++_generation;
+    _connectedOwner = null;
     await _tokenRefreshSubscription?.cancel();
     _tokenRefreshSubscription = null;
     await _foregroundSubscription?.cancel();
@@ -115,12 +149,9 @@ class NotificationService {
           }
         });
       }
-      final settings = await messaging.requestPermission(
-          alert: true, badge: true, sound: true);
-      if (settings.authorizationStatus != AuthorizationStatus.authorized &&
-          settings.authorizationStatus != AuthorizationStatus.provisional) {
-        return false;
-      }
+      // 로그인이나 앱 시작 때는 묻지 않습니다. 권한은 필요한 순간에 따로 요청합니다.
+      final settings = await messaging.getNotificationSettings();
+      if (!_allowed(settings.authorizationStatus)) return false;
       await messaging.setForegroundNotificationPresentationOptions(
           alert: true, badge: true, sound: true);
       if (!_isCurrent(owner, generation)) return false;
@@ -147,7 +178,9 @@ class NotificationService {
       final token = await messaging.getToken();
       if (token == null) return false;
       await _savePushToken(token, owner, generation);
-      return _isCurrent(owner, generation);
+      if (!_isCurrent(owner, generation)) return false;
+      _connectedOwner = owner;
+      return true;
     } catch (error) {
       debugPrint('푸시 알림 연결 실패: $error');
       return false;

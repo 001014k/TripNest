@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../navigation/app_page_route.dart';
 import '../../viewmodels/friends/friend_management_viewmodel.dart';
 import '../../widgets/common/app_overlays.dart';
+import '../../widgets/notifications/push_permission.dart';
 import '../../design/tripnest_tokens.dart';
 import '../../widgets/common/tn_parts.dart';
 import 'friend_profile_view.dart';
@@ -505,6 +506,9 @@ class _FriendAddViewState extends State<FriendAddView> {
         result = message.message;
         sending = false;
       });
+      if (message.ok) {
+        await askPushPermission(context, PushMoment.friends);
+      }
     }
   }
 

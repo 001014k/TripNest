@@ -1,4 +1,5 @@
 import '../../widgets/onboarding/shared_link_guide_button.dart';
+import '../../widgets/notifications/push_permission.dart';
 import '../../widgets/planner/ai_consent_sheet.dart';
 import '../../services/shared_links/shared_link_platform.dart';
 import '../../widgets/common/app_overlays.dart';
@@ -19,12 +20,14 @@ class SharedLinkView extends StatefulWidget {
       {super.key,
       this.openAddLink = false,
       this.showGuide = false,
-      this.ensureConsent = ensureAiConsent});
+      this.ensureConsent = ensureAiConsent,
+      this.pushPermission = const PushPermission()});
   final bool openAddLink;
   final bool showGuide;
 
   /// 게시물의 글을 AI로 보내도 되는지 확인합니다.
   final Future<bool> Function(BuildContext context) ensureConsent;
+  final PushPermission pushPermission;
 
   @override
   State<SharedLinkView> createState() => _SharedLinkViewState();
@@ -38,7 +41,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
   late Animation<double> _fadeAnimation;
   final _linkInput = TextEditingController();
   String? _platform;
-  bool _consentAsked = false, _askingConsent = false;
+  bool _consentAsked = false, _askingConsent = false, _pushAsked = false;
 
   @override
   void initState() {
@@ -54,8 +57,11 @@ class _SharedLinkViewState extends State<SharedLinkView>
       _importedSub = _viewModel.imported.listen(_announceImported);
       unawaited(_viewModel.loadSharedLinks());
       if (widget.openAddLink) unawaited(_addLink());
-      _viewModel.addListener(_onImportsChanged);
+      _viewModel
+        ..addListener(_onImportsChanged)
+        ..addListener(_askPushWhenUseful);
       _onImportsChanged();
+      _askPushWhenUseful();
     });
   }
 
@@ -87,6 +93,27 @@ class _SharedLinkViewState extends State<SharedLinkView>
     } finally {
       _askingConsent = false;
     }
+  }
+
+  /// 링크에서 찾은 장소가 생긴 뒤에 알림을 권합니다. 동의 창과 겹치지 않게 합니다.
+  void _askPushWhenUseful() {
+    bool ready() =>
+        !_pushAsked &&
+        !widget.showGuide &&
+        !_askingConsent &&
+        !_needsConsent &&
+        _viewModel.sharedLinks.isNotEmpty;
+    if (!ready()) return;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || !ready() || ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        _pushAsked = true;
+        unawaited(askPushPermission(context, PushMoment.link,
+            permission: widget.pushPermission));
+      })
+      ..ensureVisualUpdate();
   }
 
   Future<void> _import(String url) {
@@ -123,7 +150,9 @@ class _SharedLinkViewState extends State<SharedLinkView>
 
   @override
   void dispose() {
-    _viewModel.removeListener(_onImportsChanged);
+    _viewModel
+      ..removeListener(_onImportsChanged)
+      ..removeListener(_askPushWhenUseful);
     _linkInput.dispose();
     _importedSub?.cancel();
     _fadeAnimationController.dispose();

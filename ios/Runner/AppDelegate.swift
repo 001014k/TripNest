@@ -16,14 +16,8 @@ import UserNotifications
             GMSServices.provideAPIKey(apiKey)
         }
 
-        // iOS 10+ 알림 권한 요청
-        if #available(iOS 10.0, *) {
-            UNUserNotificationCenter.current().delegate = self
-            let authOptions: UNAuthorizationOptions = [.alert, .badge, .sound]
-            UNUserNotificationCenter.current().requestAuthorization(
-                options: authOptions,
-                completionHandler: { _, _ in })
-        }
+        // 알림 권한은 여기서 묻지 않습니다. 필요한 순간에 앱이 이유를 알리고 요청합니다.
+        UNUserNotificationCenter.current().delegate = self
 
         application.registerForRemoteNotifications()
 

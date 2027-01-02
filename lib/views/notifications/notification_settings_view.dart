@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../design/tripnest_tokens.dart';
 import '../../viewmodels/notifications/notification_settings_viewmodel.dart';
 import '../../widgets/common/tn_parts.dart';
+import '../../widgets/notifications/push_permission.dart';
 
 class NotificationSettingsView extends StatelessWidget {
   const NotificationSettingsView({super.key});
@@ -45,6 +46,7 @@ class NotificationSettingsView extends StatelessWidget {
                   children: [
                     TNSubAppBar(onBack: () => Navigator.maybePop(context)),
                     const TNPageTitle('알림 설정', subtitle: '필요한 여행 소식만 받아보세요.'),
+                    const PushPermissionBanner(),
                     if (vm.errorMessage != null)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),

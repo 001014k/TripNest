@@ -10,7 +10,7 @@ class NotificationSettingsViewModel extends ChangeNotifier {
       Future<bool> Function()? connectPush})
       : _service = service ?? NotificationSettingsService(client: client),
         _connectPush = connectPush ??
-            (() => NotificationService().initializePushNotifications());
+            (() => NotificationService().requestPermissionAndConnect());
   final NotificationSettingsService _service;
   String? get _currentUserId => _service.currentUserId;
   final Future<bool> Function() _connectPush;
