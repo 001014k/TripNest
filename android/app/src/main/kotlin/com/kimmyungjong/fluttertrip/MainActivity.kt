@@ -17,6 +17,22 @@ class MainActivity: FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         createNotificationChannel()
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.fluttertrip.appgroup")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "getSharedAddress" ->
+                            result.success(SharedAddressStore.read(applicationContext))
+                        "clearSharedAddress" -> {
+                            SharedAddressStore.clear(applicationContext)
+                            result.success(true)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (_: java.io.IOException) {
+                    result.error("shared_address", "공유한 링크를 읽지 못했습니다.", null)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fluttertrip/notifications")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

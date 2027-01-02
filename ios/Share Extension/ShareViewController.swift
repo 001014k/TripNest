@@ -493,8 +493,9 @@ class ShareViewController: UIViewController {
     private func showSuccessAlert() {
 
         showAlert(
-            title: "공유 완료",
-            message: "TripNest에서 공유한 링크를 확인하세요."
+            title: "링크를 저장했어요",
+            message: "TripNest를 열면 장소를 찾아 드려요.",
+            closesItself: true
         )
     }
 
@@ -510,9 +511,12 @@ class ShareViewController: UIViewController {
 
     /// loadItem 콜백은 메인 스레드가 아닐 수 있고, viewDidLoad 도중에는
     /// 화면이 아직 붙지 않아 알림을 띄울 수 없으므로 항상 다음 메인 루프에서 띄운다.
+    /// closesItself이면 누르지 않아도 잠시 뒤 닫혀 보던 앱으로 돌아간다.
+    /// VoiceOver를 쓸 때는 끝까지 들을 수 있도록 확인 버튼을 남긴다.
     private func showAlert(
         title: String,
-        message: String
+        message: String,
+        closesItself: Bool = false
     ) {
 
         DispatchQueue.main.async { [weak self] in
@@ -526,6 +530,20 @@ class ShareViewController: UIViewController {
                 message: message,
                 preferredStyle: .alert
             )
+
+            if closesItself && !UIAccessibility.isVoiceOverRunning {
+
+                self.present(alert, animated: true)
+
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in
+
+                    alert.dismiss(animated: true) {
+                        self?.finish()
+                    }
+                }
+
+                return
+            }
 
             alert.addAction(
                 UIAlertAction(
