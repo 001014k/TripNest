@@ -1,4 +1,5 @@
 import 'blocked_users_view.dart';
+import '../../widgets/planner/ai_consent_sheet.dart';
 import '../../models/auth/legal_document.dart';
 import '../../widgets/auth/legal_document_sheet.dart';
 import '../../widgets/profile/profile_skeleton.dart';
@@ -210,6 +211,8 @@ class _ProfilePageState extends State<ProfilePage> {
                 ])
                   _profileMenu(Icons.description_outlined, title,
                       () => showLegalDocument(context, title, file)),
+                _profileMenu(Icons.auto_awesome_outlined, 'AI 정보 전달 동의',
+                    () => manageAiConsent(context)),
               ]),
               // 계정을 끝내는 동작은 일반 메뉴와 떼어 두고 주의 색으로 구분합니다.
               const SizedBox(height: 20),

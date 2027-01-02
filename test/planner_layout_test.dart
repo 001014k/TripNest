@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:fluttertrip/widgets/planner/theme_trip_sheet.dart';
+import 'package:fluttertrip/widgets/planner/trip_options_sheet.dart';
 import 'package:fluttertrip/views/planner/chat_recommendation_view.dart';
 
 void main() {
@@ -57,5 +59,32 @@ void main() {
         home: const ChatRecommendationScreen()));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('동의하지 않으면 메뉴가 열리지 않고 쓰던 질문도 남는다', (tester) async {
+    var agreed = false, asked = 0;
+    await tester.pumpWidget(MaterialApp(
+        home: ChatRecommendationScreen(ensureConsent: (_) async {
+      asked++;
+      return agreed;
+    })));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('테마 여행'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ThemeTripSheet), findsNothing);
+    await tester.tap(find.text('근처 명소'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TripOptionsSheet), findsNothing);
+    await tester.enterText(find.byType(TextField), '서울 카페');
+    await tester.pump();
+    await tester.tap(find.byTooltip('메시지 보내기'));
+    await tester.pumpAndSettle();
+    expect(asked, 3);
+    expect(find.text('서울 카페'), findsOneWidget);
+    expect(find.text('어떤 여행을 계획할까요?'), findsOneWidget);
+    agreed = true;
+    await tester.tap(find.text('테마 여행'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ThemeTripSheet), findsOneWidget);
   });
 }

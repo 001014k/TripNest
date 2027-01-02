@@ -11,6 +11,7 @@ import '../../viewmodels/planner/chat_recommendation_viewmodel.dart';
 import '../../design/app_design.dart';
 import '../../design/tripnest_tokens.dart';
 import '../../design/app_springs.dart';
+import '../../widgets/planner/ai_consent_sheet.dart';
 import '../../widgets/planner/theme_trip_sheet.dart';
 import '../../widgets/planner/trip_options_sheet.dart';
 import '../../widgets/planner/recent_trip_section.dart';
@@ -19,7 +20,11 @@ import '../markers/markercreationscreen_view.dart';
 import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class ChatRecommendationScreen extends StatefulWidget {
-  const ChatRecommendationScreen({super.key});
+  const ChatRecommendationScreen(
+      {super.key, this.ensureConsent = ensureAiConsent});
+
+  /// AI에 정보를 보내도 되는지 확인합니다.
+  final Future<bool> Function(BuildContext context) ensureConsent;
 
   @override
   State<ChatRecommendationScreen> createState() =>
@@ -31,6 +36,19 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
   final _plannerNavigatorKey = GlobalKey<NavigatorState>();
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+
+  bool _checkingConsent = false;
+
+  /// 확인하는 동안 다시 눌러도 동의 창이 두 번 열리지 않게 합니다.
+  Future<bool> _ensureConsent() async {
+    if (_checkingConsent) return false;
+    _checkingConsent = true;
+    try {
+      return await widget.ensureConsent(context);
+    } finally {
+      _checkingConsent = false;
+    }
+  }
 
   // 새 질문과 AI 응답이 보이도록 대화의 마지막으로 이동합니다.
   void _scrollToBottom() {
@@ -277,6 +295,10 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
                 const SizedBox(height: 24),
                 _QuickStartGrid(
                   onThemeSelect: () async {
+                    if (!await _ensureConsent() ||
+                        !context.mounted) {
+                      return;
+                    }
                     final request = await showModalBottomSheet<String>(
                       context: context,
                       sheetAnimationStyle: AppSpring.sheetStyle(context),
@@ -298,6 +320,10 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
                     vm.sendMessage(request);
                   },
                   onSelect: (title, {bool isNearby = false}) async {
+                    if (!await _ensureConsent() ||
+                        !context.mounted) {
+                      return;
+                    }
                     final mode = isNearby
                         ? TripOptionsMode.nearby
                         : title == '스테이 & 무드'
@@ -433,6 +459,8 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
     if (vm.isLoading || vm.saving) return;
     final text = _controller.text.trim();
     if (text.isNotEmpty) {
+      // 동의하지 않으면 쓰던 질문을 그대로 남겨 둡니다.
+      if (!await _ensureConsent() || !context.mounted) return;
       if (!await vm.prepareNextMessage() || !context.mounted) return;
       if (_controller.text.trim() == text) _controller.clear();
       vm.sendMessage(text);

@@ -23,19 +23,44 @@ class ConsentService {
   Future<bool> isNeeded(String userId) async {
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getString(_key(userId)) == _current) return false;
+    final latest = await _latest(userId);
+    final agreed = _required
+        .every((document) => _agreed(latest[document.name], document.version));
+    if (agreed) await prefs.setString(_key(userId), _current);
+    return !agreed;
+  }
+
+  Future<Map<String, Map<String, dynamic>>> _latest(String userId) async {
     final rows = await _client
         .from('user_consents')
         .select('document, version, agreed')
         .eq('user_id', userId)
         .order('id', ascending: true);
     // 오래된 순서라 같은 문서는 마지막 기록이 남습니다.
-    final latest = {for (final row in rows) row['document']: row};
-    final agreed = _required.every((document) {
-      final row = latest[document.name];
-      return row?['agreed'] == true && row?['version'] == document.version;
-    });
-    if (agreed) await prefs.setString(_key(userId), _current);
-    return !agreed;
+    return {for (final row in rows) row['document'] as String: row};
+  }
+
+  static bool _agreed(Map<String, dynamic>? row, String version) =>
+      row?['agreed'] == true && row?['version'] == version;
+
+  /// AI로 보내는 정보나 받는 회사가 바뀌면 올려서 다시 동의받습니다.
+  static const aiVersion = '1';
+
+  /// 앱을 켠 동안 동의를 확인한 계정입니다.
+  static final Set<String> _aiAgreed = {};
+
+  Future<bool> isAiAgreed(String userId) async {
+    if (_aiAgreed.contains(userId)) return true;
+    final agreed = _agreed((await _latest(userId))['ai'], aiVersion);
+    if (agreed) _aiAgreed.add(userId);
+    return agreed;
+  }
+
+  Future<void> saveAi(String userId, {required bool agreed}) async {
+    await _client
+        .from('user_consents')
+        .insert({'document': 'ai', 'version': aiVersion, 'agreed': agreed});
+    agreed ? _aiAgreed.add(userId) : _aiAgreed.remove(userId);
   }
 
   /// 화면에 보여 준 모든 항목의 선택을 한 번에 기록합니다.
