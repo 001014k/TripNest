@@ -48,46 +48,46 @@ class _ReportSheetState extends State<ReportSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding:
-            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-        child: AppSheet(
-          title: '${widget.target} 신고',
-          subtitle:
-              '신고한 ${widget.target}은 나에게 더 이상 보이지 않아요. 신고한 사실은 상대에게 알리지 않아요.',
-          footer: FilledButton(
-              onPressed: _reason == null
-                  ? null
-                  : () => Navigator.pop(context, (
-                        reason: _reason!,
-                        detail: _detail.text.trim(),
-                        block: _block
-                      )),
-              child: const Text('신고하기')),
-          children: [
-            for (final reason in ReportReason.values)
-              AppSheetOption(
-                  title: reason.label,
-                  selected: _reason == reason,
-                  onTap: () => setState(() => _reason = reason)),
-            const SizedBox(height: 12),
-            TextField(
-                controller: _detail,
-                maxLength: 500,
-                minLines: 2,
-                maxLines: 4,
-                style: TN.bodyLg,
-                decoration:
-                    const InputDecoration(hintText: '자세한 내용을 적어 주세요 (선택)')),
-            CheckboxListTile(
-                value: _block,
-                onChanged: (value) => setState(() => _block = value ?? false),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                controlAffinity: ListTileControlAffinity.leading,
-                activeColor: TN.primary,
-                title: Text('${widget.nickname}님도 차단하기', style: TN.bodyLg)),
-          ],
-        ),
+  Widget build(BuildContext context) => AppSheet(
+        title: '${widget.target} 신고',
+        footer: FilledButton(
+            onPressed: _reason == null
+                ? null
+                : () => Navigator.pop(context, (
+                      reason: _reason!,
+                      detail: _detail.text.trim(),
+                      block: _block
+                    )),
+            child: const Text('신고하기')),
+        children: [
+          // 키보드가 열린 작은 화면에서도 넘치지 않도록 안내도 함께 스크롤합니다.
+          Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+              child: Text(
+                  '신고한 ${widget.target}은 나에게 더 이상 보이지 않아요. 신고한 사실은 상대에게 알리지 않아요.',
+                  style: TN.bodyMd)),
+          for (final reason in ReportReason.values)
+            AppSheetOption(
+                title: reason.label,
+                selected: _reason == reason,
+                onTap: () => setState(() => _reason = reason)),
+          const SizedBox(height: 12),
+          TextField(
+              controller: _detail,
+              maxLength: 500,
+              minLines: 2,
+              maxLines: 4,
+              style: TN.bodyLg,
+              decoration:
+                  const InputDecoration(hintText: '자세한 내용을 적어 주세요 (선택)')),
+          CheckboxListTile(
+              value: _block,
+              onChanged: (value) => setState(() => _block = value ?? false),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              controlAffinity: ListTileControlAffinity.leading,
+              activeColor: TN.primary,
+              title: Text('${widget.nickname}님도 차단하기', style: TN.bodyLg)),
+        ],
       );
 }
 
