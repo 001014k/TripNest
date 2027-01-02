@@ -43,6 +43,8 @@ import 'viewmodels/markers/marker_list_screen_viewmodel.dart';
 
 // 서비스 가져오기
 import 'services/auth/auth_service.dart';
+import 'services/auth/device_session_service.dart';
+import 'services/infrastructure/user_changes_service.dart';
 import 'services/markers/marker_service.dart';
 import 'services/notifications/notification_service.dart';
 import 'services/shared_links/link_share_key_service.dart';
@@ -172,6 +174,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   StreamSubscription<AuthState>? _authSub;
   StreamSubscription? _uriSub;
   StreamSubscription<RemoteMessage>? _pushSub;
+  RealtimeChannel? _deviceChannel;
+  String? _deviceOwner;
+  Future<void> _deviceCheck = Future.value();
 
   @override
   void initState() {
@@ -183,6 +188,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _listenToOpenedPush();
     _authSub = AuthService().authStateChanges.listen((data) {
       if (data.event == AuthChangeEvent.signedOut) {
+        _watchDevice(null);
+        if (data.signOutReason != null &&
+            data.signOutReason != SignOutReason.userInitiated) {
+          DeviceSessionService.notice.value ??=
+              DeviceSessionService.expiredNotice;
+        }
         unawaited(
             _bestEffort(() => NotificationService().clearSignedOutDevice()));
         unawaited(_bestEffort(() => LinkShareKeyService().sync()));
@@ -198,7 +209,45 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     });
   }
 
+  /// 로그인·실행·복귀가 겹쳐도 차례로 확인합니다. 이 기기를 더 쓸 수 없으면 로그아웃합니다.
+  Future<bool> _checkDevice() {
+    final result = _deviceCheck.then((_) async {
+      final user = AuthService().currentUser;
+      if (user == null) return false;
+      _watchDevice(user.id);
+      final service = DeviceSessionService();
+      switch (await service.claim().timeout(const Duration(seconds: 10))) {
+        case DeviceSession.replaced:
+          await service.leave();
+          return false;
+        case DeviceSession.tookOver:
+          // 서버가 이전 열쇠를 모두 지웠으므로 새로 받게 합니다.
+          await _bestEffort(() => LinkShareKeyService().clear());
+        case DeviceSession.active:
+      }
+      return true;
+    }).catchError((Object error) {
+      // 인터넷이 없을 때 로그아웃시키지 않습니다. 다음 실행이나 복귀에서 다시 확인합니다.
+      debugPrint('기기 확인 보류: ${error.runtimeType}');
+      return true;
+    });
+    _deviceCheck = result;
+    return result;
+  }
+
+  /// 켜 둔 채로 다른 기기에서 로그인하면 바로 알아차리게 합니다.
+  void _watchDevice(String? userId) {
+    if (!mounted || userId == _deviceOwner) return;
+    _deviceOwner = userId;
+    unawaited(_deviceChannel?.unsubscribe());
+    _deviceChannel = userId == null
+        ? null
+        : UserChangesService().watch('device-session-$userId', userId,
+            {'device_session_changes': () => unawaited(_checkDevice())});
+  }
+
   Future<void> _initializeBackgroundServices() async {
+    if (!await _checkDevice()) return;
     await Future.wait([
       _bestEffort(() => NotificationService().initializePushNotifications()),
       _bestEffort(() => MarkerService().syncOfflineMarkers()),
@@ -237,6 +286,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(_checkDevice());
       final context = navigatorKey.currentContext;
       if (context != null) {
         handleIncomingSharedAddress(context);
@@ -250,6 +300,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _authSub?.cancel();
     _uriSub?.cancel();
     _pushSub?.cancel();
+    unawaited(_deviceChannel?.unsubscribe());
     super.dispose();
   }
 

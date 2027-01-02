@@ -1,3 +1,4 @@
+import '../../services/auth/device_session_service.dart';
 import '../../navigation/app_page_route.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -41,6 +42,8 @@ class _CombinedLoginViewState extends State<_CombinedLoginBody> {
   @override
   void initState() {
     super.initState();
+    DeviceSessionService.notice.addListener(_showSignOutNotice);
+    _showSignOutNotice();
     _viewModel = context.read<LoginViewModel>();
     _loadPreferences();
 
@@ -82,8 +85,21 @@ class _CombinedLoginViewState extends State<_CombinedLoginBody> {
     });
   }
 
+  /// 다른 기기 로그인 등으로 로그아웃된 이유를 한 번만 알려 줍니다.
+  void _showSignOutNotice() {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        final notice = DeviceSessionService.notice.value;
+        if (!mounted || notice == null) return;
+        DeviceSessionService.notice.value = null;
+        ScaffoldMessenger.of(context).showSnackBar(appSnackBar(notice));
+      })
+      ..ensureVisualUpdate();
+  }
+
   @override
   void dispose() {
+    DeviceSessionService.notice.removeListener(_showSignOutNotice);
     _authSubscription.cancel();
     _emailController.dispose();
     _passwordController.dispose();

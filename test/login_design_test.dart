@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:fluttertrip/services/auth/device_session_service.dart';
 import 'package:fluttertrip/views/auth/login_option_view.dart';
 
 void main() {
@@ -19,6 +20,26 @@ void main() {
     );
   });
   tearDownAll(() => Supabase.instance.dispose());
+
+  testWidgets('로그아웃된 이유를 로그인 화면에서 한 번만 알려 준다', (tester) async {
+    DeviceSessionService.notice.value = DeviceSessionService.replacedNotice;
+    await tester.pumpWidget(const MaterialApp(home: CombinedLoginView()));
+    await tester.pump();
+    expect(find.text(DeviceSessionService.replacedNotice), findsOneWidget);
+    expect(DeviceSessionService.notice.value, isNull);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(find.text(DeviceSessionService.replacedNotice), findsNothing);
+    // 화면이 이미 떠 있을 때 이유가 늦게 도착해도 보여 줍니다.
+    DeviceSessionService.notice.value = DeviceSessionService.expiredNotice;
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(DeviceSessionService.expiredNotice), findsOneWidget);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+  });
 
   testWidgets(
       'Login layout, password visibility, validation and recovery navigation',
