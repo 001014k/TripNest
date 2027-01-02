@@ -1,3 +1,5 @@
+import '../../services/location/location_access.dart';
+import '../../widgets/location/ensure_location.dart';
 import '../../widgets/planner/planner_session_navigator.dart';
 import '../../widgets/planner/ai_answer_text.dart';
 import '../../models/planner/place_answer_section.dart';
@@ -338,7 +340,12 @@ class _ChatRecommendationScreenState extends State<ChatRecommendationScreen>
                       showDragHandle: false,
                       builder: (_) => TripOptionsSheet(
                         mode: mode,
-                        locate: vm.getPlannerLocation,
+                        // 못 쓰게 되면 시트가 지역을 직접 입력하게 안내합니다.
+                        locate: () async =>
+                            await ensureLocation(context, guide: false) ==
+                                    LocationStatus.ready
+                                ? vm.getPlannerLocation()
+                                : null,
                       ),
                     );
                     if (!context.mounted || request == null || vm.isLoading) {

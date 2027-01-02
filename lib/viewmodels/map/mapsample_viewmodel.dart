@@ -1,3 +1,4 @@
+import '../../services/location/location_access.dart';
 import '../../services/places/place_reference.dart';
 import '../../services/places/place_text_resolver.dart';
 import 'package:flutter/foundation.dart' show SynchronousFuture;
@@ -13,7 +14,6 @@ import 'package:flutter/material.dart';
 import '../../models/markers/place_keywords.dart';
 import '../../services/lists/list_bookmark_service.dart';
 import 'package:uuid/uuid.dart';
-import 'package:location/location.dart' as location;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:google_maps_cluster_manager/google_maps_cluster_manager.dart'
     as cluster_manager;
@@ -336,7 +336,6 @@ class MapSampleViewModel extends ChangeNotifier {
     }
   }
 
-  final location.Location _location = location.Location();
   late Set<Marker> _markers = {};
   GoogleMapController? controller;
 
@@ -1064,29 +1063,6 @@ class MapSampleViewModel extends ChangeNotifier {
     );
   }
 
-  void getLocation() async {
-    final hasPermission = await _location.hasPermission();
-    if (hasPermission == location.PermissionStatus.denied) {
-      final requested = await _location.requestPermission();
-      if (requested != location.PermissionStatus.granted) {
-        // 권한이 없을 때 처리
-        return;
-      }
-    }
-    final locationData = await _location.getLocation();
-    _currentLocation = LatLng(locationData.latitude, locationData.longitude);
-    notifyListeners();
-
-    // 위치 변경 스트림 구독
-    _location.onLocationChanged.listen((location.LocationData newLocationData) {
-      _currentLocation = LatLng(
-        newLocationData.latitude,
-        newLocationData.longitude,
-      );
-      notifyListeners();
-    });
-  }
-
   // 리스트에 있는 마커를 필터링하여 지도에 표시
   void setFilteredMarkers(List<Marker> markers) {
     _clearRoutePins();
@@ -1128,49 +1104,40 @@ class MapSampleViewModel extends ChangeNotifier {
     return lists;
   }
 
-  Future<void> checkLocationPermissionAndFetch() async {
-    debugPrint('📍 checkLocationPermissionAndFetch 호출됨');
+  /// 이미 허용한 사람의 현재 위치를 미리 찾습니다. 앱을 켤 때 부르므로 묻지 않습니다.
+  Future<void> loadLocationIfAllowed() async {
+    if (!await LocationAccess.ready() || !await _fetchLocation()) return;
+    if (controller != null) {
+      moveToCurrentLocation();
+    } else {
+      Future.delayed(const Duration(milliseconds: 500), () {
+        if (!_isDisposed && controller != null) moveToCurrentLocation();
+      });
+    }
+  }
+
+  /// 현재 위치를 새로 찾아 지도를 옮깁니다. 찾지 못하면 false입니다.
+  Future<bool> moveToMyLocation() async {
+    if (!await _fetchLocation()) return false;
+    moveToCurrentLocation();
+    return true;
+  }
+
+  Future<bool> _fetchLocation() async {
     try {
-      LocationPermission permission = await Geolocator.checkPermission();
-
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) {
-          debugPrint('❌ 위치 권한이 거부되었습니다.');
-          return;
-        }
-      }
-
-      if (permission == LocationPermission.deniedForever) {
-        debugPrint('❌ 위치 권한이 영구적으로 거부되었습니다.');
-        return;
-      }
-
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
           timeLimit: Duration(seconds: 8),
         ),
       );
-      if (_isDisposed) return;
-
+      if (_isDisposed) return false;
       _currentLocation = LatLng(position.latitude, position.longitude);
-
-      if (controller != null) {
-        moveToCurrentLocation();
-      } else {
-        Future.delayed(const Duration(milliseconds: 500), () {
-          if (!_isDisposed && controller != null && _currentLocation != null) {
-            moveToCurrentLocation();
-          }
-        });
-      }
-
       notifyListeners();
-    } on TimeoutException {
-      debugPrint('⚠️ 현재 위치 조회 시간이 초과되었습니다. 지도 화면에서 다시 시도합니다.');
+      return true;
     } catch (error) {
-      debugPrint('⚠️ 현재 위치를 불러오지 못했습니다: $error');
+      debugPrint('현재 위치를 찾지 못했습니다: ${error.runtimeType}');
+      return false;
     }
   }
 

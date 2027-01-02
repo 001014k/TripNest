@@ -7,7 +7,13 @@ import 'package:fluttertrip/widgets/common/app_snack.dart';
 /// 작은 화면이나 큰 글자 설정에서도 위치 복구 안내를 스크롤할 수 있게 합니다.
 class NearbyLocationNotice extends StatelessWidget {
   const NearbyLocationNotice(
-      {super.key, required this.onRetry, this.needsSettings = true});
+      {super.key,
+      required this.onRetry,
+      this.needsSettings = true,
+      this.needsTerms = false});
+
+  /// 위치기반서비스 약관에 동의하지 않았으면 true입니다.
+  final bool needsTerms;
 
   /// 위치 기능이나 권한이 꺼져 있으면 true, 허용했지만 위치를 못 찾았으면 false입니다.
   final bool needsSettings;
@@ -122,16 +128,19 @@ class NearbyLocationNotice extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-                needsSettings
-                    ? '내 주변의 여행 이야기를 보여드리기 위해\n위치 서비스가 필요해요.'
-                    : '위치 신호가 약하면 시간이 걸릴 수 있어요.\n잠시 후 다시 시도해 주세요.',
+                needsTerms
+                    ? '내 주변의 여행 이야기를 보려면\n위치기반서비스 약관 동의가 필요해요.'
+                    : needsSettings
+                        ? '내 주변의 여행 이야기를 보여드리기 위해\n위치 서비스가 필요해요.'
+                        : '위치 신호가 약하면 시간이 걸릴 수 있어요.\n잠시 후 다시 시도해 주세요.',
                 textAlign: TextAlign.center,
                 style: TN.bodyMd),
             if (needsSettings) ...[
               const SizedBox(height: 16),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: BoxDecoration(
                     color: TN.surfaceContainerLow,
                     borderRadius: BorderRadius.circular(TN.radiusMd)),
@@ -139,7 +148,9 @@ class NearbyLocationNotice extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                          ios ? '설정 > 개인정보 보호 > 위치 서비스에서' : '설정 > 위치에서 위치 사용을 켜고',
+                          ios
+                              ? '설정 > 개인정보 보호 > 위치 서비스에서'
+                              : '설정 > 위치에서 위치 사용을 켜고',
                           style: TN.bodySm),
                       const SizedBox(height: 4),
                       const Text('TripNest의 위치 접근을 허용해 주세요.', style: TN.bodySm),
@@ -159,31 +170,32 @@ class NearbyLocationNotice extends StatelessWidget {
                         borderRadius: BorderRadius.circular(TN.radiusMd)),
                     textStyle: const TextStyle(
                         fontSize: 15, fontWeight: FontWeight.w600)),
-                child: const Text('다시 시도하기'),
+                child: Text(needsTerms ? '약관 확인하기' : '다시 시도하기'),
               ),
             ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: OutlinedButton(
-                onPressed: () => _showHelp(context),
-                style: OutlinedButton.styleFrom(
-                    foregroundColor: TN.onSurface,
-                    backgroundColor: TN.surface,
-                    side: TN.hairline,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(TN.radiusMd)),
-                    textStyle: const TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.w600)),
-                child: const Text('위치 설정 방법 보기'),
+            if (!needsTerms) const SizedBox(height: 8),
+            if (!needsTerms)
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: OutlinedButton(
+                  onPressed: () => _showHelp(context),
+                  style: OutlinedButton.styleFrom(
+                      foregroundColor: TN.onSurface,
+                      backgroundColor: TN.surface,
+                      side: TN.hairline,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(TN.radiusMd)),
+                      textStyle: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w600)),
+                  child: const Text('위치 설정 방법 보기'),
+                ),
               ),
-            ),
           ]),
         ),
         const SizedBox(height: 16),
         Text(
-            needsSettings
+            needsSettings || needsTerms
                 ? '위치를 허용하지 않아도 최근·인기 이야기는 볼 수 있어요.'
                 : '최근·인기 이야기는 지금도 볼 수 있어요.',
             textAlign: TextAlign.center,

@@ -63,6 +63,37 @@ class ConsentService {
     agreed ? _aiAgreed.add(userId) : _aiAgreed.remove(userId);
   }
 
+  static String _locationKey(String userId) => 'consent-location:$userId';
+
+  /// 위치기반서비스 약관의 지금 버전에 동의했는지입니다.
+  /// 동의한 기기는 인터넷이 없어도 지도에서 위치를 쓸 수 있게 기억합니다.
+  Future<bool> isLocationAgreed(String userId) async {
+    const document = LegalDocument.location;
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString(_locationKey(userId)) == document.version) return true;
+    final agreed =
+        _agreed((await _latest(userId))[document.name], document.version);
+    if (agreed) await _rememberLocation(userId, true);
+    return agreed;
+  }
+
+  Future<void> saveLocation(String userId) async {
+    await _client.from('user_consents').insert({
+      'document': LegalDocument.location.name,
+      'version': LegalDocument.location.version,
+      'agreed': true,
+    });
+    await _rememberLocation(userId, true);
+  }
+
+  Future<void> _rememberLocation(String userId, bool agreed) async {
+    final prefs = await SharedPreferences.getInstance();
+    agreed
+        ? await prefs.setString(
+            _locationKey(userId), LegalDocument.location.version)
+        : await prefs.remove(_locationKey(userId));
+  }
+
   /// 화면에 보여 준 모든 항목의 선택을 한 번에 기록합니다.
   Future<void> save(String userId, Set<LegalDocument> agreed) async {
     if (!agreed.containsAll(_required)) {
@@ -78,5 +109,6 @@ class ConsentService {
     ]);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_key(userId), _current);
+    await _rememberLocation(userId, agreed.contains(LegalDocument.location));
   }
 }

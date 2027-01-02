@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:fluttertrip/services/location/location_access.dart';
 import 'package:fluttertrip/models/onboarding/feature_guide.dart';
 import 'package:provider/provider.dart';
 import 'package:fluttertrip/viewmodels/friends/friend_management_viewmodel.dart';
@@ -211,6 +212,7 @@ void main() {
     expect(find.text('공유할 장소가 없어요. 먼저 지도에서 장소를 저장해 주세요.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  setUp(() => LocationAccess.termsCheck = () async => true);
   testWidgets('Nearby location stops waiting after five seconds',
       (tester) async {
     const channel = MethodChannel('flutter.baseflow.com/geolocator');

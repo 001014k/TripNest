@@ -1,3 +1,5 @@
+import '../../services/location/location_access.dart';
+import '../location/ensure_location.dart';
 import 'home_skeleton.dart';
 import '../common/app_overlays.dart';
 import '../weather/weather_forecast_sheet.dart';
@@ -105,6 +107,7 @@ class _HomeWeatherCardState extends State<HomeWeatherCard>
     );
     if (city == null || !mounted) return;
     if (city.$1 == '현재 위치') {
+      if (await ensureLocation(context) != LocationStatus.ready) return;
       await _model.useCurrentLocation();
     } else {
       await _model.selectRegion(city.$1, city.$2, city.$3);

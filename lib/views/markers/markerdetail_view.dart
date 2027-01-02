@@ -1,3 +1,5 @@
+import '../../services/location/location_access.dart';
+import '../../widgets/location/ensure_location.dart';
 import '../../widgets/common/tn_skeleton.dart';
 import '../../models/places/place_photo.dart';
 import '../../widgets/places/lazy_place_photo.dart';
@@ -73,7 +75,7 @@ class _MarkerDetailViewState extends State<MarkerDetailView> {
   void _showNavigationSheet(BuildContext ctx, MarkerDetailViewModel vm) {
     showAppSheet<void>(
       context: ctx,
-      builder: (_) => _NavigationSheet(vm: vm),
+      builder: (_) => _NavigationSheet(vm: vm, host: context),
     );
   }
 
@@ -1115,20 +1117,28 @@ Future<void> _runExternalAction(
 }
 
 class _NavigationSheet extends StatelessWidget {
-  const _NavigationSheet({required this.vm});
+  const _NavigationSheet({required this.vm, required this.host});
   final MarkerDetailViewModel vm;
+
+  /// 이 시트는 앱을 고르면 바로 닫히므로, 안내는 아래 화면에 띄웁니다.
+  final BuildContext host;
+
+  Future<void> _openRoute(Future<String?> Function() open) async {
+    if (await ensureLocation(host) != LocationStatus.ready) return;
+    if (host.mounted) await _runExternalAction(host, open);
+  }
 
   @override
   Widget build(BuildContext context) {
     final apps = [
       _NavApp('구글맵', 'assets/GoogleMap.png',
-          () => _runExternalAction(context, vm.openGoogleMaps)),
+          () => _openRoute(vm.openGoogleMaps)),
       _NavApp('카카오맵', 'assets/kakaomap.png',
-          () => _runExternalAction(context, vm.openKakaoMap)),
+          () => _openRoute(vm.openKakaoMap)),
       _NavApp('네이버맵', 'assets/NaverMap.png',
-          () => _runExternalAction(context, vm.openNaverMap)),
+          () => _openRoute(vm.openNaverMap)),
       _NavApp('티맵', 'assets/Tmap.png',
-          () => _runExternalAction(context, vm.openTmap)),
+          () => _openRoute(vm.openTmap)),
     ];
 
     return AppSheet(

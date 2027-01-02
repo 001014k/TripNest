@@ -1,3 +1,5 @@
+import '../../services/location/location_access.dart';
+import '../../widgets/location/ensure_location.dart';
 import '../../models/places/place_photo.dart';
 import 'dart:async';
 import '../../widgets/onboarding/screen_guide_target.dart';
@@ -51,7 +53,7 @@ class CommunityBoardView extends StatelessWidget {
 }
 
 /// 내 주변 이야기를 못 보여 준 까닭입니다.
-enum _LocationIssue { settings, notFound }
+enum _LocationIssue { terms, settings, notFound }
 
 class _CommunityBoardBody extends StatefulWidget {
   const _CommunityBoardBody();
@@ -91,24 +93,13 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
     // 권한 문제일 때만 설정을 안내하고, 단순히 못 찾았으면 다시 시도를 권합니다.
     var issue = _LocationIssue.notFound;
     try {
-      if (!await Geolocator.isLocationServiceEnabled()
-          .timeout(const Duration(seconds: 2))) {
-        issue = _LocationIssue.settings;
-        throw StateError('위치 서비스를 켜주세요.');
-      }
-      var permission = await Geolocator.checkPermission()
-          .timeout(const Duration(seconds: 2));
+      final status = await ensureLocation(context, guide: false);
       if (!mounted || request != _nearbyRequest) return;
-      if (permission == LocationPermission.denied) {
-        setState(() => _locationProgress = '위치 권한을 허용하면 주변 이야기를 볼 수 있어요.');
-        permission = await Geolocator.requestPermission();
-        if (!mounted || request != _nearbyRequest) return;
-        setState(() => _locationProgress = '현재 위치를 확인하고 있어요…');
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        issue = _LocationIssue.settings;
-        throw StateError('내 주변 이야기를 보려면 위치 권한이 필요해요.');
+      if (status != LocationStatus.ready) {
+        issue = status == LocationStatus.needsTerms
+            ? _LocationIssue.terms
+            : _LocationIssue.settings;
+        throw StateError('위치를 쓸 수 없습니다.');
       }
       final position = await Geolocator.getCurrentPosition(
               locationSettings: const LocationSettings(
@@ -236,6 +227,7 @@ class _CommunityBoardBodyState extends State<_CommunityBoardBody> {
                       return NearbyLocationNotice(
                           needsSettings:
                               _locationIssue == _LocationIssue.settings,
+                          needsTerms: _locationIssue == _LocationIssue.terms,
                           onRetry: () => _selectTab(2));
                     }
                     if (_tab == 2 && _locating) {

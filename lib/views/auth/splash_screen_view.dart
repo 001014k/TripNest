@@ -72,7 +72,7 @@ class _SplashScreenViewState extends State<SplashScreenView>
   List<Future<void>> _loadHomeData(String userId) {
     if (!mounted) return const [];
     unawaited(
-      context.read<MapSampleViewModel>().checkLocationPermissionAndFetch(),
+      context.read<MapSampleViewModel>().loadLocationIfAllowed(),
     );
     return [
       handleIncomingSharedAddress(context, navigateToSharedLink: false)

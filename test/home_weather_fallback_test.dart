@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fluttertrip/services/location/location_access.dart';
 import 'package:fluttertrip/services/weather/weather_service.dart';
 import 'package:fluttertrip/viewmodels/home/home_weather_viewmodel.dart';
 import 'package:fluttertrip/widgets/home/home_weather_card.dart';
@@ -18,6 +19,7 @@ void main() {
   final seoul = WeatherService.grid(37.5665, 126.978);
   final busan = WeatherService.grid(35.1796, 129.0756);
 
+  late int asked;
   late bool serviceEnabled;
   late int permission; // 0: 거부, 2: 앱 사용 중 허용
   late bool locationFails;
@@ -28,6 +30,8 @@ void main() {
   late HomeWeatherViewModel model;
 
   setUp(() {
+    LocationAccess.termsCheck = () async => true;
+    asked = 0;
     serviceEnabled = true;
     permission = 2;
     locationFails = false;
@@ -39,8 +43,10 @@ void main() {
       switch (call.method) {
         case 'isLocationServiceEnabled':
           return serviceEnabled;
-        case 'checkPermission':
         case 'requestPermission':
+          asked++;
+          return permission;
+        case 'checkPermission':
           return permission;
         case 'getCurrentPosition':
           if (locationFails) throw TimeoutException('위치 시간 초과');
@@ -100,6 +106,21 @@ void main() {
     expect(model.error, isNull);
     expect(model.loading, isFalse);
   }
+
+  test('홈 날씨는 권한을 묻지 않고, 약관에 동의하지 않으면 서울을 보여 준다', () async {
+    permission = 0;
+    await model.initialize();
+    await model.reload();
+    permission = 2;
+    LocationAccess.termsCheck = () async => false;
+    await model.reload();
+    expect(asked, 0);
+    expect(model.region, '서울');
+    expect(requested, everyElement(seoul));
+    LocationAccess.termsCheck = () async => true;
+    await model.reload();
+    expect(requested.last, busan);
+  });
 
   test('위치 권한이 없으면 서울 날씨를 보여준다', () async {
     permission = 0;

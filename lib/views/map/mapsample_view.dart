@@ -1,3 +1,5 @@
+import '../../services/location/location_access.dart';
+import '../../widgets/location/ensure_location.dart';
 import '../../widgets/places/displayed_place_photos.dart';
 import '../../widgets/map/map_place_info_sheet.dart';
 import '../../viewmodels/markers/marker_list_screen_viewmodel.dart';
@@ -1199,12 +1201,30 @@ class _MapSampleViewState extends State<MapSampleView>
             icon: Icons.my_location_rounded,
             tooltip: '현재 위치',
             color: TN.primary,
-            onPressed: () {
-              ScaffoldMessenger.of(context)
-                  .showSnackBar(appSnackBar('현재 위치로 이동합니다'));
-              _viewModel.moveToCurrentLocation();
-            }),
+            onPressed: _goToMyLocation),
       ]);
+
+  bool _findingMe = false;
+
+  /// 누를 때마다 현재 위치를 새로 찾습니다.
+  Future<void> _goToMyLocation() async {
+    if (_findingMe) return;
+    _findingMe = true;
+    try {
+      if (await ensureLocation(context) != LocationStatus.ready || !mounted) {
+        return;
+      }
+      showAppSnack(context, '현재 위치를 찾고 있어요.');
+      final found = await _viewModel.moveToMyLocation();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      if (!found) {
+        showAppSnack(context, '현재 위치를 찾지 못했어요. 잠시 후 다시 시도해 주세요.');
+      }
+    } finally {
+      _findingMe = false;
+    }
+  }
 
   Widget _plannerButton() => DecoratedBox(
         decoration: const ShapeDecoration(shape: StadiumBorder(), shadows: [
@@ -1520,7 +1540,8 @@ class _MapSampleViewState extends State<MapSampleView>
                           zoom: 15.0,
                         ),
                         zoomControlsEnabled: false,
-                        myLocationEnabled: true,
+                        // 약관과 권한을 확인하고 위치를 찾은 뒤에만 내 위치를 표시합니다.
+                        myLocationEnabled: viewModel.currentLocation != null,
                         myLocationButtonEnabled: false,
                         markers: {
                           // 1. 기존 사용자 마커들 (클러스터 등)

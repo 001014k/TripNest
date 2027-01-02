@@ -76,9 +76,9 @@
         <key>NSAllowsArbitraryLoadsInWebContent</key>
         <true/>
         <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-        <string>앱 사용 중 위치 정보 접근을 위해 필요합니다.</string>
+        <string>내 위치 표시, 거리 계산, 주변 장소와 이야기, 날씨, AI 추천에 현재 위치를 사용합니다.</string>
         <key>NSLocationWhenInUseUsageDescription</key>
-        <string>앱 사용 중 위치 정보 접근을 위해 필요합니다.</string>
+        <string>내 위치 표시, 거리 계산, 주변 장소와 이야기, 날씨, AI 추천에 현재 위치를 사용합니다.</string>
         <key>UIApplicationSupportsIndirectInputEvents</key>
         <true/>
         <key>UILaunchStoryboardName</key>

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'dart:ui' show Locale;
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
+import '../../services/location/location_access.dart';
 import '../../services/weather/weather_service.dart';
 import '../../models/weather/weather_forecast.dart';
 
@@ -157,16 +158,9 @@ class HomeWeatherViewModel extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        throw StateError('위치 서비스를 켜거나 지역을 직접 선택해 주세요.');
-      }
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission != LocationPermission.always &&
-          permission != LocationPermission.whileInUse) {
-        throw StateError('위치 접근을 허용하거나 지역을 직접 선택해 주세요.');
+      // 홈이 열리거나 앱으로 돌아올 때마다 부르므로 여기서는 권한을 묻지 않습니다.
+      if (!await LocationAccess.ready()) {
+        throw StateError('현재 위치를 쓸 수 없습니다.');
       }
       final position = await Geolocator.getCurrentPosition(
           locationSettings: const LocationSettings(

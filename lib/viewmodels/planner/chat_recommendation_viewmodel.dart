@@ -1,3 +1,4 @@
+import '../../services/location/location_access.dart';
 import '../../services/places/nearby_place_search.dart';
 import '../../services/ai/planner_prompts.dart';
 import '../../models/planner/trip_history_controller.dart';
@@ -773,21 +774,8 @@ class ChatRecommendationViewModel extends ChangeNotifier {
 
   Future<String> _getCurrentLocationContext() async {
     try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        return '사용자 현재 위치 (위치 서비스 꺼짐)';
-      }
-
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) {
-          return '사용자 현재 위치 (권한 거부됨)';
-        }
-      }
-      if (permission == LocationPermission.deniedForever) {
-        return '사용자 현재 위치 (권한 영구 거부됨)';
-      }
+      // 약관과 권한은 화면이 먼저 확인합니다.
+      if (!await LocationAccess.ready()) return '사용자 현재 위치 (쓸 수 없음)';
 
       Position position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(

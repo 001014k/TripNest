@@ -1,3 +1,4 @@
+import '../../services/location/location_access.dart';
 import '../../models/places/place_photo.dart';
 import 'dart:async';
 import '../../services/places/place_reference.dart';
@@ -277,31 +278,15 @@ class MarkerDetailViewModel extends ChangeNotifier {
   // 현재 위치 기반 거리 + 도보 시간 계산
   Future<void> _calculateDistanceAndWalkTime() async {
     if (_marker.position.latitude == 0 && _marker.position.longitude == 0) {
-      _distance = '–';
+      _distance = null;
       _walkTime = null;
       return;
     }
 
     try {
-      // 위치 권한 및 서비스 확인
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        _distance = '위치 서비스 OFF';
-        _walkTime = null;
-        return;
-      }
-
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) {
-          _distance = '위치 권한 필요';
-          _walkTime = null;
-          return;
-        }
-      }
-      if (permission == LocationPermission.deniedForever) {
-        _distance = '위치 권한 영구 거부';
+      // 화면이 열릴 때 도는 계산이라 권한을 묻지 않고, 쓸 수 없으면 거리를 숨깁니다.
+      if (!await LocationAccess.ready()) {
+        _distance = null;
         _walkTime = null;
         return;
       }
@@ -335,7 +320,7 @@ class MarkerDetailViewModel extends ChangeNotifier {
           : '도보 ${(walkMinutes / 60).toStringAsFixed(1)}시간';
     } catch (e) {
       debugPrint('거리 계산 오류: $e');
-      _distance = '–';
+      _distance = null;
       _walkTime = null;
     }
   }
@@ -365,18 +350,10 @@ class MarkerDetailViewModel extends ChangeNotifier {
 
 // Google Maps (웹 URL이므로 기존 코드 유지 + 에러 처리 강화)
   /// 길찾기 출발지로 쓸 현재 위치입니다.
-  /// 위치 서비스가 꺼져 있거나 권한이 없으면, 앱을 열지 못한 이유를 [error]로 알려 줘요.
+  /// 약관과 권한은 화면이 먼저 확인합니다.
   Future<({Position? position, String? error})> _routeStart() async {
-    if (!await Geolocator.isLocationServiceEnabled()) {
-      return (position: null, error: '길찾기를 하려면 위치 서비스를 켜 주세요.');
-    }
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) {
-      return (position: null, error: '길찾기를 하려면 위치 권한이 필요해요. 설정에서 허용해 주세요.');
+    if (!await LocationAccess.ready()) {
+      return (position: null, error: '길찾기를 하려면 현재 위치가 필요해요.');
     }
     final position = await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
