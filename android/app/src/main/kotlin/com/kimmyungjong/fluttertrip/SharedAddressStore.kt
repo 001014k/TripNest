@@ -23,11 +23,15 @@ object SharedAddressStore {
     }
 
     @Synchronized
-    fun add(context: Context, text: String) {
+    fun add(context: Context, text: String): String {
         val line = text.replace(Regex("\\s+"), " ").trim()
         val lines = lines(context)
         if (line !in lines) write(context, lines + line)
+        return line
     }
+
+    @Synchronized
+    fun remove(context: Context, line: String) = write(context, lines(context) - line)
 
     @Synchronized
     fun read(context: Context): String? {

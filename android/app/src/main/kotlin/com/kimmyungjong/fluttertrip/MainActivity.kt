@@ -27,6 +27,17 @@ class MainActivity: FlutterActivity() {
                             SharedAddressStore.clear(applicationContext)
                             result.success(true)
                         }
+                        "getShareKeyOwner" ->
+                            result.success(ShareKeyStore.read(applicationContext)?.owner)
+                        "saveShareKey" -> {
+                            ShareKeyStore.save(applicationContext, ShareKeyStore.ShareKey(
+                                call.argument<String>("key")!!,
+                                call.argument<String>("owner")!!,
+                                call.argument<String>("url")!!))
+                            result.success(null)
+                        }
+                        "clearShareKey" ->
+                            result.success(ShareKeyStore.clear(applicationContext))
                         else -> result.notImplemented()
                     }
                 } catch (_: java.io.IOException) {

@@ -45,6 +45,7 @@ import 'viewmodels/markers/marker_list_screen_viewmodel.dart';
 import 'services/auth/auth_service.dart';
 import 'services/markers/marker_service.dart';
 import 'services/notifications/notification_service.dart';
+import 'services/shared_links/link_share_key_service.dart';
 
 // 화면 가져오기
 import 'views/auth/forgot_password_view.dart';
@@ -170,6 +171,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   StreamSubscription<Uri?>? _sub;
   StreamSubscription<AuthState>? _authSub;
   StreamSubscription? _uriSub;
+  StreamSubscription<RemoteMessage>? _pushSub;
 
   @override
   void initState() {
@@ -178,10 +180,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
 
     unawaited(_initializeBackgroundServices());
+    _listenToOpenedPush();
     _authSub = AuthService().authStateChanges.listen((data) {
       if (data.event == AuthChangeEvent.signedOut) {
         unawaited(
             _bestEffort(() => NotificationService().clearSignedOutDevice()));
+        unawaited(_bestEffort(() => LinkShareKeyService().sync()));
         return;
       }
       final user = data.session?.user;
@@ -198,7 +202,27 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     await Future.wait([
       _bestEffort(() => NotificationService().initializePushNotifications()),
       _bestEffort(() => MarkerService().syncOfflineMarkers()),
+      _bestEffort(() => LinkShareKeyService().sync()),
     ]);
+  }
+
+  /// 앱이 꺼져 있거나 뒤에 있을 때 도착한 알림을 눌러 들어온 경우입니다.
+  void _listenToOpenedPush() {
+    if (kIsWeb || Firebase.apps.isEmpty) return;
+    void open(RemoteMessage? message) {
+      final type = message?.data['type'];
+      if (type is! String || !type.startsWith('shared_link')) return;
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          final context = navigatorKey.currentContext;
+          if (context != null) openSharedLinksFromPush(context);
+        })
+        ..ensureVisualUpdate();
+    }
+
+    _pushSub = FirebaseMessaging.onMessageOpenedApp.listen(open);
+    unawaited(_bestEffort(() async =>
+        open(await FirebaseMessaging.instance.getInitialMessage())));
   }
 
   Future<void> _bestEffort(Future<void> Function() task) async {
@@ -225,6 +249,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _sub?.cancel();
     _authSub?.cancel();
     _uriSub?.cancel();
+    _pushSub?.cancel();
     super.dispose();
   }
 

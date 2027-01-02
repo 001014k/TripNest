@@ -43,11 +43,7 @@ Future<void> handleIncomingSharedAddress(
 void _showIncoming(
     BuildContext context, SharedLinkViewModel viewModel, int count) {
   final navigator = Navigator.of(context);
-  String? current;
-  navigator.popUntil((route) {
-    current = route.settings.name;
-    return true;
-  });
+  final current = _currentRoute(navigator);
   if (_quietRoutes.contains(current)) return;
   viewModel.markImportsSeen();
   if (current == '/shared_link') return;
@@ -60,4 +56,25 @@ void _showIncoming(
       kind: AppSnackKind.info,
       actionLabel: '보기',
       onAction: () => navigator.pushNamed('/shared_link'));
+}
+
+String? _currentRoute(NavigatorState navigator) {
+  String? current;
+  navigator.popUntil((route) {
+    current = route.settings.name;
+    return true;
+  });
+  return current;
+}
+
+/// 장소를 찾았다는 알림을 누르면 공유 링크 화면을 엽니다.
+void openSharedLinksFromPush(BuildContext context) {
+  final navigator = Navigator.of(context);
+  final current = _currentRoute(navigator);
+  if (current == '/shared_link') return;
+  if (_quietRoutes.contains(current)) {
+    context.read<SharedLinkViewModel>().openImportsFromHome();
+  } else {
+    navigator.pushNamed('/shared_link');
+  }
 }

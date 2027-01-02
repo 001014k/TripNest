@@ -419,7 +419,7 @@ class ShareViewController: UIViewController {
         }
 
         if saveAddressToAppGroup(url) {
-            showSuccessAlert()
+            registerOnServer(url)
         } else {
             showFailureAlert(
                 message: "링크를 저장하지 못했어요. 다시 공유해 주세요."
@@ -487,14 +487,101 @@ class ShareViewController: UIViewController {
     }
 
     // ================================================================
+    // 서버 등록
+    // ================================================================
+
+    private static let keychainItem: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "tripnest.link-share-key",
+        kSecAttrAccount as String: "current",
+        kSecAttrAccessGroup as String: "group.com.kimmyungjong.fluttertrip",
+    ]
+
+    /// 앱이 로그인할 때 키체인에 넣어 둔 링크 등록 전용 열쇠를 읽는다.
+    private func shareKey() -> (key: String, url: URL)? {
+
+        var item: CFTypeRef?
+        let query = Self.keychainItem.merging(
+            [kSecReturnData as String: true]
+        ) { _, new in new }
+
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data,
+              let value = try? JSONDecoder().decode([String: String].self, from: data),
+              let key = value["key"],
+              let url = value["url"].flatMap(URL.init(string:)) else {
+            return nil
+        }
+
+        return (key, url)
+    }
+
+    /// 서버가 받으면 적어 둔 링크를 지우고, 받지 못하면 남겨서 앱이 처리하게 한다.
+    private func registerOnServer(_ address: String) {
+
+        guard let share = shareKey() else {
+            showSuccessAlert(registered: false)
+            return
+        }
+
+        var request = URLRequest(url: share.url, timeoutInterval: 6)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(share.key)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONEncoder().encode([
+            "action": "share",
+            "id": UUID().uuidString.lowercased(),
+            "url": address,
+        ])
+
+        URLSession.shared.dataTask(with: request) { [weak self] _, response, _ in
+
+            let status = (response as? HTTPURLResponse)?.statusCode
+
+            if status == 401 {
+                // 더는 쓸 수 없는 열쇠다. 앱을 열면 새로 받는다.
+                SecItemDelete(Self.keychainItem as CFDictionary)
+            }
+
+            if status == 202 {
+                self?.removeAddressFromAppGroup(address)
+            }
+
+            self?.showSuccessAlert(registered: status == 202)
+        }.resume()
+    }
+
+    private func removeAddressFromAppGroup(_ address: String) {
+
+        guard let fileURL = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: "group.com.kimmyungjong.fluttertrip"
+        )?.appendingPathComponent("shared_address.txt"),
+              let content = try? String(contentsOf: fileURL, encoding: .utf8) else {
+            return
+        }
+
+        let lines = content.components(separatedBy: .newlines)
+            .filter { !$0.isEmpty && $0 != address }
+
+        if lines.isEmpty {
+            try? FileManager.default.removeItem(at: fileURL)
+        } else {
+            try? lines.joined(separator: "\n")
+                .write(to: fileURL, atomically: true, encoding: .utf8)
+        }
+    }
+
+    // ================================================================
     // 결과 Alert
     // ================================================================
 
-    private func showSuccessAlert() {
+    private func showSuccessAlert(registered: Bool) {
 
         showAlert(
             title: "링크를 저장했어요",
-            message: "TripNest를 열면 장소를 찾아 드려요.",
+            message: registered
+                ? "앱을 열지 않아도 장소를 찾아 둘게요."
+                : "TripNest를 열면 장소를 찾아 드려요.",
             closesItself: true
         )
     }

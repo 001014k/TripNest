@@ -42,6 +42,20 @@ class SharedLinkService {
     });
   }
 
+  /// 공유 창이 서버에 맡겨 처리 중이거나 실패한 링크입니다.
+  Future<List<Map<String, dynamic>>> loadServerImports() async {
+    final user = _client.auth.currentUser;
+    if (user == null) return const [];
+    return _client
+        .from('shared_link_imports')
+        .select('id, url, status, message, created_at')
+        .eq('user_id', user.id)
+        .order('created_at', ascending: true);
+  }
+
+  Future<void> deleteServerImport(String id) =>
+      _client.from('shared_link_imports').delete().eq('id', id);
+
   Future<List<SharedLinkModel>> loadSharedLinks() => loadSharedLinksPage();
 
   Future<List<SharedLinkModel>> loadSharedLinksPage(

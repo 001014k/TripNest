@@ -51,6 +51,16 @@ import UserNotifications
             case "clearSharedAddress":
                 print("🔍 clearSharedAddress 처리 시작")
                 self?.handleClearSharedAddress(result: result)
+            case "getShareKeyOwner":
+                result(ShareKeychain.read()?["owner"])
+            case "saveShareKey":
+                let saved = (call.arguments as? [String: String]).map(ShareKeychain.save) ?? false
+                result(saved ? nil : FlutterError(
+                    code: "share_key", message: "공유 열쇠를 저장하지 못했습니다.", details: nil))
+            case "clearShareKey":
+                let key = ShareKeychain.read()?["key"]
+                ShareKeychain.clear()
+                result(key)
             default:
                 print("⚠️ 미구현 메서드 호출: \(call.method)")
                 result(FlutterMethodNotImplemented)
@@ -109,5 +119,38 @@ import UserNotifications
             print("⚠️ 공유 주소 삭제 실패: \(error)")
             result(false)
         }
+    }
+}
+
+/// 공유 창이 서버에 링크를 등록할 때만 쓰는 열쇠를 앱 그룹 키체인에 보관합니다.
+/// 로그인 정보가 아니며, 공유 창(ShareViewController)이 같은 항목을 읽습니다.
+enum ShareKeychain {
+    private static let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "tripnest.link-share-key",
+        kSecAttrAccount as String: "current",
+        kSecAttrAccessGroup as String: "group.com.kimmyungjong.fluttertrip",
+    ]
+
+    static func read() -> [String: String]? {
+        var item: CFTypeRef?
+        let search = query.merging([kSecReturnData as String: true]) { _, new in new }
+        guard SecItemCopyMatching(search as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data else { return nil }
+        return try? JSONDecoder().decode([String: String].self, from: data)
+    }
+
+    static func save(_ value: [String: String]) -> Bool {
+        guard let data = try? JSONEncoder().encode(value) else { return false }
+        clear()
+        let item = query.merging([
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]) { _, new in new }
+        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func clear() {
+        SecItemDelete(query as CFDictionary)
     }
 }

@@ -11,7 +11,27 @@ enum LinkImportState { waiting, working, failed }
 
 /// 공유받았지만 아직 장소를 찾지 못한 링크 하나입니다.
 class LinkImport {
-  LinkImport(this.url, {this.sharedText});
+  LinkImport(this.url, {this.sharedText}) : remoteId = null;
+
+  /// 공유 창이 서버에 맡긴 링크입니다. 서버가 처리하므로 기기에 적지 않습니다.
+  LinkImport.remote(Map<String, dynamic> row)
+      : url = row['url'] as String,
+        sharedText = null,
+        remoteId = row['id'] as String {
+    final started = DateTime.parse(row['created_at'] as String);
+    if (row['status'] == 'failed') {
+      state = LinkImportState.failed;
+      message = row['message'] as String?;
+    } else if (DateTime.now().difference(started) > remoteLimit) {
+      state = LinkImportState.failed;
+      message = '분석이 너무 오래 걸려 멈췄어요. 다시 시도해 주세요.';
+    } else {
+      state = LinkImportState.working;
+    }
+  }
+
+  static const remoteLimit = Duration(minutes: 5);
+  final String? remoteId;
   final String url;
   final String? sharedText;
   LinkImportState state = LinkImportState.waiting;
@@ -217,7 +237,7 @@ class SharedLinkQueue {
       await process(item);
       if (!_disposed) _items.remove(item);
     } on ExtractionLimitException {
-      wait(limitDelay, '한 시간에 분석할 수 있는 횟수를 다 썼어요. 잠시 뒤 이어서 찾을게요.');
+      wait(limitDelay, '지금 분석할 수 있는 횟수를 다 썼어요. 잠시 뒤 이어서 찾을게요.');
     } on FormatException catch (error) {
       fail(error.message);
     } on InstagramAccessException catch (error) {

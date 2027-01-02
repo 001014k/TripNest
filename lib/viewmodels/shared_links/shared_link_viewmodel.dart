@@ -134,7 +134,48 @@ class SharedLinkViewModel extends ChangeNotifier {
   bool _hasUnseenImports = false;
 
   /// 아직 장소를 찾지 못했거나 실패한 링크입니다.
-  List<LinkImport> get imports => _queue.items;
+  List<LinkImport> get imports {
+    final remote = {for (final item in _serverImports) item.url};
+    return [
+      ..._serverImports,
+      ..._queue.items.where((item) => !remote.contains(item.url)),
+    ];
+  }
+
+  List<LinkImport> _serverImports = const [];
+  int _serverRevision = 0;
+
+  /// 공유 창이 서버에 맡긴 링크의 상태를 읽습니다. 실패해도 저장된 링크는 그대로 보여 줍니다.
+  Future<void> loadServerImports() async {
+    final revision = ++_serverRevision;
+    try {
+      final rows = await _service.loadServerImports();
+      if (_disposed || revision != _serverRevision) return;
+      _serverImports = rows.map(LinkImport.remote).toList();
+      notifyListeners();
+    } catch (error) {
+      debugPrint('서버 처리 목록 조회 실패: ${error.runtimeType}');
+    }
+  }
+
+  Future<bool> _removeServerImport(String url) async {
+    final matches = _serverImports.where(
+        (item) => item.url == url && item.state == LinkImportState.failed);
+    if (matches.isEmpty) return false;
+    final item = matches.first;
+    _serverRevision++;
+    _serverImports = [
+      for (final other in _serverImports)
+        if (other != item) other
+    ];
+    notifyListeners();
+    try {
+      await _service.deleteServerImport(item.remoteId!);
+    } catch (error) {
+      debugPrint('서버 처리 기록 삭제 실패: ${error.runtimeType}');
+    }
+    return true;
+  }
 
   /// 링크 하나에서 장소를 찾아 저장할 때마다 알립니다.
   Stream<({String url, int places})> get imported => _imported.stream;
@@ -150,9 +191,21 @@ class SharedLinkViewModel extends ChangeNotifier {
   }
 
   Future<void> importLink(String url) => _queue.add(url);
-  Future<void> retryImport(String url) => _queue.retry(url);
-  Future<void> removeImport(String url) => _queue.remove(url);
-  void resumeImports() => _queue.resume();
+  Future<void> retryImport(String url) async => await _removeServerImport(url)
+      ? _queue.add(url)
+      : _queue.retry(url);
+  Future<void> removeImport(String url) async {
+    if (!await _removeServerImport(url)) await _queue.remove(url);
+  }
+
+  /// 앱을 켜거나 돌아왔을 때 남은 링크를 이어서 처리하고 서버의 상태를 읽습니다.
+  void resumeImports() {
+    _queue.resume();
+    unawaited(loadServerImports());
+  }
+
+  /// 알림을 눌러 들어왔을 때 홈에 도착하면 공유 링크 화면을 열게 합니다.
+  void openImportsFromHome() => _hasUnseenImports = true;
 
   Future<void> _importLink(LinkImport item) async {
     final url = item.url;
@@ -206,8 +259,14 @@ class SharedLinkViewModel extends ChangeNotifier {
 
     _realtimeChannel?.unsubscribe();
     _realtimeUserId = userId;
-    _realtimeChannel = changes.watch(
-        'shared-links-$userId', userId, {'shared_links': loadSharedLinks});
+    _realtimeChannel = changes.watch('shared-links-$userId', userId, {
+      // 서버가 처리를 끝내면 기록을 지우고 장소를 넣으므로 둘 다 다시 읽습니다.
+      'shared_links': () {
+        loadSharedLinks();
+        loadServerImports();
+      },
+      'shared_link_imports': loadServerImports,
+    });
   }
 
   String detectPlatformFromUrl(String url) => SharedLinkPlatform.detect(url);
