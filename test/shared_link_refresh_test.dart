@@ -39,6 +39,7 @@ void main() {
     final vm = SharedLinkViewModel(
         service: service,
         owner: () => 'user',
+        aiAgreed: () async => true,
         extractPlaces: (_, {sharedText}) async => [
               LinkPlacePreview(
                   url: '',

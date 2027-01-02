@@ -147,6 +147,7 @@ void main() {
       final vm = SharedLinkViewModel(
           service: service,
           owner: () => 'me',
+          aiAgreed: () async => true,
           extractPlaces: (url, {sharedText}) {
             extracted.add(url);
             return Completer<List<LinkPlacePreview>>().future;

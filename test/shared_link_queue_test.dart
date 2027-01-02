@@ -38,8 +38,13 @@ class _Service extends SharedLinkService {
 }
 
 class _ViewModel extends SharedLinkViewModel {
-  _ViewModel(_Service service, PlaceExtractor extract)
-      : super(service: service, extractPlaces: extract, owner: () => 'me');
+  _ViewModel(_Service service, PlaceExtractor extract,
+      {Future<bool> Function()? aiAgreed})
+      : super(
+            service: service,
+            extractPlaces: extract,
+            owner: () => 'me',
+            aiAgreed: aiAgreed ?? () async => true);
   @override
   void subscribeToChanges() {}
   @override
@@ -232,6 +237,86 @@ void main() {
     expect(ids[3], isNot(ids[0]));
   });
 
+  test('동의 전에는 글을 읽지 않고 보관하며, 지도 링크는 그대로 처리한다', () async {
+    var agreed = false;
+    final read = <String>[];
+    final service = _Service();
+    final vm = _ViewModel(service, (url, {sharedText}) async {
+      read.add(url);
+      if (!agreed) throw const FormatException('지도');
+      return [_place];
+    }, aiAgreed: () async => agreed);
+    addTearDown(vm.dispose);
+    const map = 'https://maps.app.goo.gl/x',
+        blog = 'https://blog.naver.com/a/1',
+        threads = 'https://www.threads.com/@a/post/b';
+    for (final url in [_a, threads, blog, map]) {
+      await vm.queueIncomingLink(url);
+    }
+    await _settle();
+    expect(read, [map]);
+    expect([for (final item in vm.imports.take(3)) item.state],
+        everyElement(LinkImportState.needsConsent));
+    // 앱을 껐다 켜도 남아 있어야 합니다.
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('shared_link_imports:me'), contains(_a));
+    agreed = true;
+    vm.resumeImports();
+    await _settle();
+    expect(read, [map, _a, threads, blog]);
+    expect(service.saved, [_a, threads, blog]);
+  });
+
+  test('동의를 확인하지 못하면 글을 읽지 않는다', () async {
+    final read = <String>[];
+    final vm = _ViewModel(_Service(), (url, {sharedText}) async {
+      read.add(url);
+      return [_place];
+    }, aiAgreed: () async => throw Exception('offline'));
+    addTearDown(vm.dispose);
+    await vm.queueIncomingLink(_a);
+    await _settle();
+    expect(read, isEmpty);
+    expect(vm.imports.single.state, isNot(LinkImportState.needsConsent));
+  });
+
+  testWidgets('동의 창은 한 번만 열고, 거절해도 버튼으로 이어서 찾을 수 있다', (tester) async {
+    var agreed = false, answer = false, asked = 0;
+    final service = _Service();
+    final vm = _ViewModel(service, (url, {sharedText}) async => [_place],
+        aiAgreed: () async => agreed);
+    await vm.queueIncomingLink(_a);
+    await vm.queueIncomingLink(_b);
+    await tester.pumpWidget(ChangeNotifierProvider<SharedLinkViewModel>.value(
+        value: vm,
+        child: MaterialApp(home: SharedLinkView(ensureConsent: (_) async {
+          asked++;
+          return agreed = answer;
+        }))));
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await settle();
+    expect(asked, 1);
+    expect(find.text('확인이 필요한 링크'), findsOneWidget);
+    expect(find.textContaining('동의가 필요해요'), findsNWidgets(2));
+    // 앱으로 돌아와 다시 확인해도 창을 또 열지 않습니다.
+    vm.resumeImports();
+    await settle();
+    expect(asked, 1);
+    answer = true;
+    await tester.tap(find.text('안내 보고 동의하기'));
+    await settle();
+    expect(asked, 2);
+    expect(service.saved, [_a, _b]);
+    expect(find.text('안내 보고 동의하기'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    vm.dispose();
+  });
+
   testWidgets('진행 창이 화면을 막지 않고 목록에서 상태를 보여 준다', (tester) async {
     final gate = Completer<List<LinkPlacePreview>>();
     final service = _Service();
@@ -308,7 +393,7 @@ void main() {
     await tester.pumpAndSettle();
     await share('$_b\n$_c');
     expect(find.text('글쓰기'), findsOneWidget);
-    expect(find.text('공유한 링크 2개에서 장소를 찾고 있어요.'), findsOneWidget);
+    expect(find.text('공유한 링크 2개를 받았어요.'), findsOneWidget);
     await tester.tap(find.text('보기'));
     await tester.pumpAndSettle();
     expect(find.text('공유 링크'), findsOneWidget);

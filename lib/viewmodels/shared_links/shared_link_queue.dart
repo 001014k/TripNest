@@ -7,7 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/shared_links/apify_service.dart';
 import '../../services/shared_links/social_extraction_service.dart';
 
-enum LinkImportState { waiting, working, failed }
+enum LinkImportState { waiting, working, failed, needsConsent }
+
+/// 글을 AI로 보내는 데 동의하지 않아 아직 처리할 수 없다는 뜻입니다.
+class AiConsentRequired implements Exception {}
 
 /// 공유받았지만 아직 장소를 찾지 못한 링크 하나입니다.
 class LinkImport {
@@ -94,7 +97,8 @@ class SharedLinkQueue {
     final existing = _find(url);
     if (existing == null) {
       _items.add(LinkImport(url, sharedText: sharedText));
-    } else if (existing.state == LinkImportState.failed) {
+    } else if (existing.state == LinkImportState.failed ||
+        existing.state == LinkImportState.needsConsent) {
       _reset(existing);
     }
     return _changed();
@@ -116,6 +120,8 @@ class SharedLinkQueue {
   /// 앱을 켜거나 돌아왔을 때 남은 링크를 이어서 처리합니다.
   void resume() {
     for (final item in _items) {
+      // 그사이 동의했을 수 있으므로 다시 확인합니다.
+      if (item.state == LinkImportState.needsConsent) _reset(item);
       item._retryAt = null;
     }
     unawaited(_pump());
@@ -236,6 +242,9 @@ class SharedLinkQueue {
     try {
       await process(item);
       if (!_disposed) _items.remove(item);
+    } on AiConsentRequired {
+      // 링크는 그대로 적어 두고 동의한 뒤 이어서 처리합니다.
+      item.state = LinkImportState.needsConsent;
     } on ExtractionLimitException {
       wait(limitDelay, '지금 분석할 수 있는 횟수를 다 썼어요. 잠시 뒤 이어서 찾을게요.');
     } on FormatException catch (error) {

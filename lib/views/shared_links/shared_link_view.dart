@@ -1,4 +1,5 @@
 import '../../widgets/onboarding/shared_link_guide_button.dart';
+import '../../widgets/planner/ai_consent_sheet.dart';
 import '../../services/shared_links/shared_link_platform.dart';
 import '../../widgets/common/app_overlays.dart';
 import '../../widgets/common/tn_parts.dart';
@@ -15,9 +16,15 @@ import 'package:fluttertrip/widgets/common/app_snack.dart';
 
 class SharedLinkView extends StatefulWidget {
   const SharedLinkView(
-      {super.key, this.openAddLink = false, this.showGuide = false});
+      {super.key,
+      this.openAddLink = false,
+      this.showGuide = false,
+      this.ensureConsent = ensureAiConsent});
   final bool openAddLink;
   final bool showGuide;
+
+  /// 게시물의 글을 AI로 보내도 되는지 확인합니다.
+  final Future<bool> Function(BuildContext context) ensureConsent;
 
   @override
   State<SharedLinkView> createState() => _SharedLinkViewState();
@@ -31,6 +38,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
   late Animation<double> _fadeAnimation;
   final _linkInput = TextEditingController();
   String? _platform;
+  bool _consentAsked = false, _askingConsent = false;
 
   @override
   void initState() {
@@ -46,7 +54,45 @@ class _SharedLinkViewState extends State<SharedLinkView>
       _importedSub = _viewModel.imported.listen(_announceImported);
       unawaited(_viewModel.loadSharedLinks());
       if (widget.openAddLink) unawaited(_addLink());
+      _viewModel.addListener(_onImportsChanged);
+      _onImportsChanged();
     });
+  }
+
+  bool get _needsConsent => _viewModel.imports
+      .any((item) => item.state == LinkImportState.needsConsent);
+
+  /// 동의가 필요한 링크가 생기면 안내 창을 한 번 엽니다.
+  /// 거절하면 목록의 버튼으로 다시 열 수 있습니다.
+  void _onImportsChanged() {
+    if (_consentAsked || !_needsConsent) return;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted ||
+            _consentAsked ||
+            !_needsConsent ||
+            ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        unawaited(_askConsent());
+      })
+      ..ensureVisualUpdate();
+  }
+
+  Future<void> _askConsent() async {
+    if (_askingConsent) return;
+    _askingConsent = _consentAsked = true;
+    try {
+      if (await widget.ensureConsent(context)) _viewModel.resumeImports();
+    } finally {
+      _askingConsent = false;
+    }
+  }
+
+  Future<void> _import(String url) {
+    // 직접 넣은 링크는 앞서 거절했더라도 이유를 다시 알려 줍니다.
+    _consentAsked = false;
+    return _viewModel.importLink(url);
   }
 
   /// 이 화면을 보고 있을 때만 결과를 알립니다. 다른 화면에서는 방해하지 않습니다.
@@ -77,6 +123,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
 
   @override
   void dispose() {
+    _viewModel.removeListener(_onImportsChanged);
     _linkInput.dispose();
     _importedSub?.cancel();
     _fadeAnimationController.dispose();
@@ -97,7 +144,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
     }
     FocusScope.of(context).unfocus();
     _linkInput.clear();
-    await _viewModel.importLink(url);
+    await _import(url);
   }
 
   bool _isValidLink(String url) {
@@ -263,8 +310,11 @@ class _SharedLinkViewState extends State<SharedLinkView>
   }
 
   Widget _buildImports(SharedLinkViewModel vm, List<LinkImport> imports) {
-    final searching =
-        imports.any((item) => item.state != LinkImportState.failed);
+    final searching = imports.any((item) =>
+        item.state == LinkImportState.waiting ||
+        item.state == LinkImportState.working);
+    final needsConsent =
+        imports.any((item) => item.state == LinkImportState.needsConsent);
     return Padding(
       padding: const EdgeInsets.fromLTRB(TN.pageMargin, 20, TN.pageMargin, 0),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -279,6 +329,20 @@ class _SharedLinkViewState extends State<SharedLinkView>
               onRemove: () => vm.removeImport(item.url),
             ),
         ]),
+        if (needsConsent) ...[
+          const SizedBox(height: 12),
+          const Text(
+              '장소를 찾으려면 게시물의 글을 Google AI로 보내야 해요. 동의하면 보관한 링크에서 이어서 찾아요.',
+              style: TN.bodySm),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+                style: tnPrimaryButton(height: 48),
+                onPressed: _askConsent,
+                child: const Text('안내 보고 동의하기')),
+          ),
+        ],
         if (searching) ...[
           const SizedBox(height: 8),
           const Text('기다리지 않아도 돼요. 다른 화면을 봐도 계속 찾아요.', style: TN.bodySm),
@@ -349,7 +413,7 @@ class _SharedLinkViewState extends State<SharedLinkView>
           .showSnackBar(appSnackBar('올바른 링크를 입력해 주세요.'));
       return;
     }
-    await _viewModel.importLink(url);
+    await _import(url);
   }
 
   Widget _buildEmptyState() => Padding(
@@ -558,8 +622,12 @@ class _ImportRow extends StatelessWidget {
     final (icon, tone) = _platformThumb(platform);
     final failed = item.state == LinkImportState.failed;
     final working = item.state == LinkImportState.working;
-    final status =
-        item.message ?? (working ? '링크 속 장소를 찾고 있어요' : '앞 링크가 끝나면 이어서 찾을게요');
+    final status = item.message ??
+        switch (item.state) {
+          LinkImportState.working => '링크 속 장소를 찾고 있어요',
+          LinkImportState.needsConsent => '링크를 보관해 뒀어요. 동의가 필요해요',
+          _ => '앞 링크가 끝나면 이어서 찾을게요',
+        };
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
       child: Row(children: [

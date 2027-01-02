@@ -4,6 +4,7 @@ import '../../services/shared_links/shared_link_platform.dart';
 import '../../services/shared_links/portal_place_extractor_service.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
+import '../../services/auth/consent_service.dart';
 import '../../services/infrastructure/user_changes_service.dart';
 import '../../models/shared_links/link_place_preview_model.dart';
 import '../../models/shared_links/link_preview_data.dart';
@@ -29,14 +30,17 @@ class SharedLinkViewModel extends ChangeNotifier {
   SharedLinkViewModel(
       {SharedLinkService? service,
       PlaceExtractor? extractPlaces,
-      String? Function()? owner})
+      String? Function()? owner,
+      Future<bool> Function()? aiAgreed})
       : _service = service ?? SharedLinkService(),
         _injectedExtractor = extractPlaces,
-        _owner = owner ?? (() => UserChangesService().currentUserId);
+        _owner = owner ?? (() => UserChangesService().currentUserId),
+        _aiAgreed = aiAgreed;
 
   final SharedLinkService _service;
   final PlaceExtractor? _injectedExtractor;
   final String? Function() _owner;
+  final Future<bool> Function()? _aiAgreed;
   int _loadRevision = 0;
   bool _disposed = false;
   bool _mutating = false;
@@ -191,9 +195,8 @@ class SharedLinkViewModel extends ChangeNotifier {
   }
 
   Future<void> importLink(String url) => _queue.add(url);
-  Future<void> retryImport(String url) async => await _removeServerImport(url)
-      ? _queue.add(url)
-      : _queue.retry(url);
+  Future<void> retryImport(String url) async =>
+      await _removeServerImport(url) ? _queue.add(url) : _queue.retry(url);
   Future<void> removeImport(String url) async {
     if (!await _removeServerImport(url)) await _queue.remove(url);
   }
@@ -210,6 +213,9 @@ class SharedLinkViewModel extends ChangeNotifier {
   Future<void> _importLink(LinkImport item) async {
     final url = item.url;
     final platform = detectPlatformFromUrl(url);
+    if (_readsPostWithAi(url) && !await _isAiAgreed()) {
+      throw AiConsentRequired();
+    }
     final places = await (_injectedExtractor ?? _extractPlaces)(url,
         sharedText: item.sharedText);
     if (places.isEmpty) {
@@ -227,6 +233,17 @@ class SharedLinkViewModel extends ChangeNotifier {
     });
     if (!_disposed) _imported.add((url: url, places: places.length));
   }
+
+  Future<bool> _isAiAgreed() {
+    if (_aiAgreed case final check?) return check();
+    final user = _owner();
+    return user == null
+        ? Future.value(false)
+        : ConsentService().isAiAgreed(user);
+  }
+
+  /// 여러 장소가 담긴 글은 AI로 읽습니다. 지도 같은 나머지 링크는 AI를 쓰지 않습니다.
+  bool _readsPostWithAi(String url) => _hasManyPlaces(url);
 
   /// 글 하나에 여러 장소가 담길 수 있는 링크인지입니다.
   bool _hasManyPlaces(String url) =>

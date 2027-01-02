@@ -52,7 +52,7 @@ Future<void> manageAiConsent(BuildContext context,
   if (choice == null || choice == current || !context.mounted) return;
   if (await _save(consents, id, choice, context) && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(appSnackBar(
-        choice ? 'AI 추천을 쓸 수 있어요.' : '동의를 거뒀어요. AI 추천을 쓸 때 다시 물어볼게요.',
+        choice ? 'AI 기능을 쓸 수 있어요.' : '동의를 거뒀어요. AI 기능을 쓸 때 다시 물어볼게요.',
         kind: AppSnackKind.success));
   }
 }
@@ -89,7 +89,11 @@ class AiConsentSheet extends StatelessWidget {
       '보내는 정보',
       '입력한 질문과 이어진 대화, 고른 지역과 조건. 현재 위치를 고르면 약 1km 단위로 줄인 위치'
     ),
-    (Icons.auto_awesome_outlined, '쓰는 이유', '여행 추천 답변을 만들기 위해서예요.'),
+    (
+      Icons.auto_awesome_outlined,
+      '쓰는 이유',
+      '여행 추천 답변을 만들고, 공유한 링크에서 장소를 찾기 위해서예요.'
+    ),
     (
       Icons.schedule_rounded,
       '보관',
@@ -104,7 +108,7 @@ class AiConsentSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppSheet(
-        title: 'AI 추천은 Google AI를 사용해요',
+        title: 'TripNest는 Google AI를 사용해요',
         subtitle: '아래 정보를 보내도 괜찮은지 확인해 주세요.',
         footer: Column(mainAxisSize: MainAxisSize.min, children: [
           SizedBox(

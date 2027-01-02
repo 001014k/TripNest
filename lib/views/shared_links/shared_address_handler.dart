@@ -53,7 +53,7 @@ void _showIncoming(
     return;
   }
   // 글을 쓰거나 고치던 중일 수 있어 화면을 옮기지 않고 알려만 줍니다.
-  showAppSnack(context, '공유한 링크 $count개에서 장소를 찾고 있어요.',
+  showAppSnack(context, '공유한 링크 $count개를 받았어요.',
       kind: AppSnackKind.info,
       actionLabel: '보기',
       onAction: () => navigator.pushNamed('/shared_link'));
