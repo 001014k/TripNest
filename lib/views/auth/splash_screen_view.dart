@@ -21,67 +21,74 @@ class SplashScreenView extends StatefulWidget {
 }
 
 class _SplashScreenViewState extends State<SplashScreenView>
-    with TickerProviderStateMixin {
-  late final AnimationController _dotsController;
+    with SingleTickerProviderStateMixin {
+  /// 로딩 바입니다. 실제 진행률까지만 부드럽게 차오릅니다.
+  late final AnimationController _bar;
   bool _alreadyNavigated = false;
   SplashViewModel? _splashViewModel;
 
   @override
   void initState() {
     super.initState();
-    _initializeAnimations();
+    _bar = AnimationController(vsync: this)
+      ..addStatusListener((_) => _openNextWhenFull());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (!MediaQuery.disableAnimationsOf(context)) {
-        _dotsController.repeat();
-      }
-      // 3️⃣ SplashViewModel startSplash 호출
-      final splashVM = context.read<SplashViewModel>();
-      _splashViewModel = splashVM;
-      splashVM.startSplash(prepareAuthenticatedUser: _prepareAuthenticatedUser);
+      final vm = _splashViewModel = context.read<SplashViewModel>();
+      vm.addListener(_followProgress);
+      vm.startSplash(tasks: _loadHomeData);
     });
   }
 
-  Future<void> _prepareAuthenticatedUser(String userId) async {
+  void _followProgress() {
     if (!mounted) return;
-    // 최근 장소 데이터만 준비합니다. 사진·평점 API 호출과 홈 이동은 기다리지 않습니다.
-    unawaited(context.read<HomeDashboardViewModel>().ensureRecentMarkers());
-    try {
-      await handleIncomingSharedAddress(
-        context,
-        navigateToSharedLink: false,
-      ).timeout(const Duration(seconds: 3));
-    } on TimeoutException {
-      debugPrint('⚠️ Splash 공유 주소 확인 시간 초과');
+    final progress = _splashViewModel!.progress;
+    if (progress > _bar.value) {
+      _bar.animateTo(progress,
+          duration: const Duration(milliseconds: 400), curve: Curves.easeOut);
     }
-    if (!mounted) return;
+    _openNextWhenFull();
+  }
 
-    // 현재 위치는 홈 진입에 필수 데이터가 아니므로 Splash를 막지 않는다.
+  /// 데이터 준비가 끝나고 바도 끝까지 찼을 때만 다음 화면으로 넘어갑니다.
+  void _openNextWhenFull() {
+    final vm = _splashViewModel;
+    final route = vm?.nextRoute;
+    if (!mounted || _alreadyNavigated || route == null || _bar.value < 1) {
+      return;
+    }
+    _alreadyNavigated = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted) return;
+        navigatorKey.currentState?.pushNamedAndRemoveUntil(
+            route, (route) => false,
+            arguments: vm!.arguments);
+      })
+      ..ensureVisualUpdate();
+  }
+
+  /// 홈에 처음 보이는 데이터입니다. 사진·평점·현재 위치는 기다리지 않습니다.
+  List<Future<void>> _loadHomeData(String userId) {
+    if (!mounted) return const [];
     unawaited(
       context.read<MapSampleViewModel>().checkLocationPermissionAndFetch(),
     );
-
-    await Future.wait([
-      context
-          .read<ListViewModel>()
-          .loadLists()
-          .timeout(const Duration(seconds: 8)),
-      context
-          .read<ProfileViewModel>()
-          .fetchUserStats(userId)
-          .timeout(const Duration(seconds: 8)),
-    ]);
-  }
-
-  void _initializeAnimations() {
-    _dotsController = AnimationController(
-        duration: const Duration(milliseconds: 1500), vsync: this);
+    return [
+      handleIncomingSharedAddress(context, navigateToSharedLink: false)
+          .timeout(const Duration(seconds: 3)),
+      context.read<ListViewModel>().loadLists(),
+      context.read<HomeDashboardViewModel>().ensureRecentMarkers(),
+      context.read<ProfileViewModel>().fetchUserStats(userId),
+    ];
   }
 
   @override
   void dispose() {
-    _splashViewModel?.stopWatchingAuth();
-    _dotsController.dispose();
+    _splashViewModel
+      ?..removeListener(_followProgress)
+      ..stopWatchingAuth();
+    _bar.dispose();
     super.dispose();
   }
 
@@ -91,65 +98,52 @@ class _SplashScreenViewState extends State<SplashScreenView>
         child: Scaffold(
           backgroundColor: TN.canvas,
           body: SafeArea(
-            child: Consumer<SplashViewModel>(builder: (context, vm, _) {
-              if (!_alreadyNavigated && vm.nextRoute != null) {
-                _alreadyNavigated = true;
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!mounted) return;
-                  navigatorKey.currentState?.pushNamedAndRemoveUntil(
-                      vm.nextRoute!, (route) => false,
-                      arguments: vm.arguments);
-                });
-              }
-              return Column(children: [
-                Expanded(
-                  child: Center(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      const ReferenceLogo(size: 64, color: TN.primary),
-                      const SizedBox(height: 20),
-                      Semantics(
-                        header: true,
-                        child: Text('TripNest',
-                            style: TN.logo().copyWith(
-                                fontSize: 48,
-                                height: 54 / 48,
-                                letterSpacing: -1)),
+            child: Column(children: [
+              Expanded(
+                child: Center(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const ReferenceLogo(size: 64, color: TN.primary),
+                    const SizedBox(height: 20),
+                    Semantics(
+                      header: true,
+                      child: Text('TripNest',
+                          style: TN.logo().copyWith(
+                              fontSize: 48,
+                              height: 54 / 48,
+                              letterSpacing: -1)),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text('여행을 더 쉽게', style: TN.bodyMd),
+                  ]),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 72),
+                child: Semantics(
+                  label: '앱을 준비하고 있어요',
+                  child: SizedBox(
+                    width: 200,
+                    child: Column(children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: AnimatedBuilder(
+                          animation: _bar,
+                          builder: (context, _) => LinearProgressIndicator(
+                            minHeight: 3,
+                            value: _bar.value,
+                            backgroundColor: const Color(0xFFE8E8E9),
+                            color: TN.primary,
+                          ),
+                        ),
                       ),
                       const SizedBox(height: 12),
-                      const Text('여행을 더 쉽게', style: TN.bodyMd),
+                      const ExcludeSemantics(
+                          child: Text('나만의 여행 지도를 만드는 중', style: TN.bodySm)),
                     ]),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 72),
-                  child: Semantics(
-                    label: '앱을 준비하고 있어요',
-                    child: SizedBox(
-                      width: 200,
-                      child: Column(children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(2),
-                          child: AnimatedBuilder(
-                            animation: _dotsController,
-                            builder: (context, _) => LinearProgressIndicator(
-                              minHeight: 3,
-                              value: MediaQuery.disableAnimationsOf(context)
-                                  ? null
-                                  : (.15 + _dotsController.value * .85),
-                              backgroundColor: const Color(0xFFE8E8E9),
-                              color: TN.primary,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        const ExcludeSemantics(
-                            child: Text('나만의 여행 지도를 만드는 중', style: TN.bodySm)),
-                      ]),
-                    ),
-                  ),
-                ),
-              ]);
-            }),
+              ),
+            ]),
           ),
         ),
       );

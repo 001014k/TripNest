@@ -4,6 +4,9 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 import '../../services/auth/auth_service.dart';
 import 'dart:async';
 
+/// 첫 화면에서 미리 불러올 작업들입니다. 하나가 끝날 때마다 로딩 바가 찹니다.
+typedef SplashTasks = List<Future<void>> Function(String userId);
+
 class SplashViewModel extends ChangeNotifier {
   SplashViewModel({AuthService? authService}) : _injectedAuth = authService;
   final AuthService? _injectedAuth;
@@ -23,25 +26,48 @@ class SplashViewModel extends ChangeNotifier {
   String? get nextRoute => _nextRoute;
   Object? get arguments => _arguments;
 
-  StreamSubscription<AuthState>? _authSub;
-  Future<void> Function(String userId)? _prepareAuthenticatedUser;
+  /// 실제로 끝난 준비의 비율(0~1)입니다. 1이 되면 다음 화면으로 넘어갑니다.
+  double get progress => _progress;
+  double _progress = 0;
 
-  Future<void> startSplash({
-    Future<void> Function(String userId)? prepareAuthenticatedUser,
-  }) async {
-    _prepareAuthenticatedUser = prepareAuthenticatedUser;
+  static const _sessionChecked = .1, _nicknameChecked = .25;
+
+  /// 응답이 없는 작업 하나가 첫 화면을 붙잡지 않도록 기다리는 최대 시간입니다.
+  static const _taskLimit = Duration(seconds: 8);
+
+  void _advance(double value) {
+    if (value <= _progress) return;
+    _progress = value;
+    notifyListeners();
+  }
+
+  /// 모두 동시에 시작하고, 끝난 만큼만 진행률을 올립니다.
+  /// 실패하거나 너무 오래 걸린 작업은 들어간 화면에서 다시 불러올 수 있어 끝난 것으로 셉니다.
+  Future<void> _runTasks(String userId) async {
+    final tasks = _tasks?.call(userId) ?? const <Future<void>>[];
+    var done = 0;
+    await Future.wait([
+      for (final task in tasks)
+        task.timeout(_taskLimit).catchError((Object error) {
+          debugPrint('⚠️ [Splash] 준비 작업 실패: $error');
+        }).whenComplete(() => _advance(
+            _nicknameChecked + (1 - _nicknameChecked) * ++done / tasks.length)),
+    ]);
+  }
+
+  StreamSubscription<AuthState>? _authSub;
+  SplashTasks? _tasks;
+
+  Future<void> startSplash({SplashTasks? tasks}) async {
+    _tasks = tasks;
 
     _isLoading = true;
     _nextRoute = null;
     _arguments = null;
+    _progress = 0;
     notifyListeners();
 
-    // 1. 최소 Splash 표시 시간
-    await Future.delayed(const Duration(seconds: 3));
-
-    if (_accountDisposed) return;
-
-    // 2. 현재 로그인 상태를 가장 먼저 확인
+    // 1. 현재 로그인 상태를 가장 먼저 확인
     final session = _auth.currentSession;
 
     debugPrint('🔐 [Splash] currentSession: ${session != null}');
@@ -53,6 +79,7 @@ class SplashViewModel extends ChangeNotifier {
       debugPrint('🚪 [Splash] 로그인되지 않음 → /login_option');
 
       _nextRoute = '/login_option';
+      _progress = 1;
       _isLoading = false;
 
       notifyListeners();
@@ -70,9 +97,12 @@ class SplashViewModel extends ChangeNotifier {
 
     debugPrint('✅ [Splash] 로그인 상태');
 
+    _advance(_sessionChecked);
+
     try {
-      // 3. 닉네임 확인
-      final hasNickname = await _auth.hasNickname(userId);
+      // 2. 닉네임 확인
+      final hasNickname = await _auth.hasNickname(userId).timeout(_taskLimit);
+      if (_accountDisposed) return;
 
       debugPrint('👤 [Splash] hasNickname: $hasNickname');
 
@@ -84,6 +114,7 @@ class SplashViewModel extends ChangeNotifier {
 
         _nextRoute = '/nickname_setup';
         _arguments = userId;
+        _progress = 1;
 
         _isLoading = false;
 
@@ -98,8 +129,10 @@ class SplashViewModel extends ChangeNotifier {
 
       debugPrint('🏠 [Splash] 정상 사용자 → 앱 초기화 시작');
 
+      // 3. 홈에서 쓸 데이터 준비
+      _advance(_nicknameChecked);
+      await _runTasks(userId);
       if (_accountDisposed) return;
-      await _prepareAuthenticatedUser?.call(userId);
 
       _nextRoute = '/home';
 
@@ -112,6 +145,8 @@ class SplashViewModel extends ChangeNotifier {
       _nextRoute = '/home';
     }
 
+    if (_accountDisposed) return;
+    _progress = 1;
     _isLoading = false;
 
     notifyListeners();
@@ -141,7 +176,7 @@ class SplashViewModel extends ChangeNotifier {
               _arguments = userId;
             } else {
               if (_accountDisposed) return;
-              await _prepareAuthenticatedUser?.call(userId);
+              await _runTasks(userId);
 
               _nextRoute = '/home';
             }
@@ -163,7 +198,7 @@ class SplashViewModel extends ChangeNotifier {
   void stopWatchingAuth() {
     _authSub?.cancel();
     _authSub = null;
-    _prepareAuthenticatedUser = null;
+    _tasks = null;
   }
 
   @override
